@@ -339,7 +339,13 @@ function ExerciseTile({
         className="group flex h-full w-full flex-col overflow-hidden rounded-[12px] border border-line bg-bg/40 text-left transition duration-(--duration-quick) ease-standard hover:-translate-y-0.5 hover:border-tone/70"
       >
         <span className="relative block aspect-[4/3] w-full bg-tone/[0.06] text-tone">
-          <MoveArt slug={move?.slug} play="hover" className="absolute inset-2.5" />
+          {/* Sized as well as placed: an SVG does not stretch between insets. In the flow, its
+              square shape would push the 4:3 box taller instead. */}
+          <MoveArt
+            slug={move?.slug}
+            play="hover"
+            className="absolute inset-2.5 size-[calc(100%-1.25rem)]"
+          />
           <span className="type-numeric absolute top-2 left-2.5 text-[0.6875rem] text-ink-muted">
             {String(index + 1).padStart(2, "0")}
           </span>
