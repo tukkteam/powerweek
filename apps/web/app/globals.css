@@ -229,6 +229,43 @@
     width var(--duration-base) var(--easing-emphasized),
     background-color var(--duration-quick) var(--easing-standard);
 }
+/*
+ * The Week Pulse's selected day (week-pulse.tsx): the size of one of its seven equal places, so a
+ * step is its own size plus the gap (gap-2 in the row, gap-1 in the column from lg up). In the row
+ * it shows a line under the label; in the column, the row's background.
+ */
+.pw-day-marker {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: calc((100% - 6 * 0.5rem) / 7);
+  height: 2px;
+  translate: calc(var(--day) * (100% + 0.5rem)) 0;
+  transition: translate var(--spring-bouncy-duration) var(--spring-bouncy);
+}
+.pw-day-marker::before {
+  content: "";
+  display: block;
+  width: 1.25rem;
+  height: 100%;
+  margin-inline: auto;
+  border-radius: 999px;
+  background: var(--color-volt-ink);
+}
+@media (width >= 64rem) {
+  .pw-day-marker {
+    top: 0;
+    bottom: auto;
+    width: 100%;
+    height: calc((100% - 6 * 0.25rem) / 7);
+    translate: 0 calc(var(--day) * (100% + 0.25rem));
+  }
+  .pw-day-marker::before {
+    width: 100%;
+    border-radius: 10px;
+    background: var(--color-surface-raised);
+  }
+}
 @keyframes pw-listen-x {
   0%,
   100% {
@@ -553,6 +590,16 @@ dialog[data-handoff]::backdrop {
 }
 
 /*
+ * The copy of what is leaving in a SwapSlide (components/app/swap-slide.tsx): a still picture, so
+ * the entrances and transitions of what it copies don't play again in it.
+ */
+.pw-ghost,
+.pw-ghost * {
+  animation: none !important;
+  transition: none !important;
+}
+
+/*
  * Moving between Today, Week and Settings: the page slides the way the tabs go, old and new side
  * by side like one strip, on the smooth spring. The header and the Voice Dock hold still above
  * it. Links say which way they go (`transitionTypes`); components/app/page-slide.tsx listens.
@@ -618,6 +665,7 @@ dialog[data-handoff]::backdrop {
   .pw-frames > .pw-art {
     animation: none !important;
   }
+  .pw-day-marker,
   .pw-fill,
   .pw-track,
   .pw-slide {

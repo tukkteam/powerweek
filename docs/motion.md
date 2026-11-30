@@ -76,6 +76,7 @@ Want a new kind of motion that no token expresses? Add a token rather than a one
 | A detail whose button opens another dialog ("Edit") | `handOff()` from `useDialogMotion`, then open the other dialog                          | One window that changes size and content, instead of one leaving and another arriving. See `exercise-sheet.tsx`. |
 | Content arriving inside a dialog or panel           | `className="pw-stagger"` on the container                                               | Each child rises in, `duration-stagger` after the one before.                                                    |
 | A new screen in the app                             | Wrap the page in `<PageSlide>`; add it to `SCREENS`; links use `slideTo(from, to)`      | The screen slides in from the side its tab is on, the header holds still. `components/app/page-slide.tsx`.       |
+| Content that changes in place (the day, a step)     | `<SwapSlide at={index}>` around it (`components/app/swap-slide.tsx`)                    | The new one slides in from the side it lies on, the old one leaves by the other. Never remounts or waits.        |
 | A segmented control or tabs with a moving highlight | One `motion.span` with a `layoutId`, `transition={physics("bouncy")}`                   | The highlight slides from option to option. See the Today/Week pill in `app-shell.tsx`.                          |
 | Something appearing once (a card, a toast, a row)   | `pw-rise` (moves up a little), `pw-fade` (only fades), `pw-pop` (small things)          | An entrance on the tokens, already handled for reduced motion.                                                   |
 | A bar that draws itself                             | `pw-reveal`                                                                             | Clips in from the left.                                                                                          |
@@ -151,10 +152,22 @@ export default function Page() {
 
 Add the screen to `SCREENS` in `page-slide.tsx`, in its place left to right, and give the links to it `transitionTypes={slideTo(currentScreen, "<screen>")}`.
 
+### Content that changes in place
+
+```tsx
+<SwapSlide at={DAY_KEYS.indexOf(day)}>{/* whatever draws that day */}</SwapSlide>
+```
+
+When `at` grows, the content comes in from the right; when it shrinks, from the left. The content itself is never remounted or frozen: it is the new one from the first frame, and what slides out is an inert copy of the old one (`pw-ghost`). That is why days use it and not `<ViewTransition>`, which holds each change until the animation before it ends: flicking through the days would lag. Going back while the old day is still leaving turns it round where it is. Wrap only what changes: on Today the heading and the cards slide, while the Week Pulse and the Day Bar stay and move to their new values.
+
+The browser's back and forward use it too, for the whole screen (`reach="screen"` in `app-shell.tsx`), because React skips view transitions there. They slide only when the browser says it didn't already move the page itself (`hasUAVisualTransition` on the Navigation API's `navigate` event); otherwise the screen just swaps.
+
+Don't use a `layoutId` inside a screen: Next.js keeps the screens you leave mounted but hidden, and coming back it measures from the wrong place and flies in. The tab pill can, since it lives in the header; the Week Pulse's marker is placed with a CSS `translate` (`pw-day-marker`).
+
 ### Which library does what
 
 - **CSS** for presses, hovers, colour, entrances and loops.
-- **React's `<ViewTransition>`** for moving between screens (React 19.3, no configuration in Next.js 16; see `apps/web/node_modules/next/dist/docs/01-app/02-guides/view-transitions.md`). Without browser support the screen just swaps.
+- **React's `<ViewTransition>`** for the links between screens (React 19.3, no configuration in Next.js 16; see `apps/web/node_modules/next/dist/docs/01-app/02-guides/view-transitions.md`). Without browser support the screen just swaps.
 - **[Motion](https://motion.dev)** (formerly Framer Motion) for anything that must turn round mid-flight or carry velocity: dialogs, sliding highlights, gestures. Always feed it `physics(name)`, never its own presets. `MotionConfig reducedMotion="user"` in the app shell turns its movement off for people who ask for less motion.
 
 Prefer extending a recipe over writing a new animation. If you do write one, make it a recipe: put it next to the others, list it here, and show it on `/es/dev/motion`.
@@ -200,4 +213,5 @@ Run by `pnpm verify` (and so by CI and `pnpm preflight`):
 
 - The Week Pulse bars (`pw-bar`, height and width), progress fills (`pw-fill`, width) and the Day Bar (`pw-track`, `pw-slide`) still animate layout properties (principle 5).
 - Items arriving in and leaving a list (a new habit, a deleted note) appear and disappear at once.
-- Switching days inside Today doesn't slide yet (#28), and dragging is not on the shared engine yet (#29).
+- A module's title and colour don't morph between Today and Week (#28).
+- Dragging is not on the shared engine yet (#29).

@@ -4,10 +4,11 @@ import { Settings } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { AppProvider, useApp } from "@/components/app/app-provider";
 import { ChangeReceipt, NoticeToast } from "@/components/app/change-receipt";
-import { slideTo, type Screen } from "@/components/app/page-slide";
+import { SCREENS, slideTo, type Screen } from "@/components/app/page-slide";
+import { SwapSlide } from "@/components/app/swap-slide";
 import { VoiceDock } from "@/components/app/voice-dock";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,8 @@ function Chrome({ children }: { children: ReactNode }) {
       navigator.serviceWorker.register("/sw.js").catch(() => undefined);
     }
   }, []);
+
+  const wentBack = useWentBack();
 
   const tabs = [
     { href: base, label: dict.app.navToday, screen: "today" as const },
@@ -123,7 +126,15 @@ function Chrome({ children }: { children: ReactNode }) {
         {/* Settings stay within reach when the plan cannot be loaded: signing out and deleting
             the account must never depend on it. */}
         {phase === "ready" || (phase !== "loading" && isSettings) ? (
-          children
+          // The links slide the screens themselves (PageSlide); this is for the browser's buttons.
+          <SwapSlide
+            at={screen ? SCREENS.indexOf(screen) : -1}
+            reach="screen"
+            when={wentBack}
+            className="pw-fade"
+          >
+            {children}
+          </SwapSlide>
         ) : phase !== "loading" ? (
           <div className="flex max-w-xl flex-col items-start gap-4 py-16">
             <p className="type-heading">
@@ -151,6 +162,33 @@ function Chrome({ children }: { children: ReactNode }) {
       </div>
     </div>
   );
+}
+
+/** The part of the Navigation API's event used here; TypeScript's DOM types don't have it yet. */
+interface NavigateEvent extends Event {
+  navigationType: "push" | "replace" | "reload" | "traverse";
+  hasUAVisualTransition?: boolean;
+}
+
+/**
+ * Whether the screen is changing because of the browser's back or forward button. React skips
+ * view transitions there, so the screen slides another way. Not when the browser already moved
+ * the page itself (iOS and Android swipe back), nor when it cannot say whether it did.
+ *
+ * `popstate` is too late: the router has changed the screen by the time it gets here.
+ */
+function useWentBack(): () => boolean {
+  const back = useRef(false);
+  useEffect(() => {
+    const navigation = (window as { navigation?: EventTarget }).navigation;
+    const onNavigate = (event: Event) => {
+      const { navigationType, hasUAVisualTransition } = event as NavigateEvent;
+      back.current = navigationType === "traverse" && hasUAVisualTransition === false;
+    };
+    navigation?.addEventListener("navigate", onNavigate);
+    return () => navigation?.removeEventListener("navigate", onNavigate);
+  }, []);
+  return useCallback(() => back.current, []);
 }
 
 function LoadingWeek({ label }: { label: string }) {

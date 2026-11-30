@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { SwapSlide } from "@/components/app/swap-slide";
 import { useDialogMotion } from "@/components/app/use-dialog-motion";
 import { Button } from "@/components/ui/button";
 import {
@@ -207,6 +208,7 @@ function Recipes() {
   const detailMotion = useDialogMotion(detail);
   const editorMotion = useDialogMotion(editor);
   const [cascade, setCascade] = useState(0);
+  const [step, setStep] = useState(0);
 
   return (
     <section
@@ -230,6 +232,22 @@ function Recipes() {
           </li>
         ))}
       </ul>
+      <p className="type-body text-ink-muted">
+        Content that changes in place slides the way it changed, and answers at once: press fast, or
+        turn back halfway.
+      </p>
+      <div className="flex gap-3">
+        <Button onClick={() => setStep((n) => n - 1)}>Earlier</Button>
+        <Button onClick={() => setStep((n) => n + 1)}>Later</Button>
+      </div>
+      <div className="overflow-x-clip">
+        <SwapSlide
+          at={step}
+          className="rounded-[14px] border border-line bg-surface p-4 type-heading"
+        >
+          Step {step}
+        </SwapSlide>
+      </div>
       <p className="type-body text-ink-muted">
         The press: anything pressable sinks the moment it&rsquo;s touched and springs back on
         release, small things deeper than wide ones. Hold one and slide off to let go without
