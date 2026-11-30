@@ -23,6 +23,7 @@ import {
 import { useApp } from "@/components/app/app-provider";
 import { ModuleBoundary } from "@/components/app/module-boundary";
 import { ModuleDesk } from "@/components/app/module-desk";
+import { slideTo } from "@/components/app/page-slide";
 import { relationOf, useNowMinutes } from "@/components/app/use-day-clock";
 import { useDialogMotion } from "@/components/app/use-dialog-motion";
 import { useLongPress } from "@/components/app/use-long-press";
@@ -79,7 +80,7 @@ export function WeekView() {
   const open = useCallback(
     (day: DayKey) => {
       selectDay(day);
-      router.push(`/${lang}/app`);
+      router.push(`/${lang}/app`, { transitionTypes: slideTo("week", "today") });
     },
     [selectDay, router, lang],
   );

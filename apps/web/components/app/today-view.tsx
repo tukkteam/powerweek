@@ -1,6 +1,6 @@
 "use client";
 
-import { weekLoads } from "@tukkteam/modules/week";
+import { DAY_KEYS, weekLoads } from "@tukkteam/modules/week";
 import { Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/components/app/app-provider";
@@ -9,6 +9,7 @@ import { ModuleDesk } from "@/components/app/module-desk";
 import { ModuleSlot } from "@/components/app/module-slot";
 import { PanelArranger } from "@/components/app/panel-arranger";
 import { useDayClock } from "@/components/app/use-day-clock";
+import { SwapSlide } from "@/components/app/swap-slide";
 import { WeekPulse } from "@/components/app/week-pulse";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
@@ -40,12 +41,14 @@ export function TodayView() {
   const [focus, setFocus] = useState<{ module: string; id: string; nonce: number } | null>(null);
   // Arranging the panel, and whether it was opened to add a module.
   const [arranging, setArranging] = useState<"arrange" | "add" | null>(null);
+  const pulse = useRef<HTMLElement>(null);
   const arrangeButton = useRef<HTMLButtonElement>(null);
   const returning = useRef(false);
 
   const shown = useMemo(() => shownModules(doc, lang), [doc, lang]);
   const loads = useMemo(() => weekLoads(kernel, doc), [doc]);
   const { relation, now } = useDayClock(selectedDay);
+  const dayIndex = DAY_KEYS.indexOf(selectedDay);
   const isToday = relation === "today";
   const dateLabel = shortDate(dates[selectedDay], lang);
   const counts = summaries(shown, selectedDay);
@@ -74,13 +77,21 @@ export function TodayView() {
     arrangeButton.current?.focus({ preventScroll: true });
   }, [arranging]);
 
+  // The button leaves with the day it was on, so the focus goes to today's bar.
+  const backToToday = () => {
+    selectDay(today.dayKey);
+    pulse.current?.querySelector<HTMLElement>('[aria-current="date"]')?.focus({
+      preventScroll: true,
+    });
+  };
+
   // Nothing on screen yet: the person chooses what they want to organise.
   if (shown.length === 0)
     return <ModuleDesk key={layoutKey} doc={doc} busy={thinking} onDone={arrange} />;
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="flex flex-col gap-2">
+      <SwapSlide at={dayIndex} className="flex flex-col gap-2">
         <div className="flex min-h-11 items-center justify-between gap-3">
           <p className="type-label text-ink-muted">
             {isToday ? dict.app.todayEyebrow(dateLabel) : dict.app.dayEyebrow(dateLabel)}
@@ -88,7 +99,7 @@ export function TodayView() {
           {!isToday ? (
             <button
               type="button"
-              onClick={() => selectDay(today.dayKey)}
+              onClick={backToToday}
               className="type-label h-11 rounded-full px-3 text-volt-ink hover:bg-surface-raised"
             >
               {dict.app.backToToday}
@@ -112,7 +123,7 @@ export function TodayView() {
             ))}
           </p>
         )}
-      </section>
+      </SwapSlide>
 
       {/*
         Phones and tablets: the Week Pulse stands above the day. Desktop: it lies down in a column
@@ -120,7 +131,10 @@ export function TodayView() {
         the day's timeline grows, and the days never move when you switch between them.
       */}
       <div className="grid items-start gap-6 lg:grid-cols-[15.5rem_minmax(0,1fr)] lg:items-stretch lg:gap-4">
-        <section className="lg:flex lg:flex-col lg:rounded-[14px] lg:border lg:border-line lg:bg-surface lg:p-3">
+        <section
+          ref={pulse}
+          className="lg:flex lg:flex-col lg:rounded-[14px] lg:border lg:border-line lg:bg-surface lg:p-3"
+        >
           <p
             aria-hidden="true"
             className="type-label hidden px-2.5 pt-1.5 pb-3 text-ink-muted lg:block"
@@ -168,7 +182,7 @@ export function TodayView() {
               {dict.modules.arrange}
             </Button>
           </div>
-          <div className="grid grid-flow-dense gap-4 lg:grid-cols-2">
+          <SwapSlide at={dayIndex} className="grid grid-flow-dense gap-4 lg:grid-cols-2">
             {shown.map((entry) => (
               <ModuleSlot
                 key={entry.module.id}
@@ -192,7 +206,7 @@ export function TodayView() {
                 ···
               </span>
             </button>
-          </div>
+          </SwapSlide>
         </section>
       )}
     </div>

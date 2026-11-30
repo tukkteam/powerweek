@@ -27,7 +27,8 @@ interface WeekPulseProps {
  * carries both sizes as custom properties and the breakpoint picks one.
  *
  * Today's bar is volt (volt-ink in the Day theme, where volt is too light to read); the selected
- * day's label turns volt-ink.
+ * day's label turns volt-ink, and one marker (a line under the label, or the row's background from
+ * `lg` up) slides to it on a spring.
  */
 export function WeekPulse({
   loads,
@@ -44,8 +45,17 @@ export function WeekPulse({
     <div
       role="group"
       aria-label={dict.app.pulseLabel}
-      className={`grid max-w-xl grid-cols-7 items-end gap-2 lg:flex lg:max-w-none lg:flex-col lg:items-stretch lg:gap-1 ${className}`}
+      className={`relative grid max-w-xl grid-cols-7 items-end gap-2 lg:flex lg:max-w-none lg:flex-col lg:items-stretch lg:gap-1 ${className}`}
     >
+      {/*
+        One marker for the seven days, first so it passes under their labels. Placed by a
+        translation, with nothing to measure: the screen may be hidden when the day changes.
+      */}
+      <span
+        aria-hidden="true"
+        className="pw-day-marker"
+        style={{ "--day": DAY_KEYS.indexOf(selected) } as CSSProperties}
+      />
       {DAY_KEYS.map((day, index) => {
         const { count, ratio } = loads[day];
         const isToday = day === todayKey;
@@ -69,9 +79,7 @@ export function WeekPulse({
             aria-pressed={isSelected}
             aria-current={isToday ? "date" : undefined}
             aria-label={dict.app.pulseDay(dict.days.long[day], count, isToday)}
-            className={`group flex flex-col items-center gap-2 rounded-xl pt-1 pb-0.5 lg:min-h-10 lg:flex-1 lg:flex-row lg:gap-3 lg:rounded-[10px] lg:px-2.5 lg:py-0 lg:transition-colors lg:hover:bg-surface-raised ${
-              isSelected ? "lg:bg-surface-raised" : ""
-            }`}
+            className="group relative flex flex-col items-center gap-2 rounded-xl pt-1 pb-0.5 lg:min-h-10 lg:flex-1 lg:flex-row lg:gap-3 lg:rounded-[10px] lg:px-2.5 lg:py-0 lg:transition-colors lg:hover:bg-surface-raised"
           >
             <span className="flex h-24 w-full items-end justify-center lg:h-3.5 lg:flex-1 lg:items-center lg:justify-start">
               <span
@@ -82,9 +90,9 @@ export function WeekPulse({
               />
             </span>
             <span
-              className={`type-label lg:order-first lg:w-[4.25rem] lg:shrink-0 lg:text-left ${
+              className={`type-label transition-colors lg:order-first lg:w-[4.25rem] lg:shrink-0 lg:text-left ${
                 isSelected ? "text-volt-ink" : isToday ? "text-ink" : "text-ink-muted"
-              } ${isSelected ? "underline decoration-2 underline-offset-4 lg:no-underline" : ""}`}
+              }`}
             >
               <span className="lg:hidden">{dict.days.initial[day]}</span>
               <span className="hidden lg:inline">
