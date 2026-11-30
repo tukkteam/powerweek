@@ -91,13 +91,26 @@ test.describe("arranging the panel in place", () => {
     await expect(page.getByRole("heading", { name: "¿Qué quieres organizar?" })).toBeVisible();
   });
 
+  test("the last change's receipt leaves, so it never covers the cards", async ({ app: page }) => {
+    const receipt = page.getByText(/^\d+ cambios? en tu semana$/);
+    await startWith(page, ["Agenda", "Notas"]);
+    await page.getByRole("button", { name: "Organizar" }).click();
+    // At once, not when its own five seconds are up.
+    await expect(receipt).toHaveCount(0, { timeout: 1000 });
+
+    await page.getByRole("button", { name: "Mover Notas antes" }).click();
+    await page.getByRole("button", { name: "Listo" }).click();
+    await expect(receipt).toBeVisible();
+    await page.getByRole("button", { name: "Añadir módulo" }).click();
+    await expect(receipt).toHaveCount(0, { timeout: 1000 });
+  });
+
   test("drags a card with the mouse", async ({ app: page }) => {
     await startWith(page, ["Agenda", "Notas"]);
     await page.getByRole("button", { name: "Organizar" }).click();
     const handle = page.getByRole("button", { name: "Mover Agenda", exact: true });
     await handle.hover();
-    // Measured after the hover: on a phone the receipt can cover the handle, and Playwright
-    // then scrolls the page to get to it.
+    // Measured after the hover, which scrolls the page when the handle is out of reach.
     const notes = await page.locator("#module-notes").boundingBox();
     await page.mouse.down();
     await page.mouse.move(notes!.x + notes!.width / 2, notes!.y + notes!.height / 2, { steps: 12 });
@@ -111,7 +124,6 @@ test.describe("arranging the panel in place", () => {
     app: page,
   }) => {
     await startWith(page, ["Agenda", "Notas"]);
-    await page.getByRole("status").getByRole("button", { name: "Vale" }).click();
     await page.getByRole("button", { name: "Organizar" }).click();
     const handle = page.getByRole("button", { name: "Mover Agenda", exact: true });
     await handle.hover();
