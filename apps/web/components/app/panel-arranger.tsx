@@ -29,6 +29,7 @@ import {
   type Held,
   type Moved,
 } from "@/lib/arrange";
+import { buzz } from "@/lib/haptics";
 import { durations, reducedMotion, springEasing, springs, trembleAngle } from "@/lib/motion";
 import { kernel } from "@/modules";
 import type { Shown } from "@/modules/board";
@@ -233,7 +234,7 @@ export function PanelArranger({
     if (!current || current.active) return;
     current.active = true;
     current.timer = null;
-    if (current.waits) navigator.vibrate?.(10);
+    if (current.waits) buzz("hold");
     setDragging(current.id);
     announce({ kind: "picked", ...placeOf(current.id) });
     follow();
