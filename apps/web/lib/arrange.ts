@@ -121,3 +121,34 @@ export function cardUnder(
   }
   return { target: null, skip: stillSkipped ? skip : null };
 }
+
+/** How close to an edge of the free part of the window a dragged card starts scrolling. */
+const EDGE = 88;
+/** How far a drag that starts inside an edge zone goes towards that edge before it scrolls. */
+const NUDGE = 24;
+/** The fastest the page scrolls under a dragged card, in pixels per frame. */
+const SPEED = 18;
+
+/**
+ * How much the page scrolls in this frame under a card dragged to `y`: negative is up, faster
+ * the closer to the edge. `free` is the part of the window cards show in (below the toolbar once
+ * it sticks, above the dock). A drag that starts inside a zone does not scroll until it moves
+ * towards that edge, so picking up a card near the bottom does not send the page away. In a
+ * window too short for both zones, each takes its half.
+ */
+export function edgeScroll(
+  y: number,
+  startY: number,
+  free: { top: number; bottom: number },
+  windowHeight: number,
+): number {
+  const middle = (free.top + free.bottom) / 2;
+  const top = Math.max(NUDGE, Math.min(free.top + EDGE, middle, startY - NUDGE));
+  const bottom = Math.min(
+    windowHeight - NUDGE,
+    Math.max(free.bottom - EDGE, middle, startY + NUDGE),
+  );
+  if (y < top) return -SPEED * Math.min(1, (top - y) / EDGE);
+  if (y > bottom) return SPEED * Math.min(1, (y - bottom) / EDGE);
+  return 0;
+}

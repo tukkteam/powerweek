@@ -21,6 +21,7 @@ import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import {
   cardUnder,
+  edgeScroll,
   moveTo,
   pressKey,
   sameOrder,
@@ -38,9 +39,6 @@ import { viewsOf } from "@/modules/views";
 const DRAG_SLOP = 6;
 /** How long a finger rests on a card before it lifts; moving sooner scrolls the page. */
 const LONG_PRESS = 400;
-/** Near the top or bottom of the window, a dragged card scrolls the page, faster the closer. */
-const EDGE = 88;
-const SPEED = 18;
 /** The Voice Dock covers the bottom of the window. */
 const DOCK = 104;
 /** How long a card counts as new, so its entrance runs once and not again when it moves. */
@@ -196,29 +194,32 @@ export function PanelArranger({
   };
 
   /** Near the top or bottom edge the page scrolls under the card, so any place is reachable. */
-  const edgeScroll = () => {
+  const scrollAtEdges = () => {
     const current = drag.current;
     if (!current?.active) {
       scrolling.current = null;
       return;
     }
-    const top = Math.max(0, toolbar.current?.getBoundingClientRect().bottom ?? 0) + EDGE;
-    const bottom = window.innerHeight - DOCK - EDGE;
-    const by =
-      current.y < top
-        ? -SPEED * Math.min(1, (top - current.y) / EDGE)
-        : current.y > bottom
-          ? SPEED * Math.min(1, (current.y - bottom) / EDGE)
-          : 0;
+    // Where the toolbar's bottom edge is once it sticks, not where it is now: before that it is
+    // down the page, and the zone under it would be the middle of the window.
+    const bar = toolbar.current;
+    const free = {
+      top: bar ? (Number.parseFloat(getComputedStyle(bar).top) || 0) + bar.offsetHeight : 0,
+      bottom: window.innerHeight - DOCK,
+    };
+    const by = edgeScroll(current.y, current.startY, free, window.innerHeight);
     if (by !== 0) {
       const from = window.scrollY;
-      window.scrollBy(0, by);
+      // As far as the page itself goes. A card dragged past its end makes the page scroll
+      // further, and following it there would never stop.
+      const end = Math.max(from, document.body.offsetHeight - window.innerHeight);
+      window.scrollTo(0, Math.min(from + by, end));
       if (window.scrollY !== from) {
         follow();
         hover();
       }
     }
-    scrolling.current = requestAnimationFrame(edgeScroll);
+    scrolling.current = requestAnimationFrame(scrollAtEdges);
   };
 
   const placeOf = (id: string) => ({
@@ -236,7 +237,7 @@ export function PanelArranger({
     setDragging(current.id);
     announce({ kind: "picked", ...placeOf(current.id) });
     follow();
-    scrolling.current ??= requestAnimationFrame(edgeScroll);
+    scrolling.current ??= requestAnimationFrame(scrollAtEdges);
   };
 
   const stopDrag = (put: "here" | "back") => {

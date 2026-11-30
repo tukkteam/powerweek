@@ -94,14 +94,55 @@ test.describe("arranging the panel in place", () => {
   test("drags a card with the mouse", async ({ app: page }) => {
     await startWith(page, ["Agenda", "Notas"]);
     await page.getByRole("button", { name: "Organizar" }).click();
-    const notes = await page.locator("#module-notes").boundingBox();
     const handle = page.getByRole("button", { name: "Mover Agenda", exact: true });
     await handle.hover();
+    // Measured after the hover: on a phone the receipt can cover the handle, and Playwright
+    // then scrolls the page to get to it.
+    const notes = await page.locator("#module-notes").boundingBox();
     await page.mouse.down();
     await page.mouse.move(notes!.x + notes!.width / 2, notes!.y + notes!.height / 2, { steps: 12 });
     await page.mouse.up();
     expect(await cardOrder(page)).toEqual(["notes", "agenda"]);
     await page.getByRole("button", { name: "Listo" }).click();
     expect(await cardOrder(page)).toEqual(["notes", "agenda"]);
+  });
+
+  test("a dragged card scrolls the page at its edges only, and never past its end", async ({
+    app: page,
+  }) => {
+    await startWith(page, ["Agenda", "Notas"]);
+    await page.getByRole("status").getByRole("button", { name: "Vale" }).click();
+    await page.getByRole("button", { name: "Organizar" }).click();
+    const handle = page.getByRole("button", { name: "Mover Agenda", exact: true });
+    await handle.hover();
+    const place = () =>
+      page.evaluate(() => ({
+        at: Math.round(scrollY),
+        end: document.documentElement.scrollHeight - innerHeight,
+        height: innerHeight,
+      }));
+
+    // The middle of the window, with the toolbar still down the page: nothing scrolls.
+    await handle.evaluate((node) => {
+      scrollBy(0, node.getBoundingClientRect().top - innerHeight * 0.65);
+    });
+    const box = await handle.boundingBox();
+    const x = box!.x + box!.width / 2;
+    await page.mouse.move(x, box!.y + box!.height / 2);
+    await page.mouse.down();
+    const { at, end, height } = await place();
+    await page.mouse.move(x, height / 2, { steps: 8 });
+    await page.waitForTimeout(500);
+    expect((await place()).at).toBe(at);
+
+    // Held at the bottom, the page goes to its end and stops there.
+    await page.mouse.move(x, height - 4, { steps: 8 });
+    await expect.poll(async () => (await place()).at).toBe(end);
+    await page.waitForTimeout(700);
+    expect((await place()).at).toBe(end);
+
+    await page.keyboard.press("Escape");
+    expect(await cardOrder(page)).toEqual(["agenda", "notes"]);
+    await page.mouse.up();
   });
 });
