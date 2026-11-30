@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { cardUnder, moveTo, pressKey, sameOrder, type Arrangement, type Box } from "./arrange";
+import {
+  cardUnder,
+  edgeScroll,
+  moveTo,
+  pressKey,
+  sameOrder,
+  type Arrangement,
+  type Box,
+} from "./arrange";
 
 const order = ["agenda", "fuel", "train", "notes"];
 const idle: Arrangement = { order, held: null };
@@ -133,5 +141,45 @@ describe("cardUnder", () => {
     // Out of it, the guard is gone; another card counts at once.
     expect(cardUnder(110, 250, boxes, "notes", "agenda")).toEqual({ target: null, skip: null });
     expect(cardUnder(150, 50, boxes, "notes", "agenda")).toEqual({ target: "fuel", skip: "fuel" });
+  });
+});
+
+describe("edgeScroll", () => {
+  // A phone: the toolbar sticks with its bottom at 129, the dock starts at 735.
+  const free = { top: 129, bottom: 735 };
+  const at = (y: number, startY = 400) => edgeScroll(y, startY, free, 839);
+
+  it("leaves the middle of the window alone", () => {
+    for (const y of [220, 400, 520, 640]) expect(at(y)).toBe(0);
+  });
+
+  it("scrolls up near the top and down near the bottom, faster the closer, up to a limit", () => {
+    expect(at(200)).toBeLessThan(0);
+    expect(at(150)).toBeLessThan(at(200));
+    expect(at(0)).toBe(at(-500));
+    expect(at(680)).toBeGreaterThan(0);
+    expect(at(720)).toBeGreaterThan(at(680));
+    expect(at(839)).toBe(at(2000));
+  });
+
+  it("does not scroll for a card picked up inside a zone until it moves towards that edge", () => {
+    expect(at(728, 718)).toBe(0);
+    expect(at(690, 718)).toBe(0);
+    expect(at(760, 718)).toBeGreaterThan(0);
+    expect(at(150, 160)).toBe(0);
+    expect(at(110, 160)).toBeLessThan(0);
+  });
+
+  it("can still reach both edges when picked up right at one of them", () => {
+    expect(at(838, 836)).toBeGreaterThan(0);
+    expect(at(2, 4)).toBeLessThan(0);
+  });
+
+  it("never lets the two zones overlap in a short window", () => {
+    const short = { top: 129, bottom: 256 };
+    const middle = (129 + 256) / 2;
+    expect(edgeScroll(middle, middle, short, 360)).toBe(0);
+    expect(edgeScroll(middle + 60, middle, short, 360)).toBeGreaterThan(0);
+    expect(edgeScroll(middle - 60, middle, short, 360)).toBeLessThan(0);
   });
 });

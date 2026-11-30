@@ -24,8 +24,18 @@ import { toneStyle } from "@/modules/look";
  * to add, remove and reorder them.
  */
 export function TodayView() {
-  const { doc, today, dates, selectedDay, selectDay, listening, thinking, recordsOf, edit } =
-    useApp();
+  const {
+    doc,
+    today,
+    dates,
+    selectedDay,
+    selectDay,
+    listening,
+    thinking,
+    recordsOf,
+    edit,
+    dismissReceipt,
+  } = useApp();
   const { lang, dict } = useLocale();
   const [focus, setFocus] = useState<{ module: string; id: string; nonce: number } | null>(null);
   // Arranging the panel, and whether it was opened to add a module.
@@ -44,6 +54,12 @@ export function TodayView() {
   // (by voice, or on another device), it starts over from the new one, and while a request is
   // still on its way "Done" waits: it can never put back what that change took away.
   const layoutKey = doc.layout.join(" ");
+
+  // The receipt of the last change leaves: on a phone it covers the cards and their handles.
+  const startArranging = (mode: "arrange" | "add") => {
+    dismissReceipt();
+    setArranging(mode);
+  };
 
   const arrange = (order: string[] | null) => {
     returning.current = true;
@@ -148,7 +164,7 @@ export function TodayView() {
         <section aria-label={dict.modules.title} className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-3">
             <h2 className="type-label text-ink-muted">{dict.modules.title}</h2>
-            <Button ref={arrangeButton} variant="ghost" onClick={() => setArranging("arrange")}>
+            <Button ref={arrangeButton} variant="ghost" onClick={() => startArranging("arrange")}>
               {dict.modules.arrange}
             </Button>
           </div>
@@ -165,7 +181,7 @@ export function TodayView() {
             ))}
             <button
               type="button"
-              onClick={() => setArranging("add")}
+              onClick={() => startArranging("add")}
               className="group flex min-h-32 flex-col items-center justify-center gap-2 rounded-[14px] border-2 border-dashed border-line text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
             >
               <span className="flex size-10 items-center justify-center rounded-full border border-dashed border-current">

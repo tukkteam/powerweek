@@ -8,6 +8,8 @@ test.describe("training", () => {
       await page.getByLabel("Ejercicio").fill(name);
       await page.getByRole("button", { name: "Guardar" }).click();
       await expect(page.getByRole("button", { name: `Ver «${name}»` })).toBeVisible();
+      // The editor is gone, not only closing: pressing "add" in between loses the press.
+      await expect(page.getByLabel("Ejercicio")).toHaveCount(0);
     }
 
     for (const name of ["Press de banca con barra", "Extensión de tríceps con mancuerna"]) {
