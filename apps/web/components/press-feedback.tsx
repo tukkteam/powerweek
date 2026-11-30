@@ -28,6 +28,9 @@ function pressableAt(target: EventTarget | null): HTMLElement | null {
   return el;
 }
 
+/** One frame at 60 Hz, in milliseconds. */
+const FRAME = 1000 / 60;
+
 const playing = new WeakMap<HTMLElement, Animation>();
 
 /**
@@ -51,6 +54,9 @@ function move(el: HTMLElement, held: boolean) {
     easing: held || reduce ? easings.standard : springEasing("snappy"),
     fill: "forwards",
   });
+  // An animation shows its start in its first frame, which would look like no answer at all. A
+  // press starts one frame in, so the very next frame already shows it.
+  if (held) animation.currentTime = FRAME;
   playing.set(el, animation);
   if (!held)
     animation.onfinish = () => {
