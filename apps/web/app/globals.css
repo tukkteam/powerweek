@@ -597,6 +597,7 @@ dialog[data-handoff]::backdrop {
 .pw-ghost * {
   animation: none !important;
   transition: none !important;
+  view-transition-name: none !important;
 }
 
 /*
@@ -654,6 +655,22 @@ dialog[data-handoff]::backdrop {
 }
 
 /*
+ * A module's count on its way between Today and the week board (components/app/module-count.tsx),
+ * over the screens that slide. Both texts keep their own size while one fades into the other.
+ */
+::view-transition-group(.pw-count) {
+  animation-duration: var(--spring-smooth-duration);
+  animation-timing-function: var(--spring-smooth);
+}
+::view-transition-old(.pw-count),
+::view-transition-new(.pw-count) {
+  width: auto;
+  height: 100%;
+  animation-duration: var(--duration-base);
+  animation-timing-function: var(--easing-standard);
+}
+
+/*
  * Reduced motion, in one place. Movement stops or becomes a short fade (at most
  * --duration-instant); nothing that carries information is hidden. Code asks the same question
  * through lib/motion.ts (`reducedMotion`, `useReducedMotion`).
@@ -697,6 +714,13 @@ dialog[data-handoff]::backdrop {
   }
   .pw-stagger > * {
     animation: none;
+  }
+  ::view-transition-group(.pw-count) {
+    animation: none;
+  }
+  ::view-transition-old(.pw-count),
+  ::view-transition-new(.pw-count) {
+    animation-duration: var(--duration-instant);
   }
   ::view-transition-old(.pw-forward),
   ::view-transition-old(.pw-back) {

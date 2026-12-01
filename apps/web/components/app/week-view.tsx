@@ -22,6 +22,7 @@ import {
 } from "react";
 import { useApp } from "@/components/app/app-provider";
 import { ModuleBoundary } from "@/components/app/module-boundary";
+import { ModuleCount } from "@/components/app/module-count";
 import { ModuleDesk } from "@/components/app/module-desk";
 import { slideTo } from "@/components/app/page-slide";
 import { relationOf, useNowMinutes } from "@/components/app/use-day-clock";
@@ -144,9 +145,11 @@ export function WeekView() {
           </h1>
           <ul className="flex flex-wrap gap-x-4 gap-y-1">
             {summaries(shown, null).map((summary) => (
-              <Total key={summary.id} tone={summary.tone}>
-                {summary.text}
-              </Total>
+              <li key={summary.id}>
+                <ModuleCount module={summary.id} tone={summary.tone}>
+                  {summary.text}
+                </ModuleCount>
+              </li>
             ))}
           </ul>
           <p className="type-caption hidden text-ink-muted [@media(hover:none)]:block">
@@ -240,15 +243,6 @@ function DayPeek({ entry, dayKey, title }: { entry: Shown; dayKey: DayKey; title
         </ModuleBoundary>
       ) : null}
     </div>
-  );
-}
-
-function Total({ tone, children }: { tone: string; children: ReactNode }) {
-  return (
-    <li className="type-caption flex items-center gap-1.5 text-ink-muted" style={toneStyle(tone)}>
-      <span className="size-2 rounded-full bg-tone" aria-hidden="true" />
-      {children}
-    </li>
   );
 }
 
