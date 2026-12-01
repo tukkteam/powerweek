@@ -139,7 +139,9 @@ export function WeekView() {
           <p className="type-label text-ink-muted">
             {dict.app.weekEyebrow(isoWeek(today.isoDate), dateRange(dates.mon, dates.sun, lang))}
           </p>
-          <h1 className="type-display">{dict.app.weekTitle}</h1>
+          <h1 tabIndex={-1} className="type-display outline-none">
+            {dict.app.weekTitle}
+          </h1>
           <ul className="flex flex-wrap gap-x-4 gap-y-1">
             {summaries(shown, null).map((summary) => (
               <Total key={summary.id} tone={summary.tone}>

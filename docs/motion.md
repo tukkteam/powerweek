@@ -150,6 +150,8 @@ export default function Page() {
 }
 ```
 
+Give the screen's `<h1>` a `tabIndex={-1}`: when the focus would leave with the screen before (a day opened from the week board, the browser's back and forward), it goes there and the heading is read out (`useFocusOnArrival` in `app-shell.tsx`). A tab that was pressed keeps it.
+
 Add the screen to `SCREENS` in `page-slide.tsx`, in its place left to right, and give the links to it `transitionTypes={slideTo(currentScreen, "<screen>")}`.
 
 ### Content that changes in place

@@ -65,7 +65,8 @@ export function TodayView() {
   };
 
   const arrange = (order: string[] | null) => {
-    returning.current = true;
+    // Only when there is edit mode to come back from: the welcome desk ends here too.
+    returning.current = arranging !== null;
     setArranging(null);
     if (order) void edit([{ op: "layout.set", modules: order }]);
   };
@@ -106,7 +107,9 @@ export function TodayView() {
             </button>
           ) : null}
         </div>
-        <h1 className="type-display">{dict.days.long[selectedDay]}</h1>
+        <h1 tabIndex={-1} className="type-display outline-none">
+          {dict.days.long[selectedDay]}
+        </h1>
         {counts.length === 0 ? (
           <p className="type-caption text-ink-muted">{dict.week.freeDay}</p>
         ) : (

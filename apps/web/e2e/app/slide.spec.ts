@@ -178,3 +178,20 @@ test.describe("the browser's back and forward", () => {
     ).toBe(0);
   });
 });
+
+test.describe("focus", () => {
+  test("goes to the new screen's heading when the old one takes it away", async ({ app: page }) => {
+    await startWith(page, ["Agenda"]);
+    const heading = (name: string) => page.getByRole("heading", { level: 1, name });
+    await page.getByRole("link", { name: "Semana", exact: true }).press("Enter");
+    await expect(heading("Tu semana")).toBeVisible();
+    // The tab is still there: it keeps the focus.
+    await expect(page.getByRole("link", { name: "Semana", exact: true })).toBeFocused();
+    await page.getByRole("button", { name: "Abrir el día: Jueves" }).press("Enter");
+    await expect(heading("Jueves")).toBeFocused();
+    await page.evaluate(() => history.back());
+    await expect(heading("Tu semana")).toBeFocused();
+    await page.evaluate(() => history.forward());
+    await expect(heading("Jueves")).toBeFocused();
+  });
+});
