@@ -77,6 +77,7 @@ Want a new kind of motion that no token expresses? Add a token rather than a one
 | Content arriving inside a dialog or panel           | `className="pw-stagger"` on the container                                               | Each child rises in, `duration-stagger` after the one before.                                                    |
 | A new screen in the app                             | Wrap the page in `<PageSlide>`; add it to `SCREENS`; links use `slideTo(from, to)`      | The screen slides in from the side its tab is on, the header holds still. `components/app/page-slide.tsx`.       |
 | Content that changes in place (the day, a step)     | `<SwapSlide at={index}>` around it (`components/app/swap-slide.tsx`)                    | The new one slides in from the side it lies on, the old one leaves by the other. Never remounts or waits.        |
+| A module's count under a screen's title             | `<ModuleCount>` (`components/app/module-count.tsx`), one per module and screen          | Between Today and the week board it moves from one place to the other, over the screens that slide.              |
 | A segmented control or tabs with a moving highlight | One `motion.span` with a `layoutId`, `transition={physics("bouncy")}`                   | The highlight slides from option to option. See the Today/Week pill in `app-shell.tsx`.                          |
 | Something appearing once (a card, a toast, a row)   | `pw-rise` (moves up a little), `pw-fade` (only fades), `pw-pop` (small things)          | An entrance on the tokens, already handled for reduced motion.                                                   |
 | A bar that draws itself                             | `pw-reveal`                                                                             | Clips in from the left.                                                                                          |
@@ -150,6 +151,8 @@ export default function Page() {
 }
 ```
 
+Give the screen's `<h1>` a `tabIndex={-1}`: when the focus would leave with the screen before (a day opened from the week board, the browser's back and forward), it goes there and the heading is read out (`useFocusOnArrival` in `app-shell.tsx`). A tab that was pressed keeps it.
+
 Add the screen to `SCREENS` in `page-slide.tsx`, in its place left to right, and give the links to it `transitionTypes={slideTo(currentScreen, "<screen>")}`.
 
 ### Content that changes in place
@@ -213,5 +216,4 @@ Run by `pnpm verify` (and so by CI and `pnpm preflight`):
 
 - The Week Pulse bars (`pw-bar`, height and width), progress fills (`pw-fill`, width) and the Day Bar (`pw-track`, `pw-slide`) still animate layout properties (principle 5).
 - Items arriving in and leaving a list (a new habit, a deleted note) appear and disappear at once.
-- A module's title and colour don't morph between Today and Week (#28).
 - Dragging is not on the shared engine yet (#29).

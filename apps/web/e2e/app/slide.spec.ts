@@ -178,3 +178,76 @@ test.describe("the browser's back and forward", () => {
     ).toBe(0);
   });
 });
+
+test.describe("focus", () => {
+  test("goes to the new screen's heading when the old one takes it away", async ({ app: page }) => {
+    await startWith(page, ["Agenda"]);
+    const heading = (name: string) => page.getByRole("heading", { level: 1, name });
+    await page.getByRole("link", { name: "Semana", exact: true }).press("Enter");
+    await expect(heading("Tu semana")).toBeVisible();
+    // The tab is still there: it keeps the focus.
+    await expect(page.getByRole("link", { name: "Semana", exact: true })).toBeFocused();
+    await page.getByRole("button", { name: "Abrir el día: Jueves" }).press("Enter");
+    await expect(heading("Jueves")).toBeFocused();
+    await page.evaluate(() => history.back());
+    await expect(heading("Tu semana")).toBeFocused();
+    await page.evaluate(() => history.forward());
+    await expect(heading("Jueves")).toBeFocused();
+  });
+});
+
+/**
+ * Follows a link and reads what the browser moves by itself while the screens slide: the modules
+ * whose count has a place on both, and whether any of them travels.
+ */
+async function countsMovedBy(page: Page, link: string) {
+  await page.evaluate(() => {
+    const w = window as unknown as { moved?: { name: string; travels: boolean }[] };
+    const start = document.startViewTransition.bind(document);
+    document.startViewTransition = ((update: never) => {
+      const transition = start(update);
+      void transition.ready.then(() => {
+        const on = (kind: string) =>
+          document
+            .getAnimations()
+            .map((animation) => (animation.effect as KeyframeEffect).pseudoElement ?? "")
+            .filter((pseudo) => pseudo.startsWith(`::view-transition-${kind}(pw-count-`))
+            .map((pseudo) => pseudo.replace(/^.*pw-count-(.*)\)$/, "$1"));
+        const groups = new Set(on("group"));
+        w.moved = [...new Set([...on("old"), ...on("new")])]
+          .sort()
+          .map((name) => ({ name, travels: groups.has(name) }));
+      });
+      return transition;
+    }) as typeof document.startViewTransition;
+  });
+  await page.getByRole("link", { name: link, exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { moved?: unknown }).moved))
+    .toBeTruthy();
+  return page.evaluate(
+    () => (window as unknown as { moved: { name: string; travels: boolean }[] }).moved,
+  );
+}
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test.describe(`a module's count, motion: ${reducedMotion}`, () => {
+    test.use({ contextOptions: { reducedMotion } });
+
+    test("goes from Today to the week board and back", async ({ app: page }) => {
+      await startWith(page, ["Hábitos", "Notas"]);
+      await page.getByRole("button", { name: "Añadir a Hábitos" }).click();
+      await page.getByRole("dialog").getByRole("textbox").first().fill("Meditar");
+      await page.getByRole("button", { name: "Guardar" }).click();
+      await expect(page.getByText("1 hábito").first()).toBeVisible();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      // Adding it scrolled down to its card, and what is out of sight doesn't move.
+      await page.evaluate(() => window.scrollTo(0, 0));
+      // Only what has something to count on both screens moves; with reduced motion it fades.
+      const moves = [{ name: "habits", travels: reducedMotion === "no-preference" }];
+      expect(await countsMovedBy(page, "Semana")).toEqual(moves);
+      await expect(page.getByRole("heading", { level: 1, name: "Tu semana" })).toBeVisible();
+      expect(await countsMovedBy(page, "Hoy")).toEqual(moves);
+    });
+  });
+}

@@ -48,6 +48,7 @@ function Chrome({ children }: { children: ReactNode }) {
   }, []);
 
   const wentBack = useWentBack();
+  useFocusOnArrival(screen);
 
   const tabs = [
     { href: base, label: dict.app.navToday, screen: "today" as const },
@@ -189,6 +190,29 @@ function useWentBack(): () => boolean {
     return () => navigation?.removeEventListener("navigate", onNavigate);
   }, []);
   return useCallback(() => back.current, []);
+}
+
+/**
+ * When a screen goes and takes the focus with it (a day opened from the week board, the browser's
+ * back and forward), the focus goes to the new screen's heading, so it is read out and the
+ * keyboard carries on from there. A tab that was pressed is still there, and keeps it.
+ */
+function useFocusOnArrival(screen: Screen | null) {
+  const last = useRef(screen);
+  useEffect(() => {
+    if (last.current === screen) return;
+    last.current = screen;
+    const focused = document.activeElement;
+    // Outside the screens (a tab), it is still there. Asked first: it costs no layout.
+    if (focused && focused !== document.body && !focused.closest("#main")) return;
+    if (focused?.closest("#main") && focused.getClientRects().length > 0) return;
+    // Next.js keeps the screens you leave, hidden, and what slides out is an inert copy
+    // (swap-slide.tsx): the heading is the one that shows and can take the focus.
+    const headings = document.querySelectorAll<HTMLElement>("#main h1[tabindex]");
+    [...headings]
+      .find((heading) => heading.getClientRects().length > 0 && !heading.closest("[inert]"))
+      ?.focus({ preventScroll: true });
+  }, [screen]);
 }
 
 function LoadingWeek({ label }: { label: string }) {

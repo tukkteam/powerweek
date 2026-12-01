@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/components/app/app-provider";
 import { DayBar } from "@/components/app/day-bar";
+import { ModuleCount } from "@/components/app/module-count";
 import { ModuleDesk } from "@/components/app/module-desk";
 import { ModuleSlot } from "@/components/app/module-slot";
 import { PanelArranger } from "@/components/app/panel-arranger";
@@ -16,7 +17,6 @@ import { Button } from "@/components/ui/button";
 import { shortDate } from "@/lib/format";
 import { kernel } from "@/modules";
 import { shownModules, summaries } from "@/modules/board";
-import { toneStyle } from "@/modules/look";
 
 /**
  * One day, drawn: the Week Pulse to pick a day, the day as a progress bar, then one card per
@@ -65,7 +65,8 @@ export function TodayView() {
   };
 
   const arrange = (order: string[] | null) => {
-    returning.current = true;
+    // Only when there is edit mode to come back from: the welcome desk ends here too.
+    returning.current = arranging !== null;
     setArranging(null);
     if (order) void edit([{ op: "layout.set", modules: order }]);
   };
@@ -106,20 +107,17 @@ export function TodayView() {
             </button>
           ) : null}
         </div>
-        <h1 className="type-display">{dict.days.long[selectedDay]}</h1>
+        <h1 tabIndex={-1} className="type-display outline-none">
+          {dict.days.long[selectedDay]}
+        </h1>
         {counts.length === 0 ? (
           <p className="type-caption text-ink-muted">{dict.week.freeDay}</p>
         ) : (
           <p className="flex flex-wrap gap-x-4 gap-y-1">
             {counts.map((count) => (
-              <span
-                key={count.id}
-                style={toneStyle(count.tone)}
-                className="type-caption flex items-center gap-1.5 text-ink-muted"
-              >
-                <span className="size-2 rounded-full bg-tone" aria-hidden="true" />
+              <ModuleCount key={count.id} module={count.id} tone={count.tone}>
                 {count.text}
-              </span>
+              </ModuleCount>
             ))}
           </p>
         )}

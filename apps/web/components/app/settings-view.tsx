@@ -111,7 +111,9 @@ export function SettingsView() {
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-8">
-      <h1 className="type-display">{t.title}</h1>
+      <h1 tabIndex={-1} className="type-display outline-none">
+        {t.title}
+      </h1>
 
       <Section title={t.account}>
         {user?.isAnonymous ? (
