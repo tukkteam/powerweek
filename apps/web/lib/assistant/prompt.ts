@@ -1,4 +1,5 @@
 import {
+  layoutIds,
   systemPrompt,
   userPrompt,
   type ChatMessage,
@@ -49,7 +50,7 @@ export function hostPrompt(ctx: Pick<PromptContext, "lang" | "todayKey">): Promp
       'If the request is a question or is not about the plan, return an empty operations list and answer briefly in "reply". When a request is only partly specified, act with sensible defaults and say what you assumed in "reply"; ask (empty operations, reply ending with "?") only when nothing sensible can be done.',
       `"reply" is one short sentence in ${LANGUAGE[ctx.lang]} that says what you did, or asks for the one missing detail. No emoji.`,
       `At most ${MAX_OPERATIONS} operations.`,
-      'The screen: the user decides which modules they see and in what order. "Add, show or put the X module" or "I want to organise X" is layout.add; "remove or hide X" or "I do not use X" is layout.remove (everything in it is kept); "X first", "X above Y" or "move X down" is layout.move; a full new order is layout.set. Name modules by their id. Using an operation of a module that is not on screen puts it on screen, so do that only when the request clearly belongs to that module; otherwise use the modules on screen.',
+      'The screen: the user decides which modules they see and where, on a grid of 4 columns with rows growing downwards, like a phone home screen; the user message lists each module with its column, row and size (width×height in cells). "Add, show or put the X module" or "I want to organise X" is layout.add; "remove or hide X" or "I do not use X" is layout.remove (everything in it is kept). To put a module somewhere, use layout.place with the column and row of its top left cell, reading them from the grid: "X first" or "X at the top" is column 1, row 1; "X next to Y" is the row of Y, in the first column right of Y where X fits, or below Y when it does not fit beside it; "X at the bottom" is the row after the last one; "X on the right" is the last column X fits in. Whatever is in the way moves down by itself. A full new order is layout.set. Name modules by their id. Using an operation of a module that is not on screen puts it on screen, so do that only when the request clearly belongs to that module; otherwise use the modules on screen.',
       '"Clear or empty a day" is day.clear and "the same as Monday on Wednesday" is day.copy; both take "modules" to limit them to some modules.',
     ],
   };
@@ -59,7 +60,10 @@ export function buildMessages(ctx: PromptContext, input: string): ChatMessage[] 
   return [
     {
       role: "system",
-      content: systemPrompt(kernel, hostPrompt(ctx), { onScreen: ctx.doc.layout, lang: ctx.lang }),
+      content: systemPrompt(kernel, hostPrompt(ctx), {
+        onScreen: layoutIds(ctx.doc),
+        lang: ctx.lang,
+      }),
     },
     {
       role: "user",

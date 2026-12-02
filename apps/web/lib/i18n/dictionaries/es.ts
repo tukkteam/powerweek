@@ -206,23 +206,23 @@ export const es = {
     removeOne: (name: string) => `Quitar ${name}`,
     moveEarlier: (name: string) => `Mover ${name} antes`,
     moveLater: (name: string) => `Mover ${name} después`,
+    moveUp: (name: string) => `Subir ${name} una fila`,
+    moveDown: (name: string) => `Bajar ${name} una fila`,
     arranging: "Organizando tu pantalla",
-    hint: "Arrastra una tarjeta por su asa, o mantenla pulsada. Lo que quites no se borra: vuelve tal cual si lo añades otra vez.",
+    hint: "Arrastra una tarjeta por su asa, o mantenla pulsada, y suéltala en cualquier hueco: lo que estorbe baja para hacerle sitio. Lo que quites no se borra: vuelve tal cual si lo añades otra vez.",
     keysHint:
-      "En el asa: Espacio o Intro para coger la tarjeta, las flechas para moverla, Espacio o Intro para dejarla, Escape para cancelar.",
+      "En el asa: Espacio o Intro para coger la tarjeta, las flechas para moverla de celda en celda, Inicio para llevarla arriba del todo, Fin para llevarla al final, Espacio o Intro para dejarla, Escape para cancelar.",
     grab: (name: string) => `Mover ${name}`,
+    cell: (column: number, row: number) => `columna ${column}, fila ${row}`,
     announce: {
-      picked: (name: string, place: number, total: number) =>
-        `Has cogido ${name}. Puesto ${place} de ${total}.`,
-      moved: (name: string, place: number, total: number) =>
-        `${name}, puesto ${place} de ${total}.`,
-      dropped: (name: string, place: number, total: number) =>
-        `Has dejado ${name} en el puesto ${place} de ${total}.`,
-      cancelled: (name: string, place: number, total: number) =>
-        `Cancelado: ${name} vuelve al puesto ${place} de ${total}.`,
-      added: (name: string, place: number, total: number) =>
-        `${name} entra en el puesto ${place} de ${total}.`,
-      removed: (name: string) => `${name} sale de tu pantalla.`,
+      picked: (name: string, cell: string) => `Has cogido ${name}. Está en la ${cell}.`,
+      moved: (name: string, cell: string, pushed: string) =>
+        `${name}, ${cell}.${pushed ? ` Bajan para hacerle sitio: ${pushed}.` : ""}`,
+      dropped: (name: string, cell: string) => `Has dejado ${name} en la ${cell}.`,
+      cancelled: (name: string, cell: string) =>
+        `Cancelado: todo vuelve a su sitio y ${name} a la ${cell}.`,
+      added: (name: string, cell: string) => `${name} entra en la ${cell}.`,
+      removed: (name: string) => `${name} sale de tu pantalla. Su hueco queda libre.`,
     },
     by: (author: string) => `De ${author}`,
     say: (text: string) => `Di: «${text}»`,
@@ -241,6 +241,10 @@ export const es = {
       removed: (name: string) => `Módulo ${name} fuera de pantalla`,
       moved: (name: string, position: number) => `${name}, al puesto ${position}`,
       order: (names: string) => `Nuevo orden: ${names}`,
+      placed: (name: string, column: number, row: number) =>
+        `${name}, a la columna ${column}, fila ${row}`,
+      addedAt: (name: string, column: number, row: number) =>
+        `Módulo ${name} en pantalla, en la columna ${column}, fila ${row}`,
     },
   },
   dock: {

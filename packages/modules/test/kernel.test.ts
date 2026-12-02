@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   createKernel,
   docJsonSchema,
+  layoutIds,
   emptyDoc,
   manifestOf,
   parseOutput,
@@ -35,7 +36,7 @@ function read(raw: unknown, from: { read(raw: unknown): Doc | null } = kernel): 
 
 describe("documents", () => {
   it("starts empty, with nothing on screen", () => {
-    expect(kernel.empty()).toEqual({ schemaVersion: 2, layout: [], modules: {} });
+    expect(kernel.empty()).toEqual({ schemaVersion: 3, layout: [], modules: {} });
     expect(kernel.state(kernel.empty(), tasks).days.mon).toEqual([]);
   });
 
@@ -53,7 +54,7 @@ describe("documents", () => {
     expect(kernel.onScreen(doc).map((module) => module.id)).toEqual(["tasks"]);
     const { doc: next } = kernel.apply(doc, [{ op: "tasks.add", day: "mon", title: "Leer" }]);
     expect(next.modules.gone).toEqual(stored.modules.gone);
-    expect(next.layout).toEqual(["tasks", "gone"]);
+    expect(layoutIds(next)).toEqual(["tasks", "gone"]);
   });
 
   it("does not guess at an envelope that does not validate", () => {
@@ -98,7 +99,7 @@ describe("documents", () => {
       {},
       { schemaVersion: 1, days: {} },
       { schemaVersion: 2 },
-      { schemaVersion: 3, layout: [], modules: {} },
+      { schemaVersion: 4, layout: [], modules: {} },
     ];
     for (const raw of strangers) expect(kernel.read(raw)).toBeNull();
   });
@@ -113,14 +114,17 @@ describe("documents", () => {
     expect(Object.isFrozen(stored.modules.tasks.data.days.mon)).toBe(false);
     expect(Object.isFrozen(doc)).toBe(true);
     expect(() => kernel.state(doc, tasks).days.mon.push({ id: "x", title: "x" })).toThrow();
-    expect(() => doc.layout.push("note")).toThrow();
+    expect(() => doc.layout.push({ module: "note", x: 0, y: 9, w: 4, h: 1 })).toThrow();
+    expect(() => {
+      doc.layout[0]!.y = 4;
+    }).toThrow();
 
     const next = kernel.apply(doc, [{ op: "tasks.add", day: "mon", title: "Leer" }]).doc;
     expect(Object.isFrozen(kernel.state(next, tasks).days.mon[0])).toBe(true);
     expect(kernel.state(doc, tasks).days.mon).toEqual([]);
     // The data of a module nobody has used is frozen too: it is the same for everyone.
     expect(Object.isFrozen(kernel.state(kernel.empty(), tasks).days.mon)).toBe(true);
-    expect(() => kernel.empty(["tasks"]).layout.push("note")).toThrow();
+    expect(() => kernel.empty(["tasks"]).layout.pop()).toThrow();
   });
 
   it("never shares what empty() returns between two documents", () => {
@@ -300,7 +304,7 @@ describe("operations", () => {
     const { doc, changes } = kernel.apply(kernel.empty(["note"]), [
       { op: "tasks.add", day: "mon", title: "Leer" },
     ]);
-    expect(doc.layout).toEqual(["note", "tasks"]);
+    expect(layoutIds(doc)).toEqual(["note", "tasks"]);
     expect(changes.map((c) => [c.kind, c.module, c.label])).toEqual([
       ["add", "app", "tasks"],
       ["add", "tasks", "Leer"],
@@ -416,7 +420,7 @@ describe("a faulty module cannot damage the document", () => {
 
   it("does not put a module on screen for an operation it had to undo", () => {
     const result = guarded.apply(guarded.empty(["note"]), [{ op: "tasks.corrupt", day: "mon" }]);
-    expect(result.doc.layout).toEqual(["note"]);
+    expect(layoutIds(result.doc)).toEqual(["note"]);
     expect(result.doc.modules.tasks).toBeUndefined();
     expect(result.changes).toEqual([]);
   });
@@ -426,7 +430,7 @@ describe("a faulty module cannot damage the document", () => {
       { op: "layout.remove", module: "tasks" },
       { op: "tasks.corrupt", day: "mon" },
     ]);
-    expect(result.doc.layout).toEqual([]);
+    expect(layoutIds(result.doc)).toEqual([]);
     expect(result.changes).toEqual([
       { kind: "remove", module: "app", scope: "app", label: "tasks" },
     ]);
@@ -517,21 +521,21 @@ describe("the screen", () => {
 
   it("adds, moves and removes modules, by id or by name in any language", () => {
     const added = kernel.apply(start, [{ op: "layout.add", module: "Nota", position: 1 }]);
-    expect(added.doc.layout).toEqual(["note", "tasks"]);
+    expect(layoutIds(added.doc)).toEqual(["note", "tasks"]);
     expect(added.changes).toEqual([{ kind: "add", module: "app", scope: "app", label: "note" }]);
 
     const moved = kernel.apply(added.doc, [{ op: "layout.move", module: "tasks", position: "1" }]);
-    expect(moved.doc.layout).toEqual(["tasks", "note"]);
+    expect(layoutIds(moved.doc)).toEqual(["tasks", "note"]);
     expect(moved.changes[0]).toMatchObject({ kind: "move", label: "tasks", data: { position: 1 } });
 
     const removed = kernel.apply(moved.doc, [{ op: "layout.remove", module: "Tasks" }]);
-    expect(removed.doc.layout).toEqual(["note"]);
+    expect(layoutIds(removed.doc)).toEqual(["note"]);
   });
 
   it("keeps a module's data when it leaves the screen and shows it again untouched", () => {
     const filled = kernel.apply(start, [{ op: "tasks.add", day: "mon", title: "Leer" }], ids()).doc;
     const hidden = kernel.apply(filled, [{ op: "layout.remove", module: "tasks" }]).doc;
-    expect(hidden.layout).toEqual([]);
+    expect(layoutIds(hidden)).toEqual([]);
     expect(hidden.modules.tasks).toEqual(filled.modules.tasks);
     const back = kernel.apply(hidden, [{ op: "layout.add", module: "tasks" }]).doc;
     expect(kernel.state(back, tasks).days.mon).toEqual([{ id: "t1", title: "Leer" }]);
@@ -541,7 +545,7 @@ describe("the screen", () => {
     const result = kernel.apply(kernel.empty(["tasks"]), [
       { op: "layout.set", modules: ["note", "tasks", "unknown"] },
     ]);
-    expect(result.doc.layout).toEqual(["note", "tasks"]);
+    expect(layoutIds(result.doc)).toEqual(["note", "tasks"]);
     expect(result.changes.map((c) => [c.kind, c.label])).toEqual([["add", "note"]]);
 
     const reordered = kernel.apply(result.doc, [{ op: "layout.set", modules: ["tasks", "note"] }]);
@@ -555,7 +559,7 @@ describe("the screen", () => {
       { op: "layout.set", modules: ["note", "tasks"] },
       { op: "layout.move", module: "tasks", position: 1 },
     ]);
-    expect(result.doc.layout).toEqual(["tasks", "note"]);
+    expect(layoutIds(result.doc)).toEqual(["tasks", "note"]);
     expect(result.changes[0]?.data).toEqual({ order: ["note", "tasks"] });
   });
 
@@ -568,14 +572,14 @@ describe("the screen", () => {
     });
     // It follows what came before it ("tasks"), wherever that goes.
     const result = kernel.apply(stored, [{ op: "layout.set", modules: ["note", "tasks"] }]);
-    expect(result.doc.layout).toEqual(["note", "tasks", "habits"]);
+    expect(layoutIds(result.doc)).toEqual(["note", "tasks", "habits"]);
     expect(result.changes.map((c) => c.kind)).toEqual(["move"]);
     // Taking off the module before it is not a move: nothing swaps places on the other device.
     const without = kernel.apply(stored, [{ op: "layout.set", modules: ["note"] }]);
-    expect(without.doc.layout).toEqual(["habits", "note"]);
+    expect(layoutIds(without.doc)).toEqual(["habits", "note"]);
     expect(without.changes.map((c) => `${c.kind}:${c.label}`)).toEqual(["remove:tasks"]);
     const emptied = kernel.apply(stored, [{ op: "layout.set", modules: [] }]);
-    expect(emptied.doc.layout).toEqual(["habits"]);
+    expect(layoutIds(emptied.doc)).toEqual(["habits"]);
     expect(kernel.apply(emptied.doc, [{ op: "layout.set", modules: [] }]).rejected[0]?.reason).toBe(
       "noop",
     );
@@ -766,7 +770,9 @@ describe("the assistant protocol", () => {
     ).doc;
     const prompt = userPrompt(kernel, { header: "Today is Friday.", doc, input: 'di "hola"' });
     expect(prompt).toContain("Today is Friday.");
-    expect(prompt).toContain("Modules on screen, in order: tasks. Not on screen: note.");
+    expect(prompt).toContain(
+      "Modules on screen, in reading order, on a grid of 4 columns: tasks (column 1, row 1, 4×3). Not on screen: note.",
+    );
     expect(prompt).toContain('{"tasks":{"fri":[{"id":"t1","title":"Leer"}]}}');
     expect(prompt).toContain('Request from the user: "di \\"hola\\""');
     expect(prompt).toMatch(/json/);

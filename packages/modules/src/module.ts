@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { Size } from "./grid";
 
 /**
  * The module contract (version 1).
@@ -185,6 +186,11 @@ export interface ModuleSpec<State, Msg extends ModuleMessages = ModuleMessages> 
   tone: string;
   /** Icon name from the host icon set. */
   icon: string;
+  /**
+   * The box the module takes on the screen's grid when it is put there: columns (1 to 4) and
+   * rows (1 to 8). Defaults to the full width and three rows.
+   */
+  size?: Size;
   /** Strings per language. Every language must have the same keys. */
   messages: Record<string, Msg>;
   /** The data shape, strict. The kernel never saves data that fails it. */
@@ -250,6 +256,7 @@ export interface ModuleManifest {
   author?: string;
   tone: string;
   icon: string;
+  size?: Size;
   names: Record<string, { name: string; description: string; example: string }>;
   operations: string[];
   records: string[];
@@ -263,6 +270,7 @@ export function manifestOf(module: AnyModule): ModuleManifest {
     ...(module.author ? { author: module.author } : {}),
     tone: module.tone,
     icon: module.icon,
+    ...(module.size ? { size: { ...module.size } } : {}),
     names: Object.fromEntries(
       Object.entries(module.messages as Record<string, ModuleMessages>).map(([lang, t]) => [
         lang,

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Doc } from "../doc";
+import { layoutIds, type Doc } from "../doc";
 import { opt } from "../fields";
 import {
   createKernel,
@@ -71,7 +71,7 @@ function chosen<M extends AnyWeekModule>(
   names: readonly string[] | undefined,
   ctx: SystemContext<M>,
 ): M[] {
-  const shown = doc.layout
+  const shown = layoutIds(doc)
     .map((id) => ctx.modules.find((module) => module.id === id))
     .filter((module): module is M => module !== undefined);
   if (!names) return shown;

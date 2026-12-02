@@ -1,13 +1,18 @@
 import type { z } from "zod";
 import {
+  DOC_VERSION,
   DocSchema,
+  DocV2Schema,
   MAX_LAYOUT,
   deepFreeze,
-  emptyDoc,
+  isOnScreen,
+  layoutIds,
   sameJson,
   type Doc,
+  type DocV2,
   type ModuleEntry,
 } from "./doc";
+import { bottomOf, fitSize, flow, samePlaces, stack, tidy, type Place, type Size } from "./grid";
 import { sameText } from "./fields";
 import { newId as defaultNewId } from "./ids";
 import { layoutOperations } from "./layout";
@@ -40,6 +45,8 @@ export interface SystemContext<M extends AnyModule> {
   lang: string;
   /** Find a module by its id or by its name in any language ("Comidas", "meals"). */
   find(reference: string): M | undefined;
+  /** The box a module takes when it is put on screen (its `size`, or the default). */
+  sizeOf(id: ModuleId): Size;
   /** Report a change. */
   change(change: Change): void;
   /**
@@ -51,7 +58,8 @@ export interface SystemContext<M extends AnyModule> {
 
 /**
  * An operation the kernel or the host provides: it changes the screen or several modules. It may
- * reorder `doc.layout` directly; module data is only reached through `ctx.open`.
+ * change `doc.layout` directly (the kernel puts right any overlap it leaves); module data is
+ * only reached through `ctx.open`.
  */
 export interface SystemOperationSpec<M extends AnyModule, Input> {
   input: z.ZodType<Input>;
@@ -72,8 +80,11 @@ export interface KernelConfig<M extends AnyModule> {
    * the full name of the operation, so a fix can be limited to the operations it is meant for.
    */
   normalise?(fields: Record<string, unknown>, op: string): Record<string, unknown>;
-  /** Turn a document from before the envelope into one, or return null when it is not one. */
-  upgrade?(raw: unknown): Doc | null;
+  /**
+   * Turn a document from before the envelope into one, or return null when it is not one. It
+   * may hand back a version 2 envelope (a list of ids for `layout`); the kernel lays that out.
+   */
+  upgrade?(raw: unknown): Doc | DocV2 | null;
   /** At most this many operations are read from one model answer. */
   maxOperations?: number;
 }
@@ -137,8 +148,13 @@ export interface Kernel<M extends AnyModule> {
   targets(): readonly OperationTarget<M>[];
   /** A module's strings in a language, falling back to the first locale. */
   messages<T extends M>(module: T, lang?: string): T["messages"][string];
-  /** A document nobody has used yet. Frozen, like every document the kernel hands out. */
+  /**
+   * A document nobody has used yet, with these modules on screen in this order, each at its
+   * size. Frozen, like every document the kernel hands out.
+   */
   empty(layout?: readonly ModuleId[]): Doc;
+  /** The box a module takes when it is put on screen (its `size`, or the default). */
+  sizeOf(id: ModuleId): Size;
   /**
    * Read stored JSON: checks the envelope, upgrades old documents and migrates module data.
    * Returns null when `raw` is not exactly a document this kernel understands, which includes
@@ -151,7 +167,7 @@ export interface Kernel<M extends AnyModule> {
   unreadable(doc: Doc): ReadonlySet<ModuleId>;
   /** A module's data. Returns its empty data when it has none, or when it cannot be read. */
   state<T extends M>(doc: Doc, module: T): StateOf<T>;
-  /** Modules on screen, in order, skipping ids this build does not know. */
+  /** Modules on screen, in reading order, skipping ids this build does not know. */
   onScreen(doc: Doc): M[];
   /** Validate raw operations one by one, so a bad one never discards the good ones. */
   parse(raw: readonly unknown[]): ParsedOperations;
@@ -268,14 +284,30 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
   /** Operations `parse` already validated: `apply` takes their fields as they are. */
   const validated = new WeakSet<object>();
 
+  const sizeOf = (id: ModuleId): Size => fitSize(byId.get(id)?.size);
+
+  /** A version 2 envelope on the grid: its list, in the same order, as one column. */
+  const upgradeV2 = (old: DocV2): Doc => ({
+    schemaVersion: DOC_VERSION,
+    layout: stack(old.layout, (id) => byId.get(id)?.size?.h),
+    modules: old.modules,
+  });
+
+  const envelope = (raw: unknown): Doc | null => {
+    const parsed = DocSchema.safeParse(raw);
+    if (parsed.success) return parsed.data as Doc;
+    const v2 = DocV2Schema.safeParse(raw);
+    if (v2.success) return upgradeV2(v2.data as DocV2);
+    const upgraded = config.upgrade?.(raw) ?? null;
+    if (!upgraded) return null;
+    return upgraded.schemaVersion === 2 ? upgradeV2(upgraded) : upgraded;
+  };
+
   const read = (raw: unknown): Doc | null => {
     // No guessing at an envelope that does not validate. A newer kernel may have written it
     // with something this one does not know, and whatever was dropped on the way in would be
     // lost for good with the next save.
-    const parsed = DocSchema.safeParse(raw);
-    const found: Doc | null = parsed.success
-      ? (parsed.data as Doc)
-      : (config.upgrade?.(raw) ?? null);
+    const found = envelope(raw);
     if (!found) return null;
     let doc: Doc;
     try {
@@ -284,6 +316,9 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
     } catch {
       return null;
     }
+    // Boxes that overlap or leave the grid (written by hand, or by two devices at once) are put
+    // right: nothing is dropped, what overlaps moves down.
+    doc.layout = tidy(doc.layout);
     for (const module of modules) {
       const entry = entryOf(doc, module.id);
       if (!entry || entry.v >= module.version || !module.migrate) continue;
@@ -309,7 +344,9 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
   };
 
   const onScreen = (doc: Doc): M[] =>
-    doc.layout.map((id) => byId.get(id)).filter((module): module is M => module !== undefined);
+    layoutIds(doc)
+      .map((id) => byId.get(id))
+      .filter((module): module is M => module !== undefined);
 
   /** Name, target and validated fields of one operation, however loosely it was written. */
   const check = (
@@ -405,9 +442,9 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
     /** Whether an operation left the screen and every module it opened exactly as they were. */
     const unchanged = (
       opened: ReadonlyMap<ModuleId, ModuleEntry | undefined>,
-      layoutBefore: readonly ModuleId[],
+      layoutBefore: readonly Place[],
     ): boolean => {
-      if (!sameJson(layoutBefore, next.layout)) return false;
+      if (!samePlaces(layoutBefore, next.layout)) return false;
       for (const [id, before] of opened) {
         const module = byId.get(id);
         const was = before ? before.data : module ? emptyOf(module) : undefined;
@@ -425,7 +462,7 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
 
       const emitted: Change[] = [];
       const opened = new Map<ModuleId, ModuleEntry | undefined>();
-      const layoutBefore = [...next.layout];
+      const layoutBefore = structuredClone(next.layout);
       let reason: RejectionReason | void;
       try {
         if (target.kind === "system") {
@@ -433,6 +470,7 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
             modules,
             lang,
             find,
+            sizeOf,
             change: (change) => emitted.push(change),
             open: (id) => open(id, emitted, opened),
           });
@@ -442,6 +480,7 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
         }
         // Nothing changes without a line in the receipt.
         if (!reason && emitted.length === 0) reason = "noop";
+        if (!reason && target.kind === "system") next.layout = tidy(next.layout);
         if (!reason && !settle(opened.keys())) reason = "invalid";
         // And no line in the receipt without a change: saving something exactly as it was is
         // not a new version of the plan, whatever the operation reported.
@@ -460,8 +499,8 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
       // A module that just changed belongs on screen.
       if (target.kind === "operation") {
         const id = target.module.id;
-        if (!next.layout.includes(id) && next.layout.length < MAX_LAYOUT) {
-          next.layout.push(id);
+        if (!isOnScreen(next, id) && next.layout.length < MAX_LAYOUT) {
+          next.layout.push({ module: id, x: 0, y: bottomOf(next.layout), ...sizeOf(id) });
           changes.push({ kind: "add", module: "app", scope: "app", label: id });
         }
       }
@@ -544,7 +583,13 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
     find,
     targets: () => targetList,
     messages,
-    empty: (layout) => deepFreeze(emptyDoc(layout)),
+    empty: (layout = []) =>
+      deepFreeze({
+        schemaVersion: DOC_VERSION,
+        layout: flow([...new Set(layout)].map((id) => ({ module: id, ...sizeOf(id) }))),
+        modules: {},
+      }),
+    sizeOf,
     read,
     unreadable,
     state,

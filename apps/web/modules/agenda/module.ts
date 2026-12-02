@@ -84,6 +84,7 @@ export const agenda = defineWeekModule<Agenda, AgendaMessages>({
   author: "PowerWeek",
   tone: "blue",
   icon: "calendar-clock",
+  size: { w: 4, h: 3 },
   messages,
   schema: AgendaSchema,
   empty: () => ({ days: eachDay(() => []) }),

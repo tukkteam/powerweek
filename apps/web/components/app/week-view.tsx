@@ -120,7 +120,7 @@ export function WeekView() {
   if (shown.length === 0)
     return (
       <ModuleDesk
-        key={doc.layout.join(" ")}
+        key={JSON.stringify(doc.layout)}
         doc={doc}
         busy={thinking}
         onDone={(order) => {

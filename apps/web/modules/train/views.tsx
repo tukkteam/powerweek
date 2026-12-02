@@ -3,7 +3,7 @@
 import { Check, Pencil } from "lucide-react";
 import { useState } from "react";
 import { EditorDialog, Field, fieldClass } from "@/components/app/editor-dialog";
-import { AddButton, CellHeader, ModuleCard } from "@/components/app/module-card";
+import { AddButton, CardBody, CellHeader, ModuleCard } from "@/components/app/module-card";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { buzz } from "@/lib/haptics";
 import { useJustDone } from "@/lib/use-just-done";
@@ -167,11 +167,11 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
   return (
     <>
       <section
-        className={`h-full rounded-[14px] border bg-surface p-4 transition-colors sm:p-5 ${
+        className={`flex h-full min-h-0 flex-col overflow-hidden rounded-[14px] border bg-surface p-4 transition-colors sm:p-5 ${
           done ? "border-tone/60" : "border-line"
         }`}
       >
-        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <header className="flex shrink-0 flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <div className="flex min-w-0 items-start gap-3">
             <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-tone/15 text-tone">
               <ModuleIcon name={train.icon} size={22} strokeWidth={1.75} />
@@ -222,35 +222,39 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
           ) : null}
         </header>
 
-        {workout.exercises.length ? (
-          <div className="mt-5 grid gap-5 md:grid-cols-[9rem_minmax(0,1fr)] lg:grid-cols-[11rem_minmax(0,1fr)]">
-            <figure className="flex items-center gap-4 md:flex-col md:items-stretch md:gap-3">
-              <MuscleMap
-                load={load}
-                label={t.musclesLabel(names)}
-                className="h-32 shrink-0 md:h-48"
-              />
-              {names ? (
-                <figcaption className="type-caption text-ink-muted md:text-center">
-                  {t.works(names.toLowerCase())}
-                </figcaption>
-              ) : null}
-            </figure>
-            <ol className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-              {workout.exercises.map((exercise, index) => (
-                <ExerciseTile
-                  key={exercise.id}
-                  exercise={exercise}
-                  index={index}
-                  t={t}
-                  onOpen={() => setSheetId(exercise.id)}
+        <CardBody className="mt-5">
+          {workout.exercises.length ? (
+            <div className="grid gap-5 md:grid-cols-[9rem_minmax(0,1fr)] lg:grid-cols-[11rem_minmax(0,1fr)]">
+              <figure className="flex items-center gap-4 md:flex-col md:items-stretch md:gap-3">
+                <MuscleMap
+                  load={load}
+                  label={t.musclesLabel(names)}
+                  className="h-32 shrink-0 md:h-48"
                 />
-              ))}
-            </ol>
-          </div>
-        ) : (
-          <p className="type-body pt-3 text-ink-muted">{t.empty}</p>
-        )}
+                {names ? (
+                  <figcaption className="type-caption text-ink-muted md:text-center">
+                    {t.works(names.toLowerCase())}
+                  </figcaption>
+                ) : null}
+              </figure>
+              {/* One row that scrolls sideways: the card is as tall as its box on the panel, so a
+                  long workout grows along, not down. */}
+              <ol className="-mx-1 grid snap-x auto-cols-[minmax(8.5rem,1fr)] grid-flow-col gap-2.5 overflow-x-auto overscroll-x-contain px-1 pb-1">
+                {workout.exercises.map((exercise, index) => (
+                  <ExerciseTile
+                    key={exercise.id}
+                    exercise={exercise}
+                    index={index}
+                    t={t}
+                    onOpen={() => setSheetId(exercise.id)}
+                  />
+                ))}
+              </ol>
+            </div>
+          ) : (
+            <p className="type-body pt-3 text-ink-muted">{t.empty}</p>
+          )}
+        </CardBody>
 
         <AddButton
           label={dict.app.addTo(t.name)}
@@ -331,7 +335,7 @@ function ExerciseTile({
 }) {
   const move = resolveMove(exercise);
   return (
-    <li>
+    <li className="snap-start">
       <button
         type="button"
         onClick={onOpen}
@@ -474,7 +478,6 @@ function TrainPeek({ data, t, day }: ViewProps<Train, TrainMessages>) {
 
 export const views: ModuleViews<Train, TrainMessages> = {
   Card: TrainCard,
-  span: 2,
   WeekCell: TrainCell,
   weekWeight: 5,
   Peek: TrainPeek,

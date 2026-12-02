@@ -200,6 +200,7 @@ export const fuel = defineWeekModule<Fuel, FuelMessages>({
   author: "PowerWeek",
   tone: "orange",
   icon: "utensils",
+  size: { w: 4, h: 4 },
   messages,
   schema: FuelSchema,
   empty: () => ({ days: eachDay(() => ({ meals: [] })) }),
