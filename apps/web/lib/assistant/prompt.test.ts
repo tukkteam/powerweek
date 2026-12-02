@@ -31,7 +31,7 @@ describe("assistant prompt", () => {
     );
     const others = kernel.modules.map((module) => module.id).filter((id) => id !== "agenda");
     expect(user?.content).toContain(
-      `Modules on screen, in order: agenda. Not on screen: ${others.join(", ")}.`,
+      `Modules on screen, in reading order, on a grid of 4 columns: agenda (column 1, row 1, 4×3). Not on screen: ${others.join(", ")}.`,
     );
     expect(system?.content).toContain('{"op":"layout.remove","module":"<module id>"}');
     expect(system?.content).toContain("layout.remove (everything in it is kept)");

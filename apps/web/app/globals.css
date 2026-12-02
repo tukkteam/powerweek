@@ -576,6 +576,33 @@ nav[data-still] > .pw-tab-pill {
 }
 
 /*
+ * The panel is a grid of fixed cells (lib/panel-grid.ts). A card whose content is taller than its
+ * box scrolls inside it, and an edge that hides more fades out (CardBody sets data-more). A mask
+ * takes only how opaque a colour is, so `black` here is "shown", not a colour.
+ */
+.pw-card-body[data-more="end"] {
+  mask-image: linear-gradient(to bottom, black calc(100% - 2rem), transparent);
+}
+.pw-card-body[data-more="start"] {
+  mask-image: linear-gradient(to top, black calc(100% - 2rem), transparent);
+}
+.pw-card-body[data-more="both"] {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    black 2rem,
+    black calc(100% - 2rem),
+    transparent
+  );
+}
+/* The faint cells of the grid while it is being arranged. */
+.pw-cell {
+  border-radius: 14px;
+  border: 1px dashed var(--color-line);
+  background: color-mix(in oklab, var(--color-surface) 40%, transparent);
+}
+
+/*
  * Dialogs grow out of what was tapped (components/app/use-dialog-motion.ts moves the box); the
  * backdrop fades in and out with them, and what is inside arrives in a short cascade.
  */

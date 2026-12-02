@@ -1,4 +1,5 @@
-import type { Doc } from "./doc";
+import { isOnScreen, type Doc } from "./doc";
+import { describeScreen } from "./layout";
 import type { Kernel, ParsedOperations } from "./kernel";
 import type { AnyModule, ModuleId, PromptExample } from "./module";
 
@@ -95,7 +96,7 @@ export function userPrompt<M extends AnyModule>(
 ): string {
   const { doc } = args;
   const shown = kernel.onScreen(doc);
-  const hidden = kernel.modules.filter((module) => !doc.layout.includes(module.id));
+  const hidden = kernel.modules.filter((module) => !isOnScreen(doc, module.id));
   const broken = kernel.unreadable(doc);
   const plan: Record<string, unknown> = {};
   for (const module of shown) {
@@ -108,7 +109,7 @@ export function userPrompt<M extends AnyModule>(
   const ids = (list: readonly AnyModule[]) => list.map((module) => module.id).join(", ");
   return [
     args.header,
-    `Modules on screen, in order: ${ids(shown) || "none"}.${hidden.length ? ` Not on screen: ${ids(hidden)}.` : ""}`,
+    `Modules on screen, in reading order, on a grid of 4 columns: ${describeScreen(doc, (id) => kernel.get(id)?.id) || "none"}.${hidden.length ? ` Not on screen: ${ids(hidden)}.` : ""}`,
     `Current plan as json:\n${JSON.stringify(plan)}`,
     `Request from the user: ${JSON.stringify(args.input)}`,
     "Respond with the json object only.",

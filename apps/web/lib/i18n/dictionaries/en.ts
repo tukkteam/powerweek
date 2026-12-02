@@ -189,22 +189,23 @@ export const en: Dictionary = {
     removeOne: (name: string) => `Remove ${name}`,
     moveEarlier: (name: string) => `Move ${name} earlier`,
     moveLater: (name: string) => `Move ${name} later`,
+    moveUp: (name: string) => `Move ${name} up a row`,
+    moveDown: (name: string) => `Move ${name} down a row`,
     arranging: "Arranging your screen",
-    hint: "Drag a card by its handle, or press and hold it. What you remove is not deleted: it comes back as it was if you add it again.",
+    hint: "Drag a card by its handle, or press and hold it, and drop it in any free space: whatever is in the way moves down to make room. What you remove is not deleted: it comes back as it was if you add it again.",
     keysHint:
-      "On a handle: Space or Enter to pick the card up, the arrow keys to move it, Space or Enter to drop it, Escape to cancel.",
+      "On a handle: Space or Enter to pick the card up, the arrow keys to move it one cell at a time, Home to take it to the top, End to take it to the bottom, Space or Enter to drop it, Escape to cancel.",
     grab: (name: string) => `Move ${name}`,
+    cell: (column: number, row: number) => `column ${column}, row ${row}`,
     announce: {
-      picked: (name: string, place: number, total: number) =>
-        `Picked up ${name}. Place ${place} of ${total}.`,
-      moved: (name: string, place: number, total: number) => `${name}, place ${place} of ${total}.`,
-      dropped: (name: string, place: number, total: number) =>
-        `Dropped ${name} at place ${place} of ${total}.`,
-      cancelled: (name: string, place: number, total: number) =>
-        `Cancelled. ${name} is back at place ${place} of ${total}.`,
-      added: (name: string, place: number, total: number) =>
-        `${name} added at place ${place} of ${total}.`,
-      removed: (name: string) => `${name} taken off your screen.`,
+      picked: (name: string, cell: string) => `Picked up ${name}. It is at ${cell}.`,
+      moved: (name: string, cell: string, pushed: string) =>
+        `${name}, ${cell}.${pushed ? ` Moving down to make room: ${pushed}.` : ""}`,
+      dropped: (name: string, cell: string) => `Dropped ${name} at ${cell}.`,
+      cancelled: (name: string, cell: string) =>
+        `Cancelled. Everything is back, and ${name} is at ${cell}.`,
+      added: (name: string, cell: string) => `${name} added at ${cell}.`,
+      removed: (name: string) => `${name} taken off your screen. Its space stays free.`,
     },
     by: (author: string) => `By ${author}`,
     say: (text: string) => `Say: “${text}”`,
@@ -223,6 +224,10 @@ export const en: Dictionary = {
       removed: (name: string) => `${name} module off screen`,
       moved: (name: string, position: number) => `${name}, to place ${position}`,
       order: (names: string) => `New order: ${names}`,
+      placed: (name: string, column: number, row: number) =>
+        `${name}, to column ${column}, row ${row}`,
+      addedAt: (name: string, column: number, row: number) =>
+        `${name} module on screen, at column ${column}, row ${row}`,
     },
   },
   dock: {

@@ -17,3 +17,4 @@ Short records of decisions that shape the codebase: the context, the decision an
 | [0011](0011-dated-facts.md)                         | Dated facts of every module live in one table                           | Accepted           |
 | [0012](0012-modules-ship-with-the-app.md)           | Modules ship with the app; a catalogue comes before a marketplace       | Proposed           |
 | [0013](0013-mannequin.md)                           | Exercises are performed by a mannequin laid out from parts              | Accepted           |
+| [0014](0014-panel-grid.md)                          | The panel is a grid of fixed cells, like a phone's home screen          | Accepted           |

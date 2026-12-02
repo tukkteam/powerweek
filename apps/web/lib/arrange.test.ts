@@ -1,16 +1,35 @@
+import type { Place } from "@tukkteam/modules";
 import { describe, expect, it } from "vitest";
 import {
-  cardUnder,
+  boxOf,
+  cellAt,
   edgeScroll,
-  moveTo,
+  lowestRow,
+  moveOnGrid,
   pressKey,
-  sameOrder,
+  pushedBy,
   type Arrangement,
-  type Box,
 } from "./arrange";
 
-const order = ["agenda", "fuel", "train", "notes"];
-const idle: Arrangement = { order, held: null };
+const box = (module: string, x: number, y: number, w: number, h: number): Place => ({
+  module,
+  x,
+  y,
+  w,
+  h,
+});
+// Agenda across the top, habits and notes side by side under it, training below.
+const places = [
+  box("agenda", 0, 0, 4, 3),
+  box("habits", 0, 3, 2, 2),
+  box("notes", 2, 3, 2, 2),
+  box("train", 0, 5, 4, 5),
+];
+const idle: Arrangement = { places, held: null };
+const cell = (state: Arrangement, id: string) => {
+  const found = boxOf(state.places, id)!;
+  return [found.x, found.y];
+};
 
 /** Presses keys on one module's handle, one after another, and keeps every announcement. */
 function press(start: Arrangement, id: string, keys: string[]) {
@@ -28,119 +47,106 @@ function press(start: Arrangement, id: string, keys: string[]) {
   return { state, events };
 }
 
-describe("moveTo", () => {
-  it("moves a module to a place and shifts the others", () => {
-    expect(moveTo(order, "notes", 0)).toEqual(["notes", "agenda", "fuel", "train"]);
-    expect(moveTo(order, "agenda", 2)).toEqual(["fuel", "train", "agenda", "notes"]);
+describe("moveOnGrid", () => {
+  it("puts a card in a cell and moves down what is in the way", () => {
+    const next = moveOnGrid(places, "notes", 0, 0);
+    expect(boxOf(next, "notes")).toEqual(box("notes", 0, 0, 2, 2));
+    expect(boxOf(next, "agenda")).toEqual(box("agenda", 0, 2, 4, 3));
+    expect(pushedBy(places, next, "notes")).toEqual(["agenda", "habits", "train"]);
   });
 
-  it("clamps the place to either end and ignores modules that are not there", () => {
-    expect(moveTo(order, "fuel", -3)).toEqual(["fuel", "agenda", "train", "notes"]);
-    expect(moveTo(order, "fuel", 99)).toEqual(["agenda", "train", "notes", "fuel"]);
-    expect(moveTo(order, "habits", 0)).toEqual(order);
+  it("starts from the screen it is given, so passing over cards leaves them alone", () => {
+    const over = moveOnGrid(places, "notes", 0, 0);
+    const back = moveOnGrid(places, "notes", 2, 3);
+    expect(over).not.toEqual(places);
+    expect(back).toEqual(places);
   });
 
-  it("never changes the order it was given", () => {
-    const before = [...order];
-    moveTo(order, "notes", 0);
-    expect(order).toEqual(before);
-  });
-});
-
-describe("sameOrder", () => {
-  it("compares places, not only members", () => {
-    expect(sameOrder(order, [...order])).toBe(true);
-    expect(sameOrder(order, ["fuel", "agenda", "train", "notes"])).toBe(false);
-    expect(sameOrder(order, order.slice(0, 3))).toBe(false);
+  it("leaves a screen without that module as it is", () => {
+    expect(moveOnGrid(places, "fuel", 0, 0)).toEqual(places);
   });
 });
 
 describe("pressKey", () => {
-  it("picks up with Space or Enter and says where the module is", () => {
-    for (const key of [" ", "Enter"]) {
-      const result = pressKey(idle, "fuel", key);
-      expect(result?.state.held).toEqual({ id: "fuel", origin: order });
-      expect(result?.event).toEqual({ kind: "picked", id: "fuel", place: 2, total: 4 });
-    }
+  it("picks up with Space or Enter and says which cell the module is in", () => {
+    const { state, events } = press(idle, "notes", [" "]);
+    expect(state.held).toEqual({ id: "notes", origin: places });
+    expect(events[0]).toEqual({ kind: "picked", id: "notes", column: 3, row: 4, pushed: [] });
+    expect(press(idle, "notes", ["Enter"]).state.held?.id).toBe("notes");
   });
 
   it("leaves every other key to the browser until a module is held", () => {
-    for (const key of ["ArrowDown", "Escape", "Tab", "a"])
-      expect(pressKey(idle, "fuel", key)).toBeNull();
-    expect(pressKey(idle, "habits", " ")).toBeNull();
+    for (const key of ["ArrowUp", "ArrowDown", "Escape", "Tab", "a"])
+      expect(pressKey(idle, "notes", key)).toBeNull();
+    expect(pressKey(idle, "fuel", " ")).toBeNull();
   });
 
-  it("moves the held module one place per arrow, then drops it", () => {
-    const { state, events } = press(idle, "agenda", [" ", "ArrowDown", "ArrowRight", "Enter"]);
-    expect(state).toEqual({ order: ["fuel", "train", "agenda", "notes"], held: null });
-    expect(events.map((event) => event && [event.kind, event.place])).toEqual([
-      ["picked", 1],
-      ["moved", 2],
-      ["moved", 3],
-      ["dropped", 3],
+  it("moves the held module one cell per arrow, then drops it", () => {
+    const { state, events } = press(idle, "notes", [" ", "ArrowLeft", "ArrowUp", "Enter"]);
+    expect(cell(state, "notes")).toEqual([1, 2]);
+    expect(events[1]).toMatchObject({
+      kind: "moved",
+      column: 2,
+      row: 4,
+      pushed: ["habits", "train"],
+    });
+    expect(events[2]).toMatchObject({ kind: "moved", column: 2, row: 3 });
+    expect(events[3]).toMatchObject({ kind: "dropped", column: 2, row: 3 });
+    expect(state.held).toBeNull();
+  });
+
+  it("makes room from the screen as it was picked up, so moving on gives back what it took", () => {
+    const { state } = press(idle, "notes", [
+      " ",
+      "ArrowLeft",
+      "ArrowLeft",
+      "ArrowRight",
+      "ArrowRight",
     ]);
+    expect(state.places).toEqual(places);
   });
 
-  it("treats up and left as earlier, Home and End as either end", () => {
-    const held = pressKey(idle, "train", " ")!.state;
-    expect(press(held, "train", ["ArrowUp"]).state.order).toEqual([
-      "agenda",
-      "train",
-      "fuel",
-      "notes",
-    ]);
-    expect(press(held, "train", ["ArrowLeft", "ArrowLeft"]).state.order[0]).toBe("train");
-    expect(press(held, "train", ["Home"]).state.order[0]).toBe("train");
-    expect(press(held, "train", ["End"]).state.order.at(-1)).toBe("train");
+  it("goes to the top left with Home and below everything with End", () => {
+    expect(cell(press(idle, "notes", [" ", "Home"]).state, "notes")).toEqual([0, 0]);
+    expect(cell(press(idle, "notes", [" ", "End"]).state, "notes")).toEqual([0, 10]);
   });
 
-  it("keeps an arrow at either end, so the page does not scroll, and announces nothing", () => {
-    const held = pressKey(idle, "agenda", " ")!.state;
-    const result = pressKey(held, "agenda", "ArrowUp");
-    expect(result).toEqual({ state: held, event: null });
+  it("keeps an arrow at an edge, so the page does not scroll, and announces nothing", () => {
+    const held = press(idle, "agenda", [" "]).state;
+    for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp"])
+      expect(pressKey(held, "agenda", key)).toEqual({ state: held, event: null });
   });
 
-  it("puts the module back where it was picked up on Escape", () => {
-    const { state, events } = press(idle, "notes", [" ", "Home", "ArrowDown", "Escape"]);
-    expect(state).toEqual({ order, held: null });
-    expect(events.at(-1)).toEqual({ kind: "cancelled", id: "notes", place: 4, total: 4 });
+  it("puts the whole screen back on Escape", () => {
+    const { state, events } = press(idle, "notes", [" ", "ArrowLeft", "ArrowUp", "Escape"]);
+    expect(state.places).toEqual(places);
+    expect(events[3]).toMatchObject({ kind: "cancelled", column: 3, row: 4 });
   });
 
   it("leaves keys it does not use to the browser while a module is held", () => {
-    const held = pressKey(idle, "fuel", " ")!.state;
-    expect(pressKey(held, "fuel", "Tab")).toBeNull();
-    expect(pressKey(held, "fuel", "x")).toBeNull();
+    const held = press(idle, "notes", [" "]).state;
+    expect(pressKey(held, "notes", "Tab")).toBeNull();
+    expect(pressKey(held, "notes", "x")).toBeNull();
   });
 
   it("a key on another module's handle picks that one up instead", () => {
-    const held = pressKey(idle, "fuel", " ")!.state;
-    const result = pressKey(held, "notes", "Enter");
-    expect(result?.state.held?.id).toBe("notes");
+    const held = press(idle, "notes", [" "]).state;
+    expect(pressKey(held, "habits", " ")?.state.held?.id).toBe("habits");
   });
 });
 
-describe("cardUnder", () => {
-  // Two columns: a tall agenda on the left, fuel and notes stacked on the right.
-  const boxes = new Map<string, Box>([
-    ["agenda", { left: 0, top: 0, width: 100, height: 300 }],
-    ["fuel", { left: 120, top: 0, width: 100, height: 100 }],
-    ["notes", { left: 120, top: 120, width: 100, height: 100 }],
-  ]);
+describe("cellAt", () => {
+  // A phone: four columns of 85 px, rows of 88 px, gaps of 12 px.
+  const grid = { left: 16, top: 600, cell: 85, row: 88, gap: 12 };
 
-  it("finds the card under the pointer, but never the one being dragged", () => {
-    expect(cardUnder(50, 50, boxes, "notes", null)).toEqual({ target: "agenda", skip: "agenda" });
-    expect(cardUnder(150, 150, boxes, "notes", null)).toEqual({ target: null, skip: null });
+  it("snaps a card's corner to the nearest cell", () => {
+    expect(cellAt(16, 600, { w: 2 }, grid)).toEqual({ x: 0, y: 0 });
+    expect(cellAt(16 + 97 * 2 - 30, 600 + 100 * 3 + 40, { w: 2 }, grid)).toEqual({ x: 2, y: 3 });
   });
 
-  it("finds nothing in the gaps between cards", () => {
-    expect(cardUnder(110, 50, boxes, "notes", null)).toEqual({ target: null, skip: null });
-  });
-
-  it("does not trade back with the card it just traded with until the pointer leaves it", () => {
-    expect(cardUnder(50, 250, boxes, "notes", "agenda")).toEqual({ target: null, skip: "agenda" });
-    // Out of it, the guard is gone; another card counts at once.
-    expect(cardUnder(110, 250, boxes, "notes", "agenda")).toEqual({ target: null, skip: null });
-    expect(cardUnder(150, 50, boxes, "notes", "agenda")).toEqual({ target: "fuel", skip: "fuel" });
+  it("keeps the card inside the grid for its width, and never above the top", () => {
+    expect(cellAt(400, 500, { w: 2 }, grid)).toEqual({ x: 2, y: 0 });
+    expect(cellAt(-200, 900, { w: 4 }, grid)).toEqual({ x: 0, y: 3 });
   });
 });
 
@@ -181,5 +187,14 @@ describe("edgeScroll", () => {
     expect(edgeScroll(middle, middle, short, 360)).toBe(0);
     expect(edgeScroll(middle + 60, middle, short, 360)).toBeGreaterThan(0);
     expect(edgeScroll(middle - 60, middle, short, 360)).toBeLessThan(0);
+  });
+});
+
+describe("lowestRow", () => {
+  it("is the first row under every other card, so a drag down cannot grow the page for ever", () => {
+    expect(lowestRow(places, "train")).toBe(5);
+    expect(lowestRow(places, "notes")).toBe(10);
+    const grid = { left: 0, top: 0, cell: 85, row: 88, gap: 12 };
+    expect(cellAt(0, 5000, { w: 4 }, grid, lowestRow(places, "train"))).toEqual({ x: 0, y: 5 });
   });
 });

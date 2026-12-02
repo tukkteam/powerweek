@@ -1,5 +1,6 @@
 "use client";
 
+import { bottomOf, type Place } from "@tukkteam/modules";
 import { DAY_KEYS, weekLoads } from "@tukkteam/modules/week";
 import { Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -15,14 +16,15 @@ import { WeekPulse } from "@/components/app/week-pulse";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import { shortDate } from "@/lib/format";
+import { PANEL_GRID, placeStyle } from "@/lib/panel-grid";
 import { kernel } from "@/modules";
 import { shownModules, summaries } from "@/modules/board";
 
 /**
- * One day, drawn: the Week Pulse to pick a day, the day as a progress bar, then one card per
- * module on screen, in the person's order. The last box is always the outline of the next
- * module: tapping it (or "Arrange") puts the cards themselves in edit mode, at their real size,
- * to add, remove and reorder them.
+ * One day, drawn: the Week Pulse to pick a day, the day as a progress bar, then the person's
+ * panel: one card per module on screen, each in its box on a grid of four columns, like a phone's
+ * home screen. Below them is always the outline of the next module: tapping it (or "Arrange")
+ * puts the cards themselves in edit mode, at their real size, to add, remove and move them.
  */
 export function TodayView() {
   const {
@@ -56,7 +58,16 @@ export function TodayView() {
   // Arranging works on a copy of the screen. When the screen itself changes while it is open
   // (by voice, or on another device), it starts over from the new one, and while a request is
   // still on its way "Done" waits: it can never put back what that change took away.
-  const layoutKey = doc.layout.join(" ");
+  const layoutKey = JSON.stringify(doc.layout);
+  const boxes = useMemo(
+    () => new Map(doc.layout.map((place) => [place.module, place] as const)),
+    [doc.layout],
+  );
+  const known = doc.layout.filter((place) =>
+    shown.some((entry) => entry.module.id === place.module),
+  );
+  // The outline of the next module, across the two rows under everything.
+  const next = { x: 0, y: bottomOf(known), w: 4, h: 2 };
 
   // The receipt of the last change leaves: on a phone it covers the cards and their handles.
   const startArranging = (mode: "arrange" | "add") => {
@@ -64,11 +75,15 @@ export function TodayView() {
     setArranging(mode);
   };
 
+  // The welcome desk gives an order; the panel editor gives the whole grid.
   const arrange = (order: string[] | null) => {
-    // Only when there is edit mode to come back from: the welcome desk ends here too.
+    if (order) void edit([{ op: "layout.set", modules: order }]);
+  };
+  const arranged = (places: Place[] | null) => {
+    // Only when there is edit mode to come back from.
     returning.current = arranging !== null;
     setArranging(null);
-    if (order) void edit([{ op: "layout.set", modules: order }]);
+    if (places) void edit([{ op: "layout.arrange", places }]);
   };
 
   // Leaving edit mode, the focus goes back to where it was entered.
@@ -170,7 +185,7 @@ export function TodayView() {
           now={now}
           busy={thinking}
           adding={arranging === "add"}
-          onDone={arrange}
+          onDone={arranged}
         />
       ) : (
         <section aria-label={dict.modules.title} className="flex flex-col gap-3">
@@ -180,21 +195,26 @@ export function TodayView() {
               {dict.modules.arrange}
             </Button>
           </div>
-          <SwapSlide at={dayIndex} className="grid grid-flow-dense gap-4 lg:grid-cols-2">
-            {shown.map((entry) => (
-              <ModuleSlot
-                key={entry.module.id}
-                entry={entry}
-                day={selectedDay}
-                relation={relation}
-                now={now}
-                focus={focus?.module === entry.module.id ? focus : null}
-              />
-            ))}
+          <SwapSlide at={dayIndex} className={PANEL_GRID}>
+            {shown.map((entry) => {
+              const place = boxes.get(entry.module.id);
+              return (
+                <ModuleSlot
+                  key={entry.module.id}
+                  entry={entry}
+                  day={selectedDay}
+                  relation={relation}
+                  now={now}
+                  focus={focus?.module === entry.module.id ? focus : null}
+                  style={place ? placeStyle(place) : undefined}
+                />
+              );
+            })}
             <button
               type="button"
               onClick={() => startArranging("add")}
-              className="group flex min-h-32 flex-col items-center justify-center gap-2 rounded-[14px] border-2 border-dashed border-line text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
+              style={placeStyle(next)}
+              className="group flex flex-col items-center justify-center gap-2 rounded-[14px] border-2 border-dashed border-line text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
             >
               <span className="flex size-10 items-center justify-center rounded-full border border-dashed border-current">
                 <Plus size={20} strokeWidth={2} aria-hidden="true" />

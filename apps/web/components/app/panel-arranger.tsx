@@ -1,6 +1,6 @@
 "use client";
 
-import type { Doc } from "@tukkteam/modules";
+import { bottomOf, GRID_COLUMNS, type Doc, type Place } from "@tukkteam/modules";
 import type { DayKey, DayRelation } from "@tukkteam/modules/week";
 import { ChevronDown, ChevronUp, GripVertical, Minus, Plus } from "lucide-react";
 import {
@@ -20,21 +20,23 @@ import { ModuleSlot } from "@/components/app/module-slot";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import {
-  cardUnder,
+  boxOf,
+  cellAt,
   edgeScroll,
-  moveTo,
+  lowestRow,
+  moveOnGrid,
   pressKey,
-  sameOrder,
-  type Box,
+  pushedBy,
+  samePlaces,
   type Held,
   type Moved,
 } from "@/lib/arrange";
 import { buzz } from "@/lib/haptics";
+import { PANEL_GRID, placeStyle } from "@/lib/panel-grid";
 import { durations, reducedMotion, springEasing, springs, trembleAngle } from "@/lib/motion";
 import { kernel } from "@/modules";
 import type { Shown } from "@/modules/board";
 import { ModuleIcon, toneStyle } from "@/modules/look";
-import { viewsOf } from "@/modules/views";
 
 /** How far a mouse or a handle moves before it counts as a drag rather than a click. */
 const DRAG_SLOP = 6;
@@ -44,6 +46,8 @@ const LONG_PRESS = 400;
 const DOCK = 104;
 /** How long a card counts as new, so its entrance runs once and not again when it moves. */
 const ENTERING = 900;
+/** Empty rows drawn under the last card, so a card can be dropped below everything. */
+const SPARE_ROWS = 2;
 
 interface Drag {
   id: string;
@@ -58,18 +62,21 @@ interface Drag {
   startY: number;
   x: number;
   y: number;
-  /** The card it last traded places with; see `cardUnder`. */
-  skip: string | null;
-  origin: string[];
+  /** The screen when the card was picked up: every move makes room from it again. */
+  origin: Place[];
+  /** The cell the card's top left corner is over. */
+  cell: { x: number; y: number };
   move: (event: PointerEvent) => void;
   end: (event: PointerEvent) => void;
 }
 
 /**
- * The Today panel in edit mode: the real cards, at their real size, in the same grid as always,
- * so what you arrange is what you get. Their content stops responding; drag a card (press and
- * hold on a touch screen, or grab its handle at once), take it off with its minus, or bring
- * one on from the list below. A handle also works from the keyboard. Nothing is saved until
+ * The Today panel in edit mode: the real cards, at their real size, on the same grid as always,
+ * so what you arrange is what you get. The grid's cells show faintly, and only here. The cards'
+ * content stops responding; drag a card (press and hold on a touch screen, or grab its handle at
+ * once) to any cell: an outline shows where it lands, and whatever is in the way moves down to
+ * make room. Take a card off with its minus (its space stays free), or bring one on from the list
+ * below. A handle also works from the keyboard, one cell per arrow. Nothing is saved until
  * "Done", which sends one operation: one line in the receipt and one undo.
  */
 export function PanelArranger({
@@ -89,22 +96,30 @@ export function PanelArranger({
   busy?: boolean;
   /** Opened to add a module: the list of modules to bring on gets the focus. */
   adding?: boolean;
-  /** The order the person left, or null when they changed nothing or cancelled. */
-  onDone: (order: string[] | null) => void;
+  /** The screen the person left, or null when they changed nothing or cancelled. */
+  onDone: (places: Place[] | null) => void;
 }) {
   const { lang, dict } = useLocale();
   const t = dict.modules;
   const keysId = useId();
-  const initial = useMemo(() => kernel.onScreen(doc).map((module) => module.id), [doc]);
-  const [order, setOrder] = useState<string[]>(initial);
+  // The modules this build knows. Any other stays where it is: "Done" never touches it.
+  const initial = useMemo(
+    () => doc.layout.filter((place) => kernel.get(place.module)).map((place) => ({ ...place })),
+    [doc],
+  );
+  const [places, setPlaces] = useState<Place[]>(initial);
   const [held, setHeld] = useState<Held | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
+  // The card being dragged and the screen it was picked up from.
+  const [lifting, setLifting] = useState<{ id: string; origin: Place[] } | null>(null);
   const [said, setSaid] = useState("");
   // Cards whose entrance is still playing. The browser restarts an element's CSS animations
   // when React moves it in the list, so the entrance classes come off once it has played.
-  const [entering, setEntering] = useState<ReadonlySet<string>>(() => new Set(initial));
+  const [entering, setEntering] = useState<ReadonlySet<string>>(
+    () => new Set(initial.map((place) => place.module)),
+  );
 
-  const orderRef = useRef(order);
+  const placesRef = useRef(places);
   const heldRef = useRef(held);
   const drag = useRef<Drag | null>(null);
   const scrolling = useRef<number | null>(null);
@@ -135,39 +150,61 @@ export function PanelArranger({
       }),
     );
   }, [doc, lang]);
-  const available = kernel.modules.filter((module) => !order.includes(module.id));
+  const available = kernel.modules.filter((module) => !boxOf(places, module.id));
   const nameOf = (id: string) => info.get(id)?.t.name ?? id;
+  // In reading order: the order a screen reader and the keyboard go through the cards.
+  const order = useMemo(
+    () => [...places].sort((a, b) => a.y - b.y || a.x - b.x).map((place) => place.module),
+    [places],
+  );
+  // A card in hand can go as low as the first row under the others, so the rows it may need are
+  // there from the moment it is lifted: the page never grows under it while it moves.
+  const inHand = lifting ?? (held ? { id: held.id, origin: held.origin } : null);
+  const rows = inHand
+    ? Math.max(
+        bottomOf(places),
+        bottomOf(inHand.origin) + Math.max(SPARE_ROWS, boxOf(inHand.origin, inHand.id)?.h ?? 0),
+      )
+    : bottomOf(places) + SPARE_ROWS;
 
-  const announce = (event: Moved) =>
-    setSaid(t.announce[event.kind](nameOf(event.id), event.place, event.total));
+  const announce = (event: Moved) => {
+    const name = nameOf(event.id);
+    const cell = t.cell(event.column, event.row);
+    setSaid(
+      event.kind === "moved"
+        ? t.announce.moved(name, cell, event.pushed.map(nameOf).join(", "))
+        : t.announce[event.kind](name, cell),
+    );
+  };
 
   const keepHeld = (next: Held | null) => {
     heldRef.current = next;
     setHeld(next);
   };
 
-  /** A new order, with every card's place noted first so the others can glide to theirs. */
-  const change = useCallback((next: string[]) => {
+  /** A new screen, with every card's place noted first so the others can glide to theirs. */
+  const change = useCallback((next: Place[]) => {
     before.current = new Map(
       [...tiles.current].map(([id, node]) => [id, node.getBoundingClientRect()]),
     );
-    orderRef.current = next;
-    setOrder(next);
+    placesRef.current = next;
+    setPlaces(next);
   }, []);
 
-  /** Where each card sits in the grid, ignoring where it is gliding or being dragged to. */
-  const boxes = () => {
-    const frame = grid.current?.getBoundingClientRect();
-    const found = new Map<string, Box>();
-    if (!frame) return found;
-    for (const [id, node] of tiles.current)
-      found.set(id, {
-        left: frame.left + node.offsetLeft,
-        top: frame.top + node.offsetTop,
-        width: node.offsetWidth,
-        height: node.offsetHeight,
-      });
-    return found;
+  /** Where the grid is drawn and how big its cells are, read from the page. */
+  const metrics = () => {
+    const node = grid.current;
+    if (!node) return null;
+    const frame = node.getBoundingClientRect();
+    const style = getComputedStyle(node);
+    const gap = Number.parseFloat(style.columnGap) || 0;
+    return {
+      left: frame.left,
+      top: frame.top,
+      cell: (frame.width - gap * (GRID_COLUMNS - 1)) / GRID_COLUMNS,
+      row: Number.parseFloat(style.gridAutoRows) || 88,
+      gap: Number.parseFloat(style.rowGap) || gap,
+    };
   };
 
   /** Keep the dragged card under the pointer, whatever place the grid gives it. */
@@ -183,15 +220,30 @@ export function PanelArranger({
     node.style.transform = `translate(${x}px, ${y}px)`;
   }, []);
 
-  /** Trade places with the card under the pointer, if any. */
+  /** Make room in the cell the card is over, starting again from where everything was. */
   const hover = () => {
     const current = drag.current;
-    if (!current?.active) return;
-    const found = cardUnder(current.x, current.y, boxes(), current.id, current.skip);
-    current.skip = found.skip;
-    if (!found.target) return;
-    const list = orderRef.current;
-    change(moveTo(list, current.id, list.indexOf(found.target)));
+    const grid = metrics();
+    const box = current ? boxOf(current.origin, current.id) : undefined;
+    if (!current?.active || !grid || !box) return;
+    const cell = cellAt(
+      current.x - current.grabX,
+      current.y - current.grabY,
+      box,
+      grid,
+      lowestRow(current.origin, current.id),
+    );
+    if (cell.x === current.cell.x && cell.y === current.cell.y) return;
+    current.cell = cell;
+    const next = moveOnGrid(current.origin, current.id, cell.x, cell.y);
+    change(next);
+    announce({
+      kind: "moved",
+      id: current.id,
+      column: cell.x + 1,
+      row: cell.y + 1,
+      pushed: pushedBy(current.origin, next, current.id),
+    });
   };
 
   /** Near the top or bottom edge the page scrolls under the card, so any place is reachable. */
@@ -223,11 +275,10 @@ export function PanelArranger({
     scrolling.current = requestAnimationFrame(scrollAtEdges);
   };
 
-  const placeOf = (id: string) => ({
-    id,
-    place: orderRef.current.indexOf(id) + 1,
-    total: orderRef.current.length,
-  });
+  const placeOf = (id: string) => {
+    const box = boxOf(placesRef.current, id);
+    return { id, column: (box?.x ?? 0) + 1, row: (box?.y ?? 0) + 1, pushed: [] };
+  };
 
   const lift = () => {
     const current = drag.current;
@@ -236,6 +287,7 @@ export function PanelArranger({
     current.timer = null;
     if (current.waits) buzz("hold");
     setDragging(current.id);
+    setLifting({ id: current.id, origin: current.origin });
     announce({ kind: "picked", ...placeOf(current.id) });
     follow();
     scrolling.current ??= requestAnimationFrame(scrollAtEdges);
@@ -265,6 +317,7 @@ export function PanelArranger({
     }
     if (put === "back") change(current.origin);
     setDragging(null);
+    setLifting(null);
     announce({ kind: put === "back" ? "cancelled" : "dropped", ...placeOf(current.id) });
   };
 
@@ -276,6 +329,8 @@ export function PanelArranger({
       if (heldRef.current) keepHeld(null);
       const rect = node.getBoundingClientRect();
       const waits = from === "card" && event.pointerType !== "mouse";
+      const box = boxOf(placesRef.current, id);
+      if (!box) return;
       const current: Drag = {
         id,
         pointerId: event.pointerId,
@@ -288,8 +343,8 @@ export function PanelArranger({
         startY: event.clientY,
         x: event.clientX,
         y: event.clientY,
-        skip: null,
-        origin: [...orderRef.current],
+        origin: [...placesRef.current],
+        cell: { x: box.x, y: box.y },
         move: (move) => {
           if (move.pointerId !== current.pointerId) return;
           current.x = move.clientX;
@@ -330,7 +385,7 @@ export function PanelArranger({
     };
   }, []);
 
-  // After the order changes, every other card glides from where it was to its new place, and
+  // After the screen changes, every other card glides from where it was to its new place, and
   // the focus stays on (or moves to) the handle that should have it.
   useLayoutEffect(() => {
     follow();
@@ -366,7 +421,7 @@ export function PanelArranger({
         control.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
       }
     }
-  }, [order, follow]);
+  }, [places, follow]);
 
   useEffect(() => {
     if (entering.size === 0) return;
@@ -401,7 +456,7 @@ export function PanelArranger({
 
   const onHandleKey = (id: string) => (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (drag.current) return;
-    const state = { order: orderRef.current, held: heldRef.current };
+    const state = { places: placesRef.current, held: heldRef.current };
     if (event.key === "Tab" && heldRef.current?.id === id) {
       keepHeld(null);
       announce({ kind: "dropped", ...placeOf(id) });
@@ -411,7 +466,7 @@ export function PanelArranger({
     if (!result) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!sameOrder(result.state.order, state.order)) change(result.state.order);
+    if (!samePlaces(result.state.places, state.places)) change(result.state.places);
     keepHeld(result.state.held);
     if (result.event) announce(result.event);
   };
@@ -426,38 +481,57 @@ export function PanelArranger({
     });
   };
 
-  const step = (id: string, by: -1 | 1) => {
-    const list = orderRef.current;
-    const to = list.indexOf(id) + by;
-    if (to < 0 || to >= list.length) return;
-    const next = moveTo(list, id, to);
-    focusNext.current = { id, step: by };
-    change(next);
-    announce({ kind: "moved", id, place: to + 1, total: next.length });
+  /** A card held from the keyboard is dropped where it is before another control changes the screen. */
+  const letGo = () => {
+    const current = heldRef.current;
+    if (!current) return;
+    keepHeld(null);
+    announce({ kind: "dropped", ...placeOf(current.id) });
   };
 
+  /** One row up or down, making room as a drag would. */
+  const step = (id: string, by: -1 | 1) => {
+    letGo();
+    const list = placesRef.current;
+    const box = boxOf(list, id);
+    if (!box || box.y + by < 0) return;
+    const next = moveOnGrid(list, id, box.x, box.y + by);
+    focusNext.current = { id, step: by };
+    change(next);
+    announce({
+      kind: "moved",
+      id,
+      column: box.x + 1,
+      row: box.y + by + 1,
+      pushed: pushedBy(list, next, id),
+    });
+  };
+
+  /** Off the screen. Its space stays free: nothing moves up to fill it. */
   const remove = (id: string) => {
-    const list = orderRef.current;
-    const index = list.indexOf(id);
-    const next = list.filter((other) => other !== id);
-    if (heldRef.current?.id === id) keepHeld(null);
-    const neighbour = next[index] ?? next[index - 1];
+    const index = order.indexOf(id);
+    const next = placesRef.current.filter((place) => place.module !== id);
+    const rest = order.filter((other) => other !== id);
+    if (heldRef.current) keepHeld(null);
+    const neighbour = rest[index] ?? rest[index - 1];
     focusNext.current = neighbour ? { id: neighbour } : "done";
     change(next);
     setSaid(t.announce.removed(nameOf(id)));
   };
 
+  /** On the screen, at its size, in the first row under everything. */
   const add = (id: string) => {
-    const next = [...orderRef.current, id];
+    letGo();
+    const box = { module: id, x: 0, y: bottomOf(placesRef.current), ...kernel.sizeOf(id) };
     setEntering((previous) => new Set(previous).add(id));
     focusNext.current = { id };
-    change(next);
-    setSaid(t.announce.added(nameOf(id), next.length, next.length));
+    change([...placesRef.current, box]);
+    setSaid(t.announce.added(nameOf(id), t.cell(1, box.y + 1)));
   };
 
   const finish = () => {
     stopDrag("here");
-    onDone(sameOrder(orderRef.current, initial) ? null : orderRef.current);
+    onDone(samePlaces(placesRef.current, initial) ? null : placesRef.current);
   };
 
   // Escape puts a dragged card back; with nothing in hand, it leaves without saving. (A card
@@ -496,145 +570,180 @@ export function PanelArranger({
         {said}
       </p>
 
-      {order.length > 0 ? (
-        <ul
-          ref={grid}
-          aria-label={t.onScreen}
-          className="relative grid grid-flow-dense gap-4 lg:grid-cols-2"
-        >
-          {order.map((id, index) => {
-            const entry = info.get(id);
-            if (!entry) return null;
-            const name = entry.t.name;
-            const lifted = dragging === id || held?.id === id;
-            const fresh = entering.has(id);
-            // Staggered entrance, and each card trembles at its own pace, never in step.
-            const pop = fresh
-              ? { animationDelay: `${(index + 2) * durations.stagger}ms` }
-              : undefined;
-            return (
-              <li
-                key={id}
-                ref={(node) => {
-                  if (node) tiles.current.set(id, node);
-                  else tiles.current.delete(id);
+      {places.length > 0 ? (
+        <div className="relative">
+          {/* The grid's cells, faint, under the cards: only while arranging. It is as tall as the
+              cards plus two empty rows, so a card can go below everything. */}
+          <div aria-hidden="true" className={PANEL_GRID}>
+            {Array.from({ length: rows * GRID_COLUMNS }, (_, cell) => (
+              <div
+                key={cell}
+                className="pw-cell pw-fade"
+                style={placeStyle({
+                  x: cell % GRID_COLUMNS,
+                  y: Math.floor(cell / GRID_COLUMNS),
+                  w: 1,
+                  h: 1,
+                })}
+              />
+            ))}
+            {dragging ? (
+              // Where the card in hand lands when it is let go.
+              <div
+                data-landing
+                style={{
+                  ...placeStyle(boxOf(places, dragging)!),
+                  ...toneStyle(info.get(dragging)!.module.tone),
                 }}
-                style={{ ...toneStyle(entry.module.tone), zIndex: lifted ? 15 : undefined }}
-                className={`relative min-w-0 ${viewsOf(id)?.span === 2 ? "lg:col-span-2" : ""}`}
-              >
-                <div
-                  className={`relative h-full rounded-[14px] ${
-                    lifted ? "shadow-float motion-safe:scale-[1.03]" : ""
-                  }`}
-                  style={{
-                    transition:
-                      "scale var(--spring-bouncy-duration) var(--spring-bouncy), box-shadow var(--duration-quick) var(--easing-standard)",
+                className="z-[1] rounded-[14px] border-2 border-dashed border-tone bg-tone/10"
+              />
+            ) : null}
+          </div>
+          <ul
+            ref={grid}
+            aria-label={t.onScreen}
+            className={`absolute inset-x-0 top-0 ${PANEL_GRID}`}
+          >
+            {order.map((id, index) => {
+              const entry = info.get(id);
+              const box = boxOf(places, id);
+              if (!entry || !box) return null;
+              const name = entry.t.name;
+              const lifted = dragging === id || held?.id === id;
+              const fresh = entering.has(id);
+              // Staggered entrance, and each card trembles at its own pace, never in step.
+              const pop = fresh
+                ? { animationDelay: `${(index + 2) * durations.stagger}ms` }
+                : undefined;
+              return (
+                <li
+                  key={id}
+                  ref={(node) => {
+                    if (node) tiles.current.set(id, node);
+                    else tiles.current.delete(id);
                   }}
+                  style={{
+                    ...toneStyle(entry.module.tone),
+                    ...placeStyle(box),
+                    zIndex: lifted ? 15 : 1,
+                  }}
+                  className="@container relative min-h-0 min-w-0"
                 >
-                  {/* The card trembles; its controls hold still, so they are easy to hit. */}
                   <div
-                    ref={(node) => {
-                      if (!node) return;
-                      const observer = shaker();
-                      observer.observe(node);
-                      return () => observer.unobserve(node);
-                    }}
-                    className={`h-full ${lifted ? "" : "pw-tremble"}`}
+                    className={`relative h-full rounded-[14px] ${
+                      lifted ? "shadow-float motion-safe:scale-[1.03]" : ""
+                    }`}
                     style={{
-                      animationDuration: `${260 + ((index * 37) % 70)}ms`,
-                      animationDelay: `${-((index * 113) % 300)}ms`,
+                      transition:
+                        "scale var(--spring-bouncy-duration) var(--spring-bouncy), box-shadow var(--duration-quick) var(--easing-standard)",
                     }}
                   >
-                    {/* The card as it is, but asleep: nothing inside can be pressed or focused. */}
-                    <div inert className="h-full [&>*]:h-full">
-                      <ModuleSlot
-                        entry={entry}
-                        day={day}
-                        relation={relation}
-                        now={now}
-                        focus={null}
-                      />
-                    </div>
+                    {/* The card trembles; its controls hold still, so they are easy to hit. */}
                     <div
-                      aria-hidden="true"
-                      onPointerDown={startDrag(id, "card")}
-                      onContextMenu={(event) => event.preventDefault()}
-                      className={`absolute inset-0 touch-manipulation select-none [-webkit-touch-callout:none] ${
-                        lifted ? "cursor-grabbing" : "cursor-grab"
-                      }`}
+                      ref={(node) => {
+                        if (!node) return;
+                        const observer = shaker();
+                        observer.observe(node);
+                        return () => observer.unobserve(node);
+                      }}
+                      className={`h-full ${lifted ? "" : "pw-tremble"}`}
+                      style={{
+                        animationDuration: `${260 + ((index * 37) % 70)}ms`,
+                        animationDelay: `${-((index * 113) % 300)}ms`,
+                      }}
                     >
-                      {/* A dashed edge in the module's tone whose dashes march slowly round the
-                          card; solid, and glowing, while the card is in hand. */}
-                      <svg
-                        data-lifted={lifted || undefined}
-                        className={`pw-outline absolute inset-0 size-full overflow-visible ${
-                          fresh ? "pw-fade" : ""
-                        } ${lifted ? "text-tone" : "text-tone/60"}`}
-                      >
-                        <rect
-                          width="100%"
-                          height="100%"
-                          rx="14"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
+                      {/* The card as it is, but asleep: nothing inside can be pressed or focused. */}
+                      <div inert className="h-full [&>*]:h-full">
+                        <ModuleSlot
+                          entry={entry}
+                          day={day}
+                          relation={relation}
+                          now={now}
+                          focus={null}
                         />
-                      </svg>
+                      </div>
+                      <div
+                        aria-hidden="true"
+                        onPointerDown={startDrag(id, "card")}
+                        onContextMenu={(event) => event.preventDefault()}
+                        className={`absolute inset-0 touch-manipulation select-none [-webkit-touch-callout:none] ${
+                          lifted ? "cursor-grabbing" : "cursor-grab"
+                        }`}
+                      >
+                        {/* A dashed edge in the module's tone whose dashes march slowly round the
+                          card; solid, and glowing, while the card is in hand. */}
+                        <svg
+                          data-lifted={lifted || undefined}
+                          className={`pw-outline absolute inset-0 size-full overflow-visible ${
+                            fresh ? "pw-fade" : ""
+                          } ${lifted ? "text-tone" : "text-tone/60"}`}
+                        >
+                          <rect
+                            width="100%"
+                            height="100%"
+                            rx="14"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                          />
+                        </svg>
+                      </div>
                     </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => remove(id)}
-                    aria-label={t.removeOne(name)}
-                    style={pop}
-                    className={`${fresh ? "pw-pop" : ""} absolute -top-3 -left-3 flex size-11 items-center justify-center rounded-full border border-line-strong bg-surface-raised text-ink shadow-float hover:text-danger`}
-                  >
-                    <Minus size={18} strokeWidth={2.5} aria-hidden="true" />
-                  </button>
-                  <div
-                    style={pop}
-                    className={`${fresh ? "pw-pop" : ""} absolute top-2 right-2 flex items-center rounded-full border border-line-strong bg-surface-raised p-0.5 shadow-float`}
-                  >
-                    <StepButton
-                      step={-1}
-                      label={t.moveEarlier(name)}
-                      disabled={index === 0}
-                      onClick={() => step(id, -1)}
-                    >
-                      <ChevronUp size={18} strokeWidth={2} aria-hidden="true" />
-                    </StepButton>
                     <button
                       type="button"
-                      ref={(node) => {
-                        if (node) handles.current.set(id, node);
-                        else handles.current.delete(id);
-                      }}
-                      aria-label={t.grab(name)}
-                      aria-describedby={keysId}
-                      aria-pressed={held?.id === id}
-                      onKeyDown={onHandleKey(id)}
-                      onBlur={onHandleBlur(id)}
-                      onPointerDown={startDrag(id, "handle")}
-                      className={`flex size-11 touch-none items-center justify-center rounded-full text-tone ${
-                        lifted ? "cursor-grabbing bg-tone/15" : "cursor-grab hover:bg-tone/10"
-                      }`}
+                      onClick={() => remove(id)}
+                      aria-label={t.removeOne(name)}
+                      style={pop}
+                      className={`${fresh ? "pw-pop" : ""} absolute -top-3 -left-3 flex size-11 items-center justify-center rounded-full border border-line-strong bg-surface-raised text-ink shadow-float hover:text-danger`}
                     >
-                      <GripVertical size={20} strokeWidth={2} aria-hidden="true" />
+                      <Minus size={18} strokeWidth={2.5} aria-hidden="true" />
                     </button>
-                    <StepButton
-                      step={1}
-                      label={t.moveLater(name)}
-                      disabled={index === order.length - 1}
-                      onClick={() => step(id, 1)}
+                    {/* In a narrow box the controls sit at the foot of the card, so its name shows. */}
+                    <div
+                      style={pop}
+                      className={`${fresh ? "pw-pop" : ""} absolute top-2 right-2 @max-[14rem]:top-auto @max-[14rem]:bottom-2 flex items-center rounded-full border border-line-strong bg-surface-raised p-0.5 shadow-float`}
                     >
-                      <ChevronDown size={18} strokeWidth={2} aria-hidden="true" />
-                    </StepButton>
+                      <StepButton
+                        step={-1}
+                        label={t.moveUp(name)}
+                        disabled={box.y === 0}
+                        onClick={() => step(id, -1)}
+                      >
+                        <ChevronUp size={18} strokeWidth={2} aria-hidden="true" />
+                      </StepButton>
+                      <button
+                        type="button"
+                        ref={(node) => {
+                          if (node) handles.current.set(id, node);
+                          else handles.current.delete(id);
+                        }}
+                        aria-label={t.grab(name)}
+                        aria-describedby={keysId}
+                        aria-pressed={held?.id === id}
+                        onKeyDown={onHandleKey(id)}
+                        onBlur={onHandleBlur(id)}
+                        onPointerDown={startDrag(id, "handle")}
+                        className={`flex size-11 touch-none items-center justify-center rounded-full text-tone ${
+                          lifted ? "cursor-grabbing bg-tone/15" : "cursor-grab hover:bg-tone/10"
+                        }`}
+                      >
+                        <GripVertical size={20} strokeWidth={2} aria-hidden="true" />
+                      </button>
+                      <StepButton
+                        step={1}
+                        label={t.moveDown(name)}
+                        disabled={box.y >= lowestRow(places, id)}
+                        onClick={() => step(id, 1)}
+                      >
+                        <ChevronDown size={18} strokeWidth={2} aria-hidden="true" />
+                      </StepButton>
+                    </div>
                   </div>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       ) : (
         <p className="type-body rounded-[14px] border border-dashed border-line px-4 py-6 text-ink-muted">
           {t.noneOnScreen}

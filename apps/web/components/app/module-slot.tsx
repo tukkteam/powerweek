@@ -1,7 +1,7 @@
 "use client";
 
 import type { DayKey, DayRelation } from "@tukkteam/modules/week";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { useApp } from "@/components/app/app-provider";
 import { ModuleBoundary } from "@/components/app/module-boundary";
 import { ModuleCard } from "@/components/app/module-card";
@@ -21,12 +21,17 @@ export function ModuleSlot({
   relation,
   now,
   focus,
+  className = "",
+  style,
 }: {
   entry: Shown;
   day: DayKey;
   relation: DayRelation;
   now: number | null;
   focus: { id: string; nonce: number } | null;
+  className?: string;
+  /** Its box on the panel's grid, when the slot is a cell of it. */
+  style?: CSSProperties;
 }) {
   const { recordsOf, edit, version, today } = useApp();
   const { lang, dict } = useLocale();
@@ -51,8 +56,8 @@ export function ModuleSlot({
     <div
       ref={ref}
       id={`module-${module.id}`}
-      style={toneStyle(module.tone)}
-      className={`min-w-0 scroll-mt-24 ${views.span === 2 ? "lg:col-span-2" : ""}`}
+      style={{ ...toneStyle(module.tone), ...style }}
+      className={`h-full min-h-0 min-w-0 scroll-mt-24 ${className}`}
     >
       {entry.readable ? (
         <ModuleBoundary

@@ -1,6 +1,6 @@
 # Modules
 
-PowerWeek is a screen of modules. Agenda, Training, Meals, Notes and Habits are modules; so is whatever comes next. A person decides which ones are on their screen and in what order, by hand or by voice, and a module they take off the screen keeps its data for when it comes back.
+PowerWeek is a screen of modules. Agenda, Training, Meals, Notes and Habits are modules; so is whatever comes next. A person decides which ones are on their screen and where, on a grid like a phone's home screen, by hand or by voice, and a module they take off the screen keeps its data for when it comes back.
 
 This page is the module contract (version 1) and a guide to writing a module. The contract and the kernel that enforces it live in [`packages/modules`](../packages/modules) (`@tukkteam/modules`), which knows nothing about PowerWeek. The modules themselves live in [`apps/web/modules`](../apps/web/modules), one folder each.
 
@@ -17,7 +17,7 @@ A module owns one part of a person's week. It declares:
 | **Week hooks**         | How busy a day is, a short count, what goes on the day's timeline, how to clear and copy a day     | `module.ts`   |
 | **Strings**            | Its name, its description, something to say to it and every word it shows, in Spanish and English  | `messages.ts` |
 | **Views**              | Its card on Today, its box and its detail on the week board                                        | `views.tsx`   |
-| **Look**               | One tone and one icon, by name                                                                     | `module.ts`   |
+| **Look**               | One tone and one icon, by name, and the box it takes on the screen's grid (`size`, optional)       | `module.ts`   |
 
 ## What the kernel does with it
 
@@ -27,7 +27,7 @@ You write the parts above. The kernel does the rest, the same way for every modu
 - **Receipts and undo.** Every operation reports what it changed. The app shows those lines in the Change Receipt and saves the plan as a new version, so one tap undoes it.
 - **Whole or not at all.** Operations are validated and applied one by one. One that fails, throws, reports nothing or leaves data your schema rejects is undone and listed as rejected; the ones around it still apply. Data a module would not accept is never saved, and an operation that leaves everything exactly as it was is not a change: saving an untouched form does not make a new version of the plan.
 - **Data nobody can change by accident.** Outside `apply`, the data you are handed is frozen: a hook, a view or a record operation that tries to change it throws, and that failure stays inside your module.
-- **The screen.** Which modules are on screen and in what order is part of the plan (`layout`), changed by operations like any other data: `layout.add`, `layout.remove`, `layout.move`, `layout.set`. An operation that changes something in a module that is off screen puts it on screen.
+- **The screen.** Which modules are on screen and where is part of the plan (`layout`), changed by operations like any other data: `layout.add`, `layout.remove`, `layout.move`, `layout.place`, `layout.set`, `layout.arrange`. The screen is a grid of four columns with rows of a fixed height, the same on a phone and a desktop; each module takes a box of whole cells, `{ module, x, y, w, h }` ([ADR 0014](adr/0014-panel-grid.md)). A module put somewhere taken pushes what is there down; nothing moves up. An operation that changes something in a module that is off screen puts it on screen, under everything else. A module says how big it comes on screen with `size: { w, h }` (columns 1–4, rows 1–8; by default the full width and three rows); `checkModule` checks it.
 - **Isolation.** Modules never see each other. A module whose stored data this version cannot read is set aside: it shows a notice, its operations are refused and its data is left untouched. A card, a week box or a detail that throws while drawing shows a notice (or nothing) in its place. In every case the rest of the screen keeps working.
 - **Sync and storage.** The plan is one JSON document per person, saved with optimistic concurrency and mirrored to other devices. The database checks the envelope, not what modules store, so a new module needs no migration.
 
@@ -246,7 +246,7 @@ What a module may draw:
 
 | View       | Where                                    | Notes                                                                                                                |
 | ---------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `Card`     | Today, one per module                    | `span: 2` takes two columns on wide screens                                                                          |
+| `Card`     | Today, one per module                    | Exactly as tall as its box: `ModuleCard` scrolls what does not fit. Ask the box's width with `@max-[14rem]:`         |
 | `WeekCell` | The week board, one box per day          | Drawn inside a button that opens the day: text and spans, nothing to press. `weekWeight` sets how wide the column is |
 | `Peek`     | The week board, on hover or long press   | Everything the module holds that day                                                                                 |
 | `hasDay`   | Whether a day counts as having something | Defaults to "its `load` is above zero"; say otherwise when your content is not load                                  |

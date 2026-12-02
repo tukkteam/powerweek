@@ -1,93 +1,134 @@
+import { GRID_COLUMNS, MAX_ROW, bottomOf, putAt, samePlaces, type Place } from "@tukkteam/modules";
+
 /**
- * The rules of arranging the panel, apart from the screen that draws it: where a module goes
- * when it is moved, what each key does while one is held, and which card a dragged one is over.
- * Everything here is pure, so it is tested without a browser.
+ * The rules of arranging the panel, apart from the screen that draws it: where a module lands
+ * when it is moved on the grid, what each key does while one is held, which cell a dragged card
+ * is over, and when the page scrolls under it. Everything here is pure, so it is tested without
+ * a browser. The grid itself (pushing down, never up) is the kernel's: `putAt`.
  */
 
-/** `order` with `id` moved to `index` (clamped to the ends). Unknown ids leave it unchanged. */
-export function moveTo(order: readonly string[], id: string, index: number): string[] {
-  const from = order.indexOf(id);
-  if (from === -1) return [...order];
-  const next = order.filter((other) => other !== id);
-  next.splice(Math.max(0, Math.min(index, next.length)), 0, id);
-  return next;
-}
+export { samePlaces };
 
-/** True when both orders list the same modules in the same places. */
-export function sameOrder(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((id, i) => id === b[i]);
-}
-
-/** A module picked up with the keyboard, and the order it was picked up from. */
+/** A module picked up with the keyboard, and the screen as it was when it was picked up. */
 export interface Held {
   id: string;
-  origin: readonly string[];
+  origin: readonly Place[];
 }
 
 export interface Arrangement {
-  order: string[];
+  places: Place[];
   held: Held | null;
 }
 
-/** What a key did, for the live region: the module and its place, counted from 1. */
+/** What happened, for the live region: the module, its cell counted from 1, who made room. */
 export interface Moved {
   kind: "picked" | "moved" | "dropped" | "cancelled";
   id: string;
-  place: number;
-  total: number;
+  column: number;
+  row: number;
+  /** Modules that moved down to make room, in reading order. */
+  pushed: string[];
 }
+
+/** The box of a module, or undefined when it is not on the grid. */
+export const boxOf = (places: readonly Place[], id: string) =>
+  places.find((place) => place.module === id);
+
+/**
+ * `origin` with `id` moved so its top left cell is (`x`, `y`): what is in the way moves down.
+ * Every move starts again from the screen as it was when the card was picked up, so a card
+ * that passes over others on its way leaves them where they were.
+ */
+export function moveOnGrid(origin: readonly Place[], id: string, x: number, y: number): Place[] {
+  const box = boxOf(origin, id);
+  if (!box) return [...origin];
+  return putAt(origin, { ...box, x, y });
+}
+
+/** Modules whose box differs between two screens, in reading order of the second one. */
+export function pushedBy(before: readonly Place[], after: readonly Place[], id: string): string[] {
+  return after
+    .filter((place) => {
+      if (place.module === id) return false;
+      const was = boxOf(before, place.module);
+      return was !== undefined && was.y !== place.y;
+    })
+    .map((place) => place.module);
+}
+
+const report = (
+  kind: Moved["kind"],
+  id: string,
+  places: readonly Place[],
+  pushed: string[] = [],
+) => {
+  const box = boxOf(places, id)!;
+  return { kind, id, column: box.x + 1, row: box.y + 1, pushed };
+};
 
 /**
  * One key pressed on a module's handle. Space or Enter picks it up and drops it; while held,
- * the arrow keys move it one place (up and left are earlier, down and right later), Home and
- * End to either end, and Escape puts it back where it was picked up. Returns null for a key
- * that does nothing here, so the browser keeps its default.
+ * each arrow key moves it one cell, Home to the top left and End below everything, and Escape
+ * puts the screen back as it was when it was picked up. Returns null for a key that does nothing
+ * here, so the browser keeps its default.
  */
 export function pressKey(
   state: Arrangement,
   id: string,
   key: string,
 ): { state: Arrangement; event: Moved | null } | null {
-  const report = (kind: Moved["kind"], order: string[]): Moved => ({
-    kind,
-    id,
-    place: order.indexOf(id) + 1,
-    total: order.length,
-  });
   const held = state.held?.id === id ? state.held : null;
 
   if (!held) {
     if (key !== " " && key !== "Enter") return null;
-    if (!state.order.includes(id)) return null;
+    if (!boxOf(state.places, id)) return null;
     return {
-      state: { order: state.order, held: { id, origin: [...state.order] } },
-      event: report("picked", state.order),
+      state: { places: state.places, held: { id, origin: state.places } },
+      event: report("picked", id, state.places),
     };
   }
 
   if (key === " " || key === "Enter")
-    return { state: { order: state.order, held: null }, event: report("dropped", state.order) };
+    return {
+      state: { places: state.places, held: null },
+      event: report("dropped", id, state.places),
+    };
   if (key === "Escape") {
-    const order = [...held.origin];
-    return { state: { order, held: null }, event: report("cancelled", order) };
+    const places = [...held.origin];
+    return { state: { places, held: null }, event: report("cancelled", id, places) };
   }
 
-  const from = state.order.indexOf(id);
-  const to =
-    key === "ArrowUp" || key === "ArrowLeft"
-      ? from - 1
-      : key === "ArrowDown" || key === "ArrowRight"
-        ? from + 1
-        : key === "Home"
-          ? 0
-          : key === "End"
-            ? state.order.length - 1
-            : null;
-  if (to === null) return null;
-  // At either end the key is still ours: the page must not scroll under a held card.
-  if (to < 0 || to >= state.order.length) return { state, event: null };
-  const order = moveTo(state.order, id, to);
-  return { state: { order, held }, event: report("moved", order) };
+  const box = boxOf(state.places, id)!;
+  const others = held.origin.filter((place) => place.module !== id);
+  const target =
+    key === "ArrowLeft"
+      ? { x: box.x - 1, y: box.y }
+      : key === "ArrowRight"
+        ? { x: box.x + 1, y: box.y }
+        : key === "ArrowUp"
+          ? { x: box.x, y: box.y - 1 }
+          : key === "ArrowDown"
+            ? { x: box.x, y: box.y + 1 }
+            : key === "Home"
+              ? { x: 0, y: 0 }
+              : key === "End"
+                ? { x: 0, y: bottomOf(others) }
+                : null;
+  if (!target) return null;
+  // At an edge the key is still ours: the page must not scroll under a held card.
+  if (
+    target.x < 0 ||
+    target.x + box.w > GRID_COLUMNS ||
+    target.y < 0 ||
+    target.y > Math.min(MAX_ROW, bottomOf(others)) ||
+    (target.x === box.x && target.y === box.y)
+  )
+    return { state, event: null };
+  const places = moveOnGrid(held.origin, id, target.x, target.y);
+  return {
+    state: { places, held },
+    event: report("moved", id, places, pushedBy(held.origin, places, id)),
+  };
 }
 
 export interface Box {
@@ -97,29 +138,41 @@ export interface Box {
   height: number;
 }
 
-const inside = (x: number, y: number, box: Box) =>
-  x >= box.left && x <= box.left + box.width && y >= box.top && y <= box.top + box.height;
+/** The grid as drawn: where it starts, and the size of a cell and of the gap between cells. */
+export interface GridMetrics {
+  left: number;
+  top: number;
+  cell: number;
+  row: number;
+  gap: number;
+}
 
 /**
- * The card a dragged one is over, by where the cards sit in the grid (not where they are
- * gliding to). `skip` is the card it last traded places with: cards differ in size, so right
- * after a trade the pointer can sit on that same card again, and trading back would make the
- * two swap on every move. It counts again once the pointer has left it.
+ * The lowest row worth dropping a card on: the first one under all the others. Any lower would
+ * only leave empty rows above it, and the page would grow under a card dragged down, scrolling
+ * on and on.
  */
-export function cardUnder(
-  x: number,
-  y: number,
-  boxes: ReadonlyMap<string, Box>,
-  held: string,
-  skip: string | null,
-): { target: string | null; skip: string | null } {
-  const stillSkipped = skip !== null && boxes.has(skip) && inside(x, y, boxes.get(skip)!);
-  for (const [id, box] of boxes) {
-    if (id === held || !inside(x, y, box)) continue;
-    if (stillSkipped && id === skip) return { target: null, skip };
-    return { target: id, skip: id };
-  }
-  return { target: null, skip: stillSkipped ? skip : null };
+export function lowestRow(origin: readonly Place[], id: string): number {
+  return bottomOf(origin.filter((place) => place.module !== id));
+}
+
+/**
+ * The cell a dragged card's top left corner is closest to, kept inside the grid for its width
+ * and no lower than `lowest`. `left` and `top` are where the card is drawn under the pointer.
+ */
+export function cellAt(
+  left: number,
+  top: number,
+  size: { w: number },
+  grid: GridMetrics,
+  lowest = MAX_ROW,
+): { x: number; y: number } {
+  const x = Math.round((left - grid.left) / (grid.cell + grid.gap));
+  const y = Math.round((top - grid.top) / (grid.row + grid.gap));
+  return {
+    x: Math.max(0, Math.min(GRID_COLUMNS - size.w, x)),
+    y: Math.max(0, Math.min(lowest, MAX_ROW, y)),
+  };
 }
 
 /** How close to an edge of the free part of the window a dragged card starts scrolling. */

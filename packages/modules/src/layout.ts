@@ -1,32 +1,116 @@
 import { z } from "zod";
-import { MAX_LAYOUT } from "./doc";
+import { MAX_LAYOUT, isOnScreen, layoutIds, type Doc } from "./doc";
 import { looseInt, opt } from "./fields";
-import type { SystemOperationSpec } from "./kernel";
-import type { AnyInput, AnyModule } from "./module";
+import {
+  GRID_COLUMNS,
+  MAX_HEIGHT,
+  MAX_ROW,
+  bottomOf,
+  byReading,
+  flow,
+  putAt,
+  samePlaces,
+  settle,
+  tidy,
+  withinRows,
+  type Place,
+} from "./grid";
+import type { SystemContext, SystemOperationSpec } from "./kernel";
+import type { AnyInput, AnyModule, ModuleId } from "./module";
 
 /** A module named by its id ("fuel") or by its name in any language ("Comidas"). */
 const reference = z.string().trim().min(1).max(64);
-const place = looseInt(1, MAX_LAYOUT);
+const position = looseInt(1, MAX_LAYOUT);
+
+/** Whether the ids, in reading order, are the same and in the same order. */
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id, i) => id === b[i]);
 
 /**
- * The screen is part of the document: which modules a person sees and in what order. These
- * operations change it, so the screen can be arranged by voice and undone like anything else.
- * Taking a module off the screen never deletes its data.
+ * `places` with `id` (already in it) where it reads as the `to`-th module, counted from 0. It
+ * takes the cell of the module that will come after it, which moves down, or goes under
+ * everything at the end. When its width cannot keep that order there (a wide module next to a
+ * narrow one), the screen is laid out again in the new order, each module keeping its size.
+ */
+function toPosition(places: readonly Place[], id: ModuleId, to: number): Place[] {
+  const own = places.find((place) => place.module === id)!;
+  const rest = places.filter((place) => place.module !== id);
+  const restIds = layoutIds({ layout: rest });
+  const next = rest.find((place) => place.module === restIds[to]);
+  const tried = putAt(places, { ...own, x: next ? next.x : 0, y: next ? next.y : bottomOf(rest) });
+  const wanted = [...restIds];
+  wanted.splice(to, 0, id);
+  if (sameIds(layoutIds({ layout: tried }), wanted)) return tried;
+  const byId = new Map(places.map((place) => [place.module, place]));
+  return flow(wanted.map((module) => byId.get(module)!));
+}
+
+/** Whether this build knows the module. One it does not know belongs to another device. */
+const known = <M extends AnyModule>(ctx: SystemContext<M>, id: ModuleId) =>
+  ctx.modules.some((module) => module.id === id);
+
+/**
+ * Receipt lines for a new screen: what came on, what left, and the new order when the modules
+ * that stayed now read in another order or only moved. False when nothing changed.
+ */
+function report<M extends AnyModule>(
+  before: readonly Place[],
+  after: readonly Place[],
+  ctx: SystemContext<M>,
+): boolean {
+  const was = layoutIds({ layout: [...before] });
+  const now = layoutIds({ layout: [...after] });
+  let changed = false;
+  for (const id of was)
+    if (!now.includes(id)) {
+      ctx.change({ kind: "remove", module: "app", scope: "app", label: id });
+      changed = true;
+    }
+  for (const id of now)
+    if (!was.includes(id)) {
+      ctx.change({ kind: "add", module: "app", scope: "app", label: id });
+      changed = true;
+    }
+  // A module that moves down to make room for a new one has not been moved by anyone: the line
+  // is for a new reading order, or for boxes moved when nothing came or left.
+  const stayed = was.filter((id) => now.includes(id));
+  const reordered = !sameIds(
+    stayed,
+    now.filter((id) => was.includes(id)),
+  );
+  if (reordered || (!changed && !samePlaces(before, after))) {
+    ctx.change({ kind: "move", module: "app", scope: "app", label: "", data: { order: now } });
+    changed = true;
+  }
+  return changed;
+}
+
+/**
+ * The screen is part of the document: which modules a person sees and where, on a grid of four
+ * columns. These operations change it, so the screen can be arranged by voice and undone like
+ * anything else. Taking a module off the screen never deletes its data, and the room it took
+ * stays free: nothing moves up to fill it.
  */
 export function layoutOperations<M extends AnyModule>(): Record<
   string,
   SystemOperationSpec<M, AnyInput>
 > {
   const add: SystemOperationSpec<M, { module: string; position?: number }> = {
-    input: z.object({ module: reference, position: opt(place) }),
-    examples: [{ fields: { module: "<module id>" }, hint: "puts a module on screen" }],
+    input: z.object({ module: reference, position: opt(position) }),
+    examples: [{ fields: { module: "<module id>" }, hint: "puts a module on screen, at the end" }],
     apply(doc, input, ctx) {
       const module = ctx.find(input.module);
       if (!module) return "not_found";
-      if (doc.layout.includes(module.id)) return "noop";
+      if (isOnScreen(doc, module.id)) return "noop";
       if (doc.layout.length >= MAX_LAYOUT) return "limit";
-      const index = Math.min(doc.layout.length, (input.position ?? doc.layout.length + 1) - 1);
-      doc.layout.splice(index, 0, module.id);
+      const size = ctx.sizeOf(module.id);
+      const below = [...doc.layout, { module: module.id, x: 0, y: bottomOf(doc.layout), ...size }];
+      // In the place of the module that is there now, which moves down to make room.
+      const next = input.position
+        ? toPosition(below, module.id, Math.min(doc.layout.length, input.position - 1))
+        : below;
+      if (!withinRows(next)) return "limit";
+      doc.layout = next;
       ctx.change({ kind: "add", module: "app", scope: "app", label: module.id });
     },
   };
@@ -42,35 +126,79 @@ export function layoutOperations<M extends AnyModule>(): Record<
     apply(doc, input, ctx) {
       const module = ctx.find(input.module);
       if (!module) return "not_found";
-      if (!doc.layout.includes(module.id)) return "noop";
-      doc.layout = doc.layout.filter((id) => id !== module.id);
+      if (!isOnScreen(doc, module.id)) return "noop";
+      doc.layout = doc.layout.filter((place) => place.module !== module.id);
       ctx.change({ kind: "remove", module: "app", scope: "app", label: module.id });
     },
   };
 
   const move: SystemOperationSpec<M, { module: string; position: number }> = {
-    input: z.object({ module: reference, position: place }),
+    input: z.object({ module: reference, position }),
     examples: [
       {
         fields: { module: "<module id>", position: 1 },
-        hint: "moves a module; 1 is the first place",
+        hint: "moves a module to the n-th place in reading order (1 is the top left, the last place is under everything)",
       },
     ],
     apply(doc, input, ctx) {
       const module = ctx.find(input.module);
       if (!module) return "not_found";
-      const from = doc.layout.indexOf(module.id);
-      if (from < 0) return "not_found";
-      const to = Math.min(doc.layout.length, input.position) - 1;
-      if (to === from) return "noop";
-      doc.layout.splice(from, 1);
-      doc.layout.splice(to, 0, module.id);
+      const place = doc.layout.find((other) => other.module === module.id);
+      if (!place) return "not_found";
+      const ids = layoutIds(doc);
+      const to = Math.min(ids.length, input.position) - 1;
+      if (ids[to] === module.id) return "noop";
+      const next = toPosition(doc.layout, module.id, to);
+      if (!withinRows(next)) return "limit";
+      doc.layout = next;
       ctx.change({
         kind: "move",
         module: "app",
         scope: "app",
         label: module.id,
-        data: { position: to + 1 },
+        data: { position: layoutIds(doc).indexOf(module.id) + 1 },
+      });
+    },
+  };
+
+  const place: SystemOperationSpec<M, { module: string; column: number; row: number }> = {
+    input: z.object({
+      module: reference,
+      column: looseInt(1, GRID_COLUMNS),
+      row: looseInt(1, MAX_ROW + 1),
+    }),
+    examples: [
+      {
+        fields: { module: "<module id>", column: 3, row: 1 },
+        hint: "puts a module with its top left corner in that cell; what is there moves down",
+      },
+    ],
+    apply(doc, input, ctx) {
+      const module = ctx.find(input.module);
+      if (!module) return "not_found";
+      const was = doc.layout.find((other) => other.module === module.id);
+      if (!was && doc.layout.length >= MAX_LAYOUT) return "limit";
+      const size = was ?? { ...ctx.sizeOf(module.id) };
+      // A row under everything else is the first free one: a misheard "row 100" does not send
+      // a module far down an empty page.
+      const others = doc.layout.filter((other) => other.module !== module.id);
+      const next = putAt(doc.layout, {
+        module: module.id,
+        x: input.column - 1,
+        y: Math.min(input.row - 1, bottomOf(others)),
+        w: size.w,
+        h: size.h,
+      });
+      if (samePlaces(doc.layout, next)) return "noop";
+      if (!withinRows(next)) return "limit";
+      doc.layout = next;
+      const landed = next.find((other) => other.module === module.id)!;
+      ctx.change({
+        kind: was ? "move" : "add",
+        module: "app",
+        scope: "app",
+        label: module.id,
+        data: { column: landed.x + 1, row: landed.y + 1 },
       });
     },
   };
@@ -80,7 +208,7 @@ export function layoutOperations<M extends AnyModule>(): Record<
     examples: [
       {
         fields: { modules: ["<module id>", "<module id>"] },
-        hint: "the screen shows exactly these modules in this order",
+        hint: "the screen shows exactly these modules in this reading order",
         // True of every module a model can name. One this build does not know stays as it is.
       },
     ],
@@ -92,12 +220,13 @@ export function layoutOperations<M extends AnyModule>(): Record<
       }
       if (input.modules.length > 0 && wanted.length === 0) return "not_found";
       const before = doc.layout;
+      const ids = layoutIds(doc);
       // A module on screen that this build does not know cannot be named here, and is not ours
       // to take off: another device may be showing it. It stays right after what came before
       // it, so taking a module off or moving one never moves it on that other screen.
       let anchor: string | null = null;
-      for (const id of before) {
-        if (ctx.modules.some((module) => module.id === id)) {
+      for (const id of ids) {
+        if (known(ctx, id)) {
           if (wanted.includes(id)) anchor = id;
           continue;
         }
@@ -105,29 +234,90 @@ export function layoutOperations<M extends AnyModule>(): Record<
         anchor = id;
       }
       if (wanted.length > MAX_LAYOUT) return "limit";
-      if (before.length === wanted.length && before.every((id, i) => id === wanted[i]))
-        return "noop";
-      for (const id of before) {
-        if (!wanted.includes(id))
-          ctx.change({ kind: "remove", module: "app", scope: "app", label: id });
+      const boxOf = (id: string) => before.find((place) => place.module === id);
+      const stayed = ids.filter((id) => wanted.includes(id));
+      let next: Place[];
+      if (sameIds(stayed, wanted.slice(0, stayed.length))) {
+        // The same order, with any new ones at the end: the modules that stay keep their boxes
+        // and new ones go below them.
+        const kept = before.filter((place) => wanted.includes(place.module));
+        const fresh = flow(
+          wanted.filter((id) => !boxOf(id)).map((id) => ({ module: id, ...ctx.sizeOf(id) })),
+        );
+        const below = bottomOf(kept);
+        next = [...kept, ...fresh.map((place) => ({ ...place, y: place.y + below }))];
+      } else {
+        // A new order: everything is laid out again in it, each module keeping its size.
+        next = flow(wanted.map((id) => ({ module: id, ...(boxOf(id) ?? ctx.sizeOf(id)) })));
       }
-      for (const id of wanted) {
-        if (!before.includes(id))
-          ctx.change({ kind: "add", module: "app", scope: "app", label: id });
-      }
-      const kept = before.filter((id) => wanted.includes(id));
-      const keptAfter = wanted.filter((id) => before.includes(id));
-      if (kept.some((id, i) => id !== keptAfter[i]))
-        ctx.change({
-          kind: "move",
-          module: "app",
-          scope: "app",
-          label: "",
-          data: { order: [...wanted] },
-        });
-      doc.layout = wanted;
+      if (!report(before, next, ctx)) return "noop";
+      doc.layout = next;
     },
   };
 
-  return { "layout.add": add, "layout.remove": remove, "layout.move": move, "layout.set": set };
+  const arrange: SystemOperationSpec<
+    M,
+    { places: { module: string; x: number; y: number; w: number; h: number }[] }
+  > = {
+    input: z.object({
+      places: z
+        .array(
+          z.object({
+            module: reference,
+            x: looseInt(0, GRID_COLUMNS - 1),
+            y: looseInt(0, MAX_ROW),
+            w: looseInt(1, GRID_COLUMNS),
+            h: looseInt(1, MAX_HEIGHT),
+          }),
+        )
+        .max(MAX_LAYOUT),
+    }),
+    examples: [
+      {
+        fields: { places: [{ module: "<module id>", x: 0, y: 0, w: 4, h: 3 }] },
+        hint: "the whole screen at once, as the panel editor leaves it; prefer the operations above",
+      },
+    ],
+    apply(doc, input, ctx) {
+      const places: Place[] = [];
+      for (const given of input.places) {
+        const module = ctx.find(given.module);
+        if (!module || places.some((other) => other.module === module.id)) continue;
+        places.push({ ...given, module: module.id });
+      }
+      if (input.places.length > 0 && places.length === 0) return "not_found";
+      // Modules this build does not know keep their boxes, below anything they would overlap.
+      const strangers = doc.layout.filter((place) => !known(ctx, place.module));
+      const mine = tidy(places);
+      const next = settle(
+        [...mine, ...strangers],
+        mine.map((place) => place.module),
+      );
+      if (next.length > MAX_LAYOUT || !withinRows(next)) return "limit";
+      if (!report(doc.layout, next, ctx)) return "noop";
+      doc.layout = next;
+    },
+  };
+
+  return {
+    "layout.add": add,
+    "layout.remove": remove,
+    "layout.move": move,
+    "layout.place": place,
+    "layout.set": set,
+    "layout.arrange": arrange,
+  };
+}
+
+/** The screen in reading order, each module with its box, as the assistant is told it. */
+export function describeScreen(doc: Doc, name: (id: ModuleId) => string | undefined): string {
+  return [...doc.layout]
+    .sort(byReading)
+    .flatMap((place) => {
+      const label = name(place.module);
+      return label
+        ? [`${label} (column ${place.x + 1}, row ${place.y + 1}, ${place.w}×${place.h})`]
+        : [];
+    })
+    .join("; ");
 }

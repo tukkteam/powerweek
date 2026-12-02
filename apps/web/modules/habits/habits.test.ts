@@ -1,3 +1,4 @@
+import { layoutIds } from "@tukkteam/modules";
 import {
   manifestOf,
   systemPrompt,
@@ -59,7 +60,7 @@ describe("habits", () => {
       { id: "h2", title: "Agua", target: 8, unit: "vasos" },
       { id: "h3", title: "Creatina", days: ["mon", "wed", "fri"] },
     ]);
-    expect(doc.layout.at(-1)).toBe("habits");
+    expect(layoutIds(doc).at(-1)).toBe("habits");
     expect(changes[0]).toEqual({ kind: "add", module: "app", scope: "app", label: "habits" });
     expect(changes[2]).toEqual({
       kind: "add",

@@ -59,10 +59,12 @@ export interface CardProps<State, Msg extends ModuleMessages = ModuleMessages> e
 }
 
 export interface ModuleViews<State, Msg extends ModuleMessages = ModuleMessages> {
-  /** The module on the Today screen: the whole card, with its own editors. */
+  /**
+   * The module on the Today screen: the whole card, with its own editors. It fills the box the
+   * module has on the panel's grid (`size` in the module), so it must look right at that height;
+   * `ModuleCard` scrolls what does not fit.
+   */
   Card: ComponentType<CardProps<State, Msg>>;
-  /** Columns the card takes on wide screens. */
-  span?: 1 | 2;
   /**
    * One day of the module in the week board. Left out, the module has no column there. It is
    * drawn inside a button that opens the day, so it holds text and spans only: nothing to press.

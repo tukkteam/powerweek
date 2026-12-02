@@ -219,7 +219,7 @@ function HabitRow({
         </span>
         <span className="flex items-center gap-3">
           <Bar habit={habit} amount={amount} className="h-2 flex-1" />
-          <WeekBars habit={habit} records={records} current={day} />
+          <WeekBars habit={habit} records={records} current={day} className="@max-[14rem]:hidden" />
         </span>
       </button>
       <span className="flex items-center">
@@ -236,7 +236,7 @@ function HabitRow({
             <Minus size={18} strokeWidth={2} aria-hidden="true" />
           </button>
         ) : (
-          <span className="size-11" aria-hidden="true" />
+          <span className="size-11 @max-[14rem]:hidden" aria-hidden="true" />
         )}
         <button
           type="button"
@@ -310,13 +310,15 @@ function WeekBars({
   habit,
   records,
   current,
+  className = "",
 }: {
   habit: Habit;
   records: ModuleRecords;
   current: DayKey;
+  className?: string;
 }) {
   return (
-    <span aria-hidden="true" className="flex shrink-0 items-end gap-[3px]">
+    <span aria-hidden="true" className={`flex shrink-0 items-end gap-[3px] ${className}`}>
       {DAY_KEYS.map((day) => {
         const fill = fillOf(habit, amountOn(records, habit, day));
         return (

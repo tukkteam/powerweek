@@ -1,0 +1,257 @@
+import { describe, expect, it } from "vitest";
+import { createKernel, layoutIds, type Doc, type Place } from "../src";
+import { fit, flow, overlaps, putAt, settle, stack, tidy } from "../src/grid";
+import { checkModule } from "../src/testing";
+import { note, tasks } from "./toy";
+
+const box = (module: string, x: number, y: number, w = 4, h = 2): Place => ({
+  module,
+  x,
+  y,
+  w,
+  h,
+});
+const at = (places: readonly Place[], id: string) => {
+  const place = places.find((other) => other.module === id);
+  return place ? [place.x, place.y, place.w, place.h] : null;
+};
+const noOverlaps = (places: readonly Place[]) =>
+  places.every((a, i) => places.every((b, j) => i === j || !overlaps(a, b)));
+
+describe("the grid", () => {
+  it("keeps every box inside four columns", () => {
+    expect(fit(box("a", 3, 0, 2, 1))).toEqual(box("a", 2, 0, 2, 1));
+    expect(fit(box("a", -1, -3, 9, 0))).toEqual(box("a", 0, 0, 4, 1));
+    expect(fit(box("a", 1.6, 2.2, 2, 20))).toEqual(box("a", 2, 2, 2, 8));
+  });
+
+  it("pushes what is in the way down just enough, and never moves anything up", () => {
+    const start = [box("a", 0, 0, 2, 2), box("b", 2, 0, 2, 2), box("c", 0, 5, 4, 1)];
+    // "c" dropped on the top left lands on "a", which moves down under it.
+    const next = putAt(start, box("c", 0, 0, 4, 1));
+    expect(at(next, "c")).toEqual([0, 0, 4, 1]);
+    expect(at(next, "a")).toEqual([0, 1, 2, 2]);
+    expect(at(next, "b")).toEqual([2, 1, 2, 2]);
+    expect(noOverlaps(next)).toBe(true);
+
+    // A gap left on purpose stays: nothing rises to fill it.
+    const gap = settle([box("a", 0, 0, 4, 1), box("b", 0, 4, 4, 1)]);
+    expect(at(gap, "b")).toEqual([0, 4, 4, 1]);
+  });
+
+  it("moves the ones a pushed module lands on in turn", () => {
+    const start = [box("a", 0, 0, 4, 2), box("b", 0, 2, 2, 2), box("c", 0, 4, 2, 2)];
+    const next = putAt(start, box("x", 0, 0, 2, 3));
+    expect(at(next, "a")).toEqual([0, 3, 4, 2]);
+    expect(at(next, "b")).toEqual([0, 5, 2, 2]);
+    expect(at(next, "c")).toEqual([0, 7, 2, 2]);
+    expect(noOverlaps(next)).toBe(true);
+  });
+
+  it("stacks an old list into one column, in the same order", () => {
+    expect(stack(["a", "b"], (id) => (id === "a" ? 4 : undefined))).toEqual([
+      box("a", 0, 0, 4, 4),
+      box("b", 0, 4, 4, 3),
+    ]);
+  });
+
+  it("flows modules in order, side by side when they fit, without needless gaps", () => {
+    const placed = flow([
+      { module: "a", w: 4, h: 2 },
+      { module: "b", w: 2, h: 2 },
+      { module: "c", w: 2, h: 1 },
+      { module: "d", w: 3, h: 1 },
+    ]);
+    expect(placed).toEqual([
+      box("a", 0, 0, 4, 2),
+      box("b", 0, 2, 2, 2),
+      box("c", 2, 2, 2, 1),
+      box("d", 0, 4, 3, 1),
+    ]);
+    expect(layoutIds({ layout: placed })).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("puts a damaged layout right without losing a module", () => {
+    const messy = [box("a", 0, 0), box("b", 1, 1), box("a", 0, 6), box("c", 3, 0, 4, 1)];
+    const clean = tidy(messy);
+    expect(clean.map((place) => place.module).sort()).toEqual(["a", "b", "c"]);
+    expect(noOverlaps(clean)).toBe(true);
+    // A layout that is already right is left as it is.
+    const fine = [box("a", 0, 0, 2, 2), box("b", 2, 0, 2, 2)];
+    expect(tidy(fine)).toEqual(fine);
+  });
+});
+
+describe("the screen on the grid", () => {
+  const kernel = createKernel({
+    modules: [{ ...tasks, size: { w: 2, h: 2 } }, note],
+    locales: ["es", "en"],
+  });
+  const read = (raw: unknown): Doc => {
+    const doc = kernel.read(raw);
+    if (!doc) throw new Error("Not a document");
+    return doc;
+  };
+
+  it("reads a plan from before the grid as one column, in its order", () => {
+    const doc = read({
+      schemaVersion: 2,
+      layout: ["note", "tasks", "gone"],
+      modules: { gone: { v: 3, data: { kept: true } } },
+    });
+    expect(doc.schemaVersion).toBe(3);
+    expect(doc.layout).toEqual([
+      box("note", 0, 0, 4, 3),
+      box("tasks", 0, 3, 4, 2),
+      box("gone", 0, 5, 4, 3),
+    ]);
+    expect(doc.modules.gone).toEqual({ v: 3, data: { kept: true } });
+  });
+
+  it("puts right overlapping boxes it reads, and refuses what is not a layout", () => {
+    const doc = read({
+      schemaVersion: 3,
+      layout: [box("note", 0, 0), box("tasks", 0, 1)],
+      modules: {},
+    });
+    expect(doc.layout).toEqual([box("note", 0, 0), box("tasks", 0, 2)]);
+    for (const layout of [
+      [box("note", 4, 0)],
+      [{ ...box("note", 0, 0), w: 5 }],
+      ["note"],
+      [{ module: "note" }],
+    ])
+      expect(kernel.read({ schemaVersion: 3, layout, modules: {} })).toBeNull();
+  });
+
+  it("gives each module its size when it comes on screen", () => {
+    const empty = kernel.empty(["note", "tasks"]);
+    expect(empty.layout).toEqual([box("note", 0, 0, 4, 3), box("tasks", 0, 3, 2, 2)]);
+    const used = kernel.apply(kernel.empty(["note"]), [
+      { op: "tasks.add", day: "mon", title: "Leer" },
+    ]).doc;
+    expect(at(used.layout, "tasks")).toEqual([0, 3, 2, 2]);
+  });
+
+  it("places a module in a cell by voice, and what is there moves down", () => {
+    const start = kernel.empty(["note", "tasks"]);
+    const result = kernel.apply(start, [
+      { op: "layout.place", module: "Tareas", column: 3, row: 1 },
+    ]);
+    expect(at(result.doc.layout, "tasks")).toEqual([2, 0, 2, 2]);
+    expect(at(result.doc.layout, "note")).toEqual([0, 2, 4, 3]);
+    expect(result.changes).toEqual([
+      { kind: "move", module: "app", scope: "app", label: "tasks", data: { column: 3, row: 1 } },
+    ]);
+    // A column too far right for its width is the last one it fits in, and a row far below
+    // everything is the first free one.
+    const edge = kernel.apply(start, [{ op: "layout.place", module: "tasks", column: 4, row: 9 }]);
+    expect(at(edge.doc.layout, "tasks")).toEqual([2, 3, 2, 2]);
+    // Where it already is: nothing to do.
+    const same = kernel.apply(result.doc, [
+      { op: "layout.place", module: "tasks", column: 3, row: 1 },
+    ]);
+    expect(same.rejected[0]?.reason).toBe("noop");
+  });
+
+  it("moves a module to the n-th place: it takes that module's cell", () => {
+    const start = kernel.empty(["note", "tasks"]);
+    const result = kernel.apply(start, [{ op: "layout.move", module: "tasks", position: 1 }]);
+    expect(layoutIds(result.doc)).toEqual(["tasks", "note"]);
+    expect(at(result.doc.layout, "tasks")).toEqual([0, 0, 2, 2]);
+    expect(result.changes[0]?.data).toEqual({ position: 1 });
+  });
+
+  it("moves a module to the last place, under everything, and to a place further down", () => {
+    const start = kernel.empty(["tasks", "note"]);
+    const three = kernel.apply(start, [{ op: "layout.add", module: "nothing" }]);
+    expect(three.rejected[0]?.reason).toBe("not_found");
+    const last = kernel.apply(start, [{ op: "layout.move", module: "tasks", position: 2 }]);
+    expect(layoutIds(last.doc)).toEqual(["note", "tasks"]);
+    expect(at(last.doc.layout, "tasks")).toEqual([0, 5, 2, 2]);
+    expect(last.changes[0]?.data).toEqual({ position: 2 });
+  });
+
+  it("leaves the room a module took when it goes", () => {
+    const start = kernel.empty(["note", "tasks"]);
+    const result = kernel.apply(start, [{ op: "layout.remove", module: "note" }]);
+    expect(result.doc.layout).toEqual([box("tasks", 0, 3, 2, 2)]);
+  });
+
+  it("takes the whole screen from the editor in one operation", () => {
+    const start = kernel.empty(["note", "tasks"]);
+    const result = kernel.apply(start, [
+      {
+        op: "layout.arrange",
+        places: [box("tasks", 2, 0, 2, 2), box("note", 0, 2, 4, 3), box("nothing", 0, 0)],
+      },
+    ]);
+    expect(result.doc.layout).toEqual([box("tasks", 2, 0, 2, 2), box("note", 0, 2, 4, 3)]);
+    expect(result.changes).toEqual([
+      { kind: "move", module: "app", scope: "app", label: "", data: { order: ["tasks", "note"] } },
+    ]);
+    // Moving a box without changing the order still counts.
+    const lower = kernel.apply(result.doc, [
+      { op: "layout.arrange", places: [box("tasks", 2, 1, 2, 2), box("note", 0, 3, 4, 3)] },
+    ]);
+    expect(lower.changes.map((change) => change.kind)).toEqual(["move"]);
+    // The same screen again is not a change.
+    const again = kernel.apply(lower.doc, [{ op: "layout.arrange", places: lower.doc.layout }]);
+    expect(again.rejected[0]?.reason).toBe("noop");
+  });
+
+  it("keeps the boxes of modules this build does not know when the editor saves", () => {
+    const stored = read({
+      schemaVersion: 3,
+      layout: [box("note", 0, 0, 4, 3), box("habits", 0, 3, 2, 2)],
+      modules: {},
+    });
+    const result = kernel.apply(stored, [
+      { op: "layout.arrange", places: [box("tasks", 0, 3, 4, 2), box("note", 0, 0, 4, 3)] },
+    ]);
+    expect(at(result.doc.layout, "habits")).toEqual([0, 5, 2, 2]);
+    expect(at(result.doc.layout, "tasks")).toEqual([0, 3, 4, 2]);
+  });
+
+  it("checks the size a module declares", () => {
+    expect(checkModule({ ...note, size: { w: 5, h: 0 } }, { locales: ["es", "en"] })).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("size.w"),
+        expect.stringContaining("size.h"),
+      ]),
+    );
+  });
+
+  it("keeps the order a position asks for, even for a wide module beside narrow ones", () => {
+    const wide = kernel.empty(["note"]);
+    const start = kernel.apply(wide, [
+      { op: "layout.arrange", places: [box("note", 0, 0, 4, 3), box("tasks", 0, 3, 2, 2)] },
+    ]).doc;
+    const moved = kernel.apply(start, [{ op: "layout.move", module: "note", position: 2 }]);
+    expect(layoutIds(moved.doc)).toEqual(["tasks", "note"]);
+    expect(moved.changes[0]?.data).toEqual({ position: 2 });
+    // Under everything; the rows it left stay free.
+    expect(at(moved.doc.layout, "tasks")).toEqual([0, 3, 2, 2]);
+    expect(at(moved.doc.layout, "note")).toEqual([0, 5, 4, 3]);
+  });
+
+  it("never pushes a module past the last row", () => {
+    const start = kernel.empty(["tasks", "note"]);
+    // Far down an empty page means the first free row.
+    const far = kernel.apply(start, [{ op: "layout.place", module: "note", column: 1, row: 150 }]);
+    expect(at(far.doc.layout, "note")).toEqual([0, 2, 4, 3]);
+    const crowded = kernel.apply(start, [
+      { op: "layout.arrange", places: [box("tasks", 0, 191, 2, 2), box("note", 0, 191, 4, 3)] },
+    ]);
+    // Boxes that would end past the last row are laid out again, in reading order.
+    expect(crowded.doc.layout.every((place) => place.y <= 191)).toBe(true);
+    // A stored layout that making room would push past the last row is laid out again.
+    const stored = kernel.read({
+      schemaVersion: 3,
+      layout: [box("tasks", 0, 191, 2, 2), box("note", 0, 191, 4, 3)],
+      modules: {},
+    });
+    expect(stored?.layout.every((place) => place.y <= 191)).toBe(true);
+    expect(stored?.layout.map((place) => place.module).sort()).toEqual(["note", "tasks"]);
+  });
+});

@@ -62,7 +62,7 @@ a module's editor → Operation → kernel.apply (optimistic UI) → rpc save_pl
                                                              ↳ PW001 client_outdated → "reload the page"
 ```
 
-Edits are queued on the client so two saves never race each other's version. Rearranging the screen is the same flow: the panel arranger sends one `layout.set` when the person taps Done.
+Edits are queued on the client so two saves never race each other's version. Rearranging the screen is the same flow: the panel arranger sends one `layout.arrange`, the whole grid, when the person taps Done.
 
 ### An assistant command
 

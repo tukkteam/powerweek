@@ -31,6 +31,7 @@ Every operation belongs to a module, or to the screen. Nobody maintains a catalo
 | `habits.add` / `habits.update` / `habits.remove`                         | A habit for some or all days of the week, ticked or counted (`target`, `unit`, `days`)      |
 | `habits.log` (a record, not a plan operation)                            | What was done on a date: done, an amount so far (`value`) or some more (`add`); no undo     |
 | `layout.add` / `layout.remove` / `layout.move` / `layout.set`            | Put a module on screen, take it off (its data is kept), move it, or set the whole order     |
+| `layout.place` / `layout.arrange`                                        | Put a module's top left corner in a cell (what is there moves down), or the whole grid      |
 | `day.clear` / `day.copy`                                                 | Clear a day, or copy it onto other days, in every module on screen or only in some          |
 
 The names from before modules (`workout.set`, `meal.set`, `meal.pick`, `day.note`…) are still understood.
