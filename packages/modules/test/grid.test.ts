@@ -318,10 +318,10 @@ describe("the screen on the grid", () => {
     expect(same.rejected[0]?.reason).toBe("noop");
   });
 
-  it("keeps every module at a size it allows, whatever the editor or a stored plan says", () => {
+  it("snaps what the editor sends to allowed sizes, and keeps sizes from another build", () => {
     const start = kernel.empty(["tasks", "note"]);
     const arranged = kernel.apply(start, [
-      { op: "layout.arrange", places: [box("tasks", 0, 0, 3, 3), box("note", 0, 5, 4, 3)] },
+      { op: "layout.arrange", places: [box("tasks", 0, 0, 3, 3), box("note", 0, 3, 4, 3)] },
     ]);
     expect(at(arranged.doc.layout, "tasks")).toEqual([0, 0, 2, 3]);
     expect(arranged.changes).toEqual([
@@ -338,13 +338,29 @@ describe("the screen on the grid", () => {
       { op: "layout.arrange", places: [box("tasks", 0, 3, 4, 2), box("note", 0, 0, 4, 3)] },
     ]);
     expect(both.changes.map((change) => change.kind)).toEqual(["update", "move"]);
+    // A size, and another module moved further than the size pushed it: a line for each.
+    const moved = kernel.apply(start, [
+      { op: "layout.arrange", places: [box("tasks", 0, 0, 2, 3), box("note", 0, 6, 4, 3)] },
+    ]);
+    expect(moved.changes.map((change) => change.kind)).toEqual(["update", "move"]);
+    // Only pushed by the size: no move line.
+    const pushed = kernel.apply(start, [
+      { op: "layout.arrange", places: [box("tasks", 0, 0, 2, 3), box("note", 0, 3, 4, 3)] },
+    ]);
+    expect(pushed.changes.map((change) => change.kind)).toEqual(["update"]);
     const stored = kernel.read({
       schemaVersion: 3,
       layout: [box("tasks", 1, 0, 1, 1), box("note", 0, 4, 1, 8)],
       modules: {},
     });
-    expect(at(stored!.layout, "tasks")).toEqual([1, 0, 2, 2]);
-    expect(at(stored!.layout, "note")).toEqual([0, 4, 2, 2]);
+    // A size this build does not offer is kept as read: a newer build may offer it.
+    expect(at(stored!.layout, "tasks")).toEqual([1, 0, 1, 1]);
+    expect(at(stored!.layout, "note")).toEqual([0, 4, 1, 8]);
+    // An unrelated change leaves it alone too.
+    const ticked = kernel.apply(stored!, [
+      { op: "layout.place", module: "tasks", column: 3, row: 1 },
+    ]);
+    expect(at(ticked.doc.layout, "note")).toEqual([0, 4, 1, 8]);
   });
 
   it("tells the model the sizes a module on screen allows", () => {
@@ -382,6 +398,17 @@ describe("sizes", () => {
     expect(stepSize(sizes, { w: 4, h: 3 }, "narrower")).toEqual({ w: 2, h: 3 });
     expect(stepSize(sizes, { w: 2, h: 2 }, "shorter")).toBeNull();
     expect(stepSize(sizes, { w: 2, h: 3 }, "bigger")).toEqual({ w: 4, h: 2 });
+    // Taller keeps the width: a narrow card never jumps to full width, and up undoes down.
+    const narrow = allowedSizes({
+      size: { w: 2, h: 4 },
+      sizes: [
+        { w: 2, h: 4 },
+        { w: 4, h: 4 },
+        { w: 4, h: 5 },
+      ],
+    });
+    expect(stepSize(narrow, { w: 2, h: 4 }, "taller")).toBeNull();
+    expect(stepSize(narrow, { w: 4, h: 4 }, "taller")).toEqual({ w: 4, h: 5 });
     expect(stepSize(sizes, { w: 4, h: 3 }, "bigger")).toBeNull();
   });
 

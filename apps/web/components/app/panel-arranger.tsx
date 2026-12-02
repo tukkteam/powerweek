@@ -5,6 +5,7 @@ import {
   GRID_COLUMNS,
   resizeIn,
   sameSize,
+  withinRows,
   type Doc,
   type Place,
   type Size,
@@ -351,7 +352,7 @@ export function PanelArranger({
 
   const startDrag =
     (id: string, from: "card" | "handle") => (event: ReactPointerEvent<HTMLElement>) => {
-      if (event.button !== 0 || drag.current) return;
+      if (event.button !== 0 || drag.current || pull.current) return;
       const node = tiles.current.get(id);
       if (!node) return;
       if (heldRef.current) keepHeld(null);
@@ -501,18 +502,19 @@ export function PanelArranger({
     );
 
   /** One size wider, narrower, taller or shorter, from the keyboard. */
-  const resizeBy = (id: string, key: string): boolean => {
+  const resizeBy = (id: string, key: string, from: "corner" | "handle"): boolean => {
     const step = sizeStepOf(key);
     if (!step) return false;
     letGo();
     const list = placesRef.current;
     const result = resizeStep(list, id, kernel.sizesOf(id), step);
-    if (!result) {
+    if (!result || !withinRows(result.places)) {
       const box = boxOf(list, id);
       if (box) setSaid(t.announce.sizeLimit(nameOf(id), sizeText(box)));
       return true;
     }
-    focusNext.current = { id, resize: true };
+    // The focus stays on the control the key was pressed on.
+    focusNext.current = from === "corner" ? { id, resize: true } : { id };
     change(result.places);
     announceSize(id, result.size, list, result.places);
     return true;
@@ -520,7 +522,7 @@ export function PanelArranger({
 
   const onResizeKey = (id: string) => (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (drag.current || pull.current) return;
-    if (!resizeBy(id, event.key)) return;
+    if (!resizeBy(id, event.key, "corner")) return;
     event.preventDefault();
     event.stopPropagation();
   };
@@ -565,8 +567,9 @@ export function PanelArranger({
         const corner = { x: move.clientX - current.offsetX, y: move.clientY - current.offsetY };
         const size = sizeAt(corner, from, grid, allowed);
         if (sameSize(size, current.size)) return;
-        current.size = size;
         const next = resizeIn(current.origin, id, size);
+        if (!withinRows(next)) return;
+        current.size = size;
         change(next);
         announceSize(id, size, current.origin, next);
       },
@@ -589,7 +592,7 @@ export function PanelArranger({
   const onHandleKey = (id: string) => (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (drag.current || pull.current) return;
     // Shift and an arrow resize the card, as the arrows do on its corner.
-    if (event.shiftKey && resizeBy(id, event.key)) {
+    if (event.shiftKey && resizeBy(id, event.key, "handle")) {
       event.preventDefault();
       event.stopPropagation();
       return;
@@ -629,6 +632,8 @@ export function PanelArranger({
 
   /** One row up or down, making room as a drag would. */
   const step = (id: string, by: -1 | 1) => {
+    // One change at a time: a second finger cannot change the screen under a pull or a drag.
+    if (pull.current || drag.current?.active) return;
     letGo();
     const list = placesRef.current;
     const box = boxOf(list, id);
@@ -647,6 +652,7 @@ export function PanelArranger({
 
   /** Off the screen. Its space stays free: nothing moves up to fill it. */
   const remove = (id: string) => {
+    if (pull.current || drag.current?.active) return;
     const index = order.indexOf(id);
     const next = placesRef.current.filter((place) => place.module !== id);
     const rest = order.filter((other) => other !== id);
@@ -659,6 +665,7 @@ export function PanelArranger({
 
   /** On the screen, at its size, in the first row under everything. */
   const add = (id: string) => {
+    if (pull.current || drag.current?.active) return;
     letGo();
     const box = { module: id, x: 0, y: bottomOf(placesRef.current), ...kernel.sizeOf(id) };
     setEntering((previous) => new Set(previous).add(id));

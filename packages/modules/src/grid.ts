@@ -67,8 +67,9 @@ export function nearestSize(allowed: readonly Size[], want: Partial<Size>, from?
 export type SizeStep = "wider" | "narrower" | "taller" | "shorter" | "bigger" | "smaller";
 
 /**
- * The next allowed size from `current` in one direction: wider keeps the height when it can,
- * bigger and smaller go one step along the list. Null when there is none that way.
+ * The next allowed size from `current` in one direction. Wider and narrower keep the height,
+ * taller and shorter the width, so the opposite key always undoes a step; bigger and smaller go
+ * one step along the list. Null when there is none that way.
  */
 export function stepSize(allowed: readonly Size[], current: Size, step: SizeStep): Size | null {
   if (step === "bigger" || step === "smaller") {
@@ -86,8 +87,10 @@ export function stepSize(allowed: readonly Size[], current: Size, step: SizeStep
   const along = step === "wider" || step === "narrower" ? "w" : "h";
   const across = along === "w" ? "h" : "w";
   const grows = step === "wider" || step === "taller";
-  const candidates = allowed.filter((size) =>
-    grows ? size[along] > current[along] : size[along] < current[along],
+  const candidates = allowed.filter(
+    (size) =>
+      size[across] === current[across] &&
+      (grows ? size[along] > current[along] : size[along] < current[along]),
   );
   let best: Size | null = null;
   for (const size of candidates) {

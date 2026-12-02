@@ -259,7 +259,13 @@ export function sizeAt(
 ): Size {
   const left = grid.left + box.x * (grid.cell + grid.gap);
   const top = grid.top + box.y * (grid.row + grid.gap);
-  const w = Math.round((corner.x - left + grid.gap) / (grid.cell + grid.gap));
+  const right = grid.left + GRID_COLUMNS * grid.cell + (GRID_COLUMNS - 1) * grid.gap;
+  // Pulled to the grid's right edge means as wide as it goes: a card in the right half cannot
+  // be pulled past the screen, so it grows to the left as well.
+  const w =
+    corner.x >= right - grid.cell / 2
+      ? GRID_COLUMNS
+      : Math.round((corner.x - left + grid.gap) / (grid.cell + grid.gap));
   const h = Math.round((corner.y - top + grid.gap) / (grid.row + grid.gap));
   return nearestSize(allowed, { w: Math.max(1, w), h: Math.max(1, h) });
 }

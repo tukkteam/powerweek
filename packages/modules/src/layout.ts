@@ -97,7 +97,18 @@ function report<M extends AnyModule>(
     stayed,
     now.filter((id) => was.includes(id)),
   );
-  if (reordered || (!changed && !samePlaces(before, after))) {
+  // What the size changes alone would have done to the boxes; anything else moved.
+  let expected = before.filter((place) => now.includes(place.module));
+  for (const place of after) {
+    const was = before.find((other) => other.module === place.module);
+    if (was && !sameSize(was, place)) expected = resizeIn(expected, place.module, place);
+  }
+  const kept = after.filter((place) => was.includes(place.module));
+  const moved = !samePlaces(
+    expected.filter((place) => after.some((other) => other.module === place.module)),
+    kept,
+  );
+  if (reordered || (moved && !now.some((id) => !was.includes(id)))) {
     ctx.change({ kind: "move", module: "app", scope: "app", label: "", data: { order: now } });
     changed = true;
   }

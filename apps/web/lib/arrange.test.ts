@@ -239,5 +239,7 @@ describe("resizing", () => {
     // Far past the last size: the biggest; pushed into the card: the smallest.
     expect(sizeAt({ x: 900, y: top + 900 }, { x: 0, y: 3 }, grid, allowed)).toEqual({ w: 4, h: 3 });
     expect(sizeAt({ x: 10, y: top + 10 }, { x: 0, y: 3 }, grid, allowed)).toEqual({ w: 2, h: 2 });
+    // A card in the right half pulled to the grid's edge: as wide as it goes.
+    expect(sizeAt({ x: 385, y: top + 188 }, { x: 2, y: 3 }, grid, allowed)).toEqual({ w: 4, h: 2 });
   });
 });

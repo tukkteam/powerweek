@@ -210,6 +210,7 @@ test.describe("arranging the panel in place", () => {
     await page.getByRole("button", { name: "Mover Agenda", exact: true }).focus();
     await page.keyboard.press("Shift+ArrowLeft");
     await expect(live).toHaveText("Agenda, 2 columnas por 3 filas.");
+    await expect(page.getByRole("button", { name: "Mover Agenda", exact: true })).toBeFocused();
     const resized = { agenda: "1,1,2,3", habits: "1,4,4,2", notes: "3,6,2,2" };
     expect(await cardBoxes(page)).toEqual(resized);
 
@@ -263,5 +264,16 @@ test.describe("arranging the panel in place", () => {
     await expect
       .poll(() => cardBoxes(page))
       .toEqual({ agenda: "1,1,4,3", habits: "1,4,2,2", notes: "3,4,2,2" });
+
+    // A card in the right column pulled to the grid's edge grows to the left as well.
+    await page.getByRole("button", { name: "Organizar" }).click();
+    const right = page.getByRole("button", { name: /^Cambiar el tamaño de Notas/ });
+    await right.hover();
+    const grab = (await right.boundingBox())!;
+    const agenda = (await page.locator("#module-agenda").boundingBox())!;
+    await page.mouse.down();
+    await page.mouse.move(agenda.x + agenda.width - 4, grab.y + grab.height / 2, { steps: 10 });
+    await page.mouse.up();
+    expect((await cardBoxes(page)).notes).toBe("1,4,4,2");
   });
 });

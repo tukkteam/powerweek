@@ -17,9 +17,7 @@ import {
   bottomOf,
   fitSize,
   flow,
-  nearestSize,
   samePlaces,
-  sameSize,
   stack,
   tidy,
   type Place,
@@ -308,16 +306,6 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
     if (!allowed.has(id)) allowed.set(id, allowedSizes(module));
     return allowed.get(id)!;
   };
-  /**
-   * Every module this build knows at a size it allows: the nearest one. A module of another
-   * build keeps its box.
-   */
-  const sized = (places: readonly Place[]): Place[] =>
-    places.map((place) => {
-      const sizes = sizesOf(place.module);
-      if (sizes.length === 0 || sizes.some((size) => sameSize(size, place))) return place;
-      return { ...place, ...nearestSize(sizes, place) };
-    });
 
   /** A version 2 envelope on the grid: its list, in the same order, as one column. */
   const upgradeV2 = (old: DocV2): Doc => ({
@@ -351,7 +339,9 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
     }
     // Boxes that overlap or leave the grid (written by hand, or by two devices at once) are put
     // right: nothing is dropped, what overlaps moves down.
-    doc.layout = tidy(sized(doc.layout));
+    // A size this build does not offer is kept: a newer build may offer it. It is only snapped
+    // to one this build allows when someone resizes or arranges the screen here.
+    doc.layout = tidy(doc.layout);
     for (const module of modules) {
       const entry = entryOf(doc, module.id);
       if (!entry || entry.v >= module.version || !module.migrate) continue;
@@ -514,7 +504,7 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
         }
         // Nothing changes without a line in the receipt.
         if (!reason && emitted.length === 0) reason = "noop";
-        if (!reason && target.kind === "system") next.layout = tidy(sized(next.layout));
+        if (!reason && target.kind === "system") next.layout = tidy(next.layout);
         if (!reason && !settle(opened.keys())) reason = "invalid";
         // And no line in the receipt without a change: saving something exactly as it was is
         // not a new version of the plan, whatever the operation reported.
