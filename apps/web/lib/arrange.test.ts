@@ -8,6 +8,9 @@ import {
   moveOnGrid,
   pressKey,
   pushedBy,
+  resizeStep,
+  sizeAt,
+  sizeStepOf,
   type Arrangement,
 } from "./arrange";
 
@@ -196,5 +199,47 @@ describe("lowestRow", () => {
     expect(lowestRow(places, "notes")).toBe(10);
     const grid = { left: 0, top: 0, cell: 85, row: 88, gap: 12 };
     expect(cellAt(0, 5000, { w: 4 }, grid, lowestRow(places, "train"))).toEqual({ x: 0, y: 5 });
+  });
+});
+
+describe("resizing", () => {
+  const allowed = [
+    { w: 2, h: 2 },
+    { w: 2, h: 3 },
+    { w: 4, h: 2 },
+    { w: 4, h: 3 },
+  ];
+
+  it("maps the arrow keys to width and height", () => {
+    expect(["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp", "a"].map(sizeStepOf)).toEqual([
+      "wider",
+      "narrower",
+      "taller",
+      "shorter",
+      null,
+    ]);
+  });
+
+  it("grows a card one size and makes room for it, or says there is no size that way", () => {
+    const wider = resizeStep(places, "habits", allowed, "wider")!;
+    expect(wider.size).toEqual({ w: 4, h: 2 });
+    expect(boxOf(wider.places, "habits")).toEqual(box("habits", 0, 3, 4, 2));
+    // Notes was beside it: it moves down under it.
+    expect(boxOf(wider.places, "notes")).toEqual(box("notes", 2, 5, 2, 2));
+    expect(resizeStep(places, "habits", allowed, "shorter")).toBeNull();
+  });
+
+  it("pulls a corner to the closest allowed size", () => {
+    // A phone: four columns of 85 px, rows of 88 px, gaps of 12 px; habits at column 1, row 4.
+    const grid = { left: 0, top: 0, cell: 85, row: 88, gap: 12 };
+    const top = 3 * 100;
+    expect(sizeAt({ x: 182, y: top + 188 }, { x: 0, y: 3 }, grid, allowed)).toEqual({ w: 2, h: 2 });
+    expect(sizeAt({ x: 380, y: top + 190 }, { x: 0, y: 3 }, grid, allowed)).toEqual({ w: 4, h: 2 });
+    expect(sizeAt({ x: 190, y: top + 290 }, { x: 0, y: 3 }, grid, allowed)).toEqual({ w: 2, h: 3 });
+    // Far past the last size: the biggest; pushed into the card: the smallest.
+    expect(sizeAt({ x: 900, y: top + 900 }, { x: 0, y: 3 }, grid, allowed)).toEqual({ w: 4, h: 3 });
+    expect(sizeAt({ x: 10, y: top + 10 }, { x: 0, y: 3 }, grid, allowed)).toEqual({ w: 2, h: 2 });
+    // A card in the right half pulled to the grid's edge: as wide as it goes.
+    expect(sizeAt({ x: 385, y: top + 188 }, { x: 2, y: 3 }, grid, allowed)).toEqual({ w: 4, h: 2 });
   });
 });

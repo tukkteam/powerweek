@@ -190,6 +190,13 @@ export const train = defineWeekModule<Train, TrainMessages>({
   tone: "volt",
   icon: "dumbbell",
   size: { w: 4, h: 5 },
+  sizes: [
+    { w: 2, h: 3 },
+    { w: 2, h: 4 },
+    { w: 4, h: 4 },
+    { w: 4, h: 5 },
+    { w: 4, h: 6 },
+  ],
   messages,
   schema: TrainSchema,
   empty: () => ({ days: eachDay(() => null) }),

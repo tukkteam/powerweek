@@ -90,6 +90,10 @@ describe("format", () => {
     expect(describeChange(screen({ data: { column: 1, row: 4 } }), dict, "es")).toBe(
       "Módulo Comidas en pantalla, en la columna 1, fila 4",
     );
+    // Another size, by voice or in the editor.
+    expect(
+      describeChange(screen({ kind: "update", data: { columns: 2, rows: 3 } }), dict, "es"),
+    ).toBe("Comidas, a 2 × 3 celdas");
     expect(
       describeChange(
         screen({ kind: "move", label: "", data: { order: ["train", "agenda"] } }),

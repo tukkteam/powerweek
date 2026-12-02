@@ -165,7 +165,7 @@ function FuelCard({
                       type="button"
                       onClick={() => setEditing({ kind: "meal", item: meal })}
                       aria-label={dict.app.editItem(meal.title)}
-                      className="grid w-full grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-3 py-3 text-left"
+                      className="grid w-full grid-cols-[5.5rem_minmax(0,1fr)] items-baseline gap-3 py-3 text-left @max-[14rem]:grid-cols-1 @max-[14rem]:gap-1"
                     >
                       <span className="type-label text-tone">{t.slots[meal.slot]}</span>
                       <span className="flex min-w-0 flex-col">

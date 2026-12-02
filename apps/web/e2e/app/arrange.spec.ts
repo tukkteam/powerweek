@@ -184,4 +184,96 @@ test.describe("arranging the panel in place", () => {
     expect(await cardOrder(page)).toEqual(["agenda", "notes"]);
     await page.mouse.up();
   });
+
+  test("resizes a card from the keyboard, to the sizes it allows, as one change", async ({
+    app: page,
+  }) => {
+    await startWith(page, ["Agenda", "Hábitos", "Notas"]);
+    const start = { agenda: "1,1,4,3", habits: "1,4,2,2", notes: "3,4,2,2" };
+    expect(await cardBoxes(page)).toEqual(start);
+    await page.getByRole("button", { name: "Organizar" }).click();
+    const live = page.locator("#panel-arranger-status");
+
+    const corner = page.getByRole("button", { name: /^Cambiar el tamaño de Hábitos/ });
+    await corner.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(live).toHaveText(
+      "Hábitos, 4 columnas por 2 filas. Bajan para hacerle sitio: Notas.",
+    );
+    await expect(corner).toBeFocused();
+    // Shorter than two rows is not a size Habits allows.
+    await page.keyboard.press("ArrowUp");
+    await expect(live).toHaveText(
+      "Hábitos no tiene un tamaño más en esa dirección: sigue en 4 columnas por 2 filas.",
+    );
+    // Shift and the arrows do the same on a card's handle.
+    await page.getByRole("button", { name: "Mover Agenda", exact: true }).focus();
+    await page.keyboard.press("Shift+ArrowLeft");
+    await expect(live).toHaveText("Agenda, 2 columnas por 3 filas.");
+    await expect(page.getByRole("button", { name: "Mover Agenda", exact: true })).toBeFocused();
+    const resized = { agenda: "1,1,2,3", habits: "1,4,4,2", notes: "3,6,2,2" };
+    expect(await cardBoxes(page)).toEqual(resized);
+
+    await page.getByRole("button", { name: "Listo" }).click();
+    await expect(page.getByText("2 cambios en tu semana")).toBeVisible();
+    await expect(page.getByText("Hábitos, a 4 × 2 celdas")).toBeVisible();
+    expect(await cardBoxes(page)).toEqual(resized);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Organizar" })).toBeVisible();
+    expect(await cardBoxes(page)).toEqual(resized);
+
+    await page.goto("/es/app");
+    await page.getByRole("button", { name: "Organizar" }).click();
+    await page.getByRole("button", { name: "Cancelar" }).click();
+    expect(await cardBoxes(page)).toEqual(resized);
+  });
+
+  test("pulls a card's corner to a bigger size, and Escape puts it back", async ({ app: page }) => {
+    await startWith(page, ["Agenda", "Hábitos", "Notas"]);
+    await page.getByRole("button", { name: "Organizar" }).click();
+    const corner = page.getByRole("button", { name: /^Cambiar el tamaño de Hábitos/ });
+    const pull = async () => {
+      await corner.hover();
+      // Measured after the hover, which scrolls the page when the corner is out of reach.
+      const grab = (await corner.boundingBox())!;
+      const notes = (await page.locator("#module-notes").boundingBox())!;
+      await page.mouse.down();
+      // The corner to the right edge of Notes: four columns.
+      await page.mouse.move(notes.x + notes.width + 10, grab.y + grab.height / 2, { steps: 10 });
+    };
+
+    await pull();
+    expect((await cardBoxes(page)).habits).toBe("1,4,4,2");
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    expect(await cardBoxes(page)).toEqual({
+      agenda: "1,1,4,3",
+      habits: "1,4,2,2",
+      notes: "3,4,2,2",
+    });
+
+    await pull();
+    await page.mouse.up();
+    await page.getByRole("button", { name: "Listo" }).click();
+    expect(await cardBoxes(page)).toEqual({
+      agenda: "1,1,4,3",
+      habits: "1,4,4,2",
+      notes: "3,6,2,2",
+    });
+    await page.getByRole("button", { name: "Deshacer" }).click();
+    await expect
+      .poll(() => cardBoxes(page))
+      .toEqual({ agenda: "1,1,4,3", habits: "1,4,2,2", notes: "3,4,2,2" });
+
+    // A card in the right column pulled to the grid's edge grows to the left as well.
+    await page.getByRole("button", { name: "Organizar" }).click();
+    const right = page.getByRole("button", { name: /^Cambiar el tamaño de Notas/ });
+    await right.hover();
+    const grab = (await right.boundingBox())!;
+    const agenda = (await page.locator("#module-agenda").boundingBox())!;
+    await page.mouse.down();
+    await page.mouse.move(agenda.x + agenda.width - 4, grab.y + grab.height / 2, { steps: 10 });
+    await page.mouse.up();
+    expect((await cardBoxes(page)).notes).toBe("1,4,4,2");
+  });
 });

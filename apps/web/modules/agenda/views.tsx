@@ -205,9 +205,9 @@ function TimedRow({
           ) : null}
         </span>
         <span className="flex min-w-0 flex-col gap-2">
-          <span className="flex items-baseline justify-between gap-3">
+          <span className="flex items-baseline justify-between gap-3 @max-[14rem]:flex-col @max-[14rem]:gap-1">
             <span
-              className={`type-body truncate font-semibold ${state === "past" ? "text-ink-muted" : ""}`}
+              className={`type-body max-w-full truncate font-semibold ${state === "past" ? "text-ink-muted" : ""}`}
             >
               {item.title}
             </span>

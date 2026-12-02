@@ -167,13 +167,13 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
   return (
     <>
       <section
-        className={`flex h-full min-h-0 flex-col overflow-hidden rounded-[14px] border bg-surface p-4 transition-colors sm:p-5 ${
+        className={`@container flex h-full min-h-0 flex-col overflow-hidden rounded-[14px] border bg-surface p-4 transition-colors sm:p-5 ${
           done ? "border-tone/60" : "border-line"
         }`}
       >
         <header className="flex shrink-0 flex-wrap items-start justify-between gap-x-4 gap-y-3">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-tone/15 text-tone">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-tone/15 text-tone @max-[14rem]:hidden">
               <ModuleIcon name={train.icon} size={22} strokeWidth={1.75} />
             </span>
             <div className="min-w-0">
@@ -182,7 +182,9 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
                 {workout.time ? ` · ${workout.time}` : ""}
               </p>
               <h2 className="type-title mt-1 flex min-w-0 items-center gap-1">
-                <span className="truncate">{workout.title}</span>
+                <span className="truncate @max-[14rem]:line-clamp-2 @max-[14rem]:whitespace-normal">
+                  {workout.title}
+                </span>
                 <button
                   type="button"
                   onClick={() => setEditing({ kind: "workout" })}
@@ -217,7 +219,8 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
               ) : (
                 <span className="size-4 rounded-full border-2 border-current" aria-hidden="true" />
               )}
-              {done ? t.done : t.markDone}
+              <span className="@max-[14rem]:hidden">{done ? t.done : t.markDone}</span>
+              <span className="hidden @max-[14rem]:inline">{t.doneShort}</span>
             </button>
           ) : null}
         </header>
@@ -225,7 +228,7 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
         <CardBody className="mt-5">
           {workout.exercises.length ? (
             <div className="grid gap-5 md:grid-cols-[9rem_minmax(0,1fr)] lg:grid-cols-[11rem_minmax(0,1fr)]">
-              <figure className="flex items-center gap-4 md:flex-col md:items-stretch md:gap-3">
+              <figure className="flex items-center gap-4 md:flex-col md:items-stretch md:gap-3 @max-[14rem]:hidden">
                 <MuscleMap
                   load={load}
                   label={t.musclesLabel(names)}

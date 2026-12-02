@@ -10,10 +10,15 @@ import {
   flow,
   putAt,
   samePlaces,
+  nearestSize,
+  resizeIn,
+  sameSize,
   settle,
+  stepSize,
   tidy,
   withinRows,
   type Place,
+  type Size,
 } from "./grid";
 import type { SystemContext, SystemOperationSpec } from "./kernel";
 import type { AnyInput, AnyModule, ModuleId } from "./module";
@@ -50,8 +55,9 @@ const known = <M extends AnyModule>(ctx: SystemContext<M>, id: ModuleId) =>
   ctx.modules.some((module) => module.id === id);
 
 /**
- * Receipt lines for a new screen: what came on, what left, and the new order when the modules
- * that stayed now read in another order or only moved. False when nothing changed.
+ * Receipt lines for a new screen: what came on, what left, what changed size, and the new order
+ * when the modules that stayed now read in another order or only moved. False when nothing
+ * changed.
  */
 function report<M extends AnyModule>(
   before: readonly Place[],
@@ -71,14 +77,38 @@ function report<M extends AnyModule>(
       ctx.change({ kind: "add", module: "app", scope: "app", label: id });
       changed = true;
     }
+  // A module given another size says so, with its new size.
+  for (const place of after) {
+    const was = before.find((other) => other.module === place.module);
+    if (!was || sameSize(was, place)) continue;
+    ctx.change({
+      kind: "update",
+      module: "app",
+      scope: "app",
+      label: place.module,
+      data: { columns: place.w, rows: place.h },
+    });
+    changed = true;
+  }
   // A module that moves down to make room for a new one has not been moved by anyone: the line
-  // is for a new reading order, or for boxes moved when nothing came or left.
+  // is for a new reading order, or for boxes moved when nothing else changed.
   const stayed = was.filter((id) => now.includes(id));
   const reordered = !sameIds(
     stayed,
     now.filter((id) => was.includes(id)),
   );
-  if (reordered || (!changed && !samePlaces(before, after))) {
+  // What the size changes alone would have done to the boxes; anything else moved.
+  let expected = before.filter((place) => now.includes(place.module));
+  for (const place of after) {
+    const was = before.find((other) => other.module === place.module);
+    if (was && !sameSize(was, place)) expected = resizeIn(expected, place.module, place);
+  }
+  const kept = after.filter((place) => was.includes(place.module));
+  const moved = !samePlaces(
+    expected.filter((place) => after.some((other) => other.module === place.module)),
+    kept,
+  );
+  if (reordered || (moved && !now.some((id) => !was.includes(id)))) {
     ctx.change({ kind: "move", module: "app", scope: "app", label: "", data: { order: now } });
     changed = true;
   }
@@ -203,6 +233,53 @@ export function layoutOperations<M extends AnyModule>(): Record<
     },
   };
 
+  const resize: SystemOperationSpec<
+    M,
+    { module: string; size?: "bigger" | "smaller"; columns?: number; rows?: number }
+  > = {
+    input: z.object({
+      module: reference,
+      size: opt(z.enum(["bigger", "smaller"])),
+      columns: opt(looseInt(1, GRID_COLUMNS)),
+      rows: opt(looseInt(1, MAX_HEIGHT)),
+    }),
+    examples: [
+      {
+        fields: { module: "<module id>", size: "bigger" },
+        hint: "one size bigger or smaller, among the sizes the module allows",
+      },
+      {
+        fields: { module: "<module id>", columns: 2, rows: 2 },
+        hint: "the allowed size closest to that many columns and rows",
+      },
+    ],
+    apply(doc, input, ctx) {
+      const module = ctx.find(input.module);
+      if (!module) return "not_found";
+      const box = doc.layout.find((place) => place.module === module.id);
+      if (!box) return "not_found";
+      const sizes = ctx.sizesOf(module.id);
+      const wanted =
+        input.columns !== undefined || input.rows !== undefined
+          ? nearestSize(sizes, { w: input.columns, h: input.rows }, box)
+          : input.size
+            ? stepSize(sizes, box, input.size)
+            : null;
+      if (!wanted) return input.size ? "limit" : "invalid";
+      if (sameSize(wanted, box)) return "noop";
+      const next = resizeIn(doc.layout, module.id, wanted);
+      if (!withinRows(next)) return "limit";
+      doc.layout = next;
+      ctx.change({
+        kind: "update",
+        module: "app",
+        scope: "app",
+        label: module.id,
+        data: { columns: wanted.w, rows: wanted.h },
+      });
+    },
+  };
+
   const set: SystemOperationSpec<M, { modules: string[] }> = {
     input: z.object({ modules: z.array(reference).max(MAX_LAYOUT) }),
     examples: [
@@ -283,7 +360,12 @@ export function layoutOperations<M extends AnyModule>(): Record<
       for (const given of input.places) {
         const module = ctx.find(given.module);
         if (!module || places.some((other) => other.module === module.id)) continue;
-        places.push({ ...given, module: module.id });
+        // At a size the module allows: the closest one.
+        const sizes = ctx.sizesOf(module.id);
+        const size = sizes.some((allowed) => sameSize(allowed, given))
+          ? { w: given.w, h: given.h }
+          : nearestSize(sizes, given);
+        places.push({ ...given, ...size, module: module.id });
       }
       if (input.places.length > 0 && places.length === 0) return "not_found";
       // Modules this build does not know keep their boxes, below anything they would overlap.
@@ -304,20 +386,34 @@ export function layoutOperations<M extends AnyModule>(): Record<
     "layout.remove": remove,
     "layout.move": move,
     "layout.place": place,
+    "layout.resize": resize,
     "layout.set": set,
     "layout.arrange": arrange,
   };
 }
 
-/** The screen in reading order, each module with its box, as the assistant is told it. */
-export function describeScreen(doc: Doc, name: (id: ModuleId) => string | undefined): string {
+/**
+ * The screen in reading order, each module with its box and, when it can take more than one,
+ * the sizes it allows, as the assistant is told it.
+ */
+export function describeScreen(
+  doc: Doc,
+  name: (id: ModuleId) => string | undefined,
+  sizes: (id: ModuleId) => readonly Size[] = () => [],
+): string {
   return [...doc.layout]
     .sort(byReading)
     .flatMap((place) => {
       const label = name(place.module);
-      return label
-        ? [`${label} (column ${place.x + 1}, row ${place.y + 1}, ${place.w}×${place.h})`]
-        : [];
+      if (!label) return [];
+      const allowed = sizes(place.module);
+      const options =
+        allowed.length > 1
+          ? `; sizes ${allowed.map((size) => `${size.w}×${size.h}`).join(", ")}`
+          : "";
+      return [
+        `${label} (column ${place.x + 1}, row ${place.y + 1}, ${place.w}×${place.h}${options})`,
+      ];
     })
     .join("; ");
 }

@@ -18,21 +18,22 @@ The model receives what is on screen, the current data of those modules (with it
 
 Every operation belongs to a module, or to the screen. Nobody maintains a catalogue by hand: each module declares its operations with an example, and the prompt is composed from them.
 
-| Operation                                                                | Effect                                                                                      |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `agenda.add` / `agenda.update` / `agenda.remove`                         | Timed or untimed items; `update` with `day` moves an item                                   |
-| `train.workout.set` / `train.workout.update` / `train.workout.clear`     | Create or replace a day's workout, rename it, set its start time, remove it                 |
-| `train.exercise.add` / `train.exercise.update` / `train.exercise.remove` | Single exercises; `add` creates a workout if the day has none; `move` links an illustration |
-| `fuel.meal.set` / `fuel.meal.update` / `fuel.meal.remove`                | One meal per slot (breakfast, lunch, dinner), any number of snacks                          |
-| `fuel.menu.set` / `fuel.menu.clear`                                      | Options for a meal slot shared by the week (optionally only some days)                      |
-| `fuel.options.set`                                                       | Options for one slot on one day; `[]` removes them                                          |
-| `fuel.pick` (a record, not a plan operation)                             | Chooses one option for a day of the week on screen; stored in `entries`, no undo            |
-| `notes.set`                                                              | Set or remove a free-text note for a day                                                    |
-| `habits.add` / `habits.update` / `habits.remove`                         | A habit for some or all days of the week, ticked or counted (`target`, `unit`, `days`)      |
-| `habits.log` (a record, not a plan operation)                            | What was done on a date: done, an amount so far (`value`) or some more (`add`); no undo     |
-| `layout.add` / `layout.remove` / `layout.move` / `layout.set`            | Put a module on screen, take it off (its data is kept), move it, or set the whole order     |
-| `layout.place` / `layout.arrange`                                        | Put a module's top left corner in a cell (what is there moves down), or the whole grid      |
-| `day.clear` / `day.copy`                                                 | Clear a day, or copy it onto other days, in every module on screen or only in some          |
+| Operation                                                                | Effect                                                                                          |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `agenda.add` / `agenda.update` / `agenda.remove`                         | Timed or untimed items; `update` with `day` moves an item                                       |
+| `train.workout.set` / `train.workout.update` / `train.workout.clear`     | Create or replace a day's workout, rename it, set its start time, remove it                     |
+| `train.exercise.add` / `train.exercise.update` / `train.exercise.remove` | Single exercises; `add` creates a workout if the day has none; `move` links an illustration     |
+| `fuel.meal.set` / `fuel.meal.update` / `fuel.meal.remove`                | One meal per slot (breakfast, lunch, dinner), any number of snacks                              |
+| `fuel.menu.set` / `fuel.menu.clear`                                      | Options for a meal slot shared by the week (optionally only some days)                          |
+| `fuel.options.set`                                                       | Options for one slot on one day; `[]` removes them                                              |
+| `fuel.pick` (a record, not a plan operation)                             | Chooses one option for a day of the week on screen; stored in `entries`, no undo                |
+| `notes.set`                                                              | Set or remove a free-text note for a day                                                        |
+| `habits.add` / `habits.update` / `habits.remove`                         | A habit for some or all days of the week, ticked or counted (`target`, `unit`, `days`)          |
+| `habits.log` (a record, not a plan operation)                            | What was done on a date: done, an amount so far (`value`) or some more (`add`); no undo         |
+| `layout.add` / `layout.remove` / `layout.move` / `layout.set`            | Put a module on screen, take it off (its data is kept), move it, or set the whole order         |
+| `layout.place` / `layout.arrange`                                        | Put a module's top left corner in a cell (what is there moves down), or the whole grid          |
+| `layout.resize`                                                          | One size bigger or smaller, or the closest to some columns and rows, among the module's `sizes` |
+| `day.clear` / `day.copy`                                                 | Clear a day, or copy it onto other days, in every module on screen or only in some              |
 
 The names from before modules (`workout.set`, `meal.set`, `meal.pick`, `day.note`…) are still understood.
 

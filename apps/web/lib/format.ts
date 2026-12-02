@@ -89,7 +89,9 @@ export function describeChange(change: Change, dict: Dictionary, lang: Locale): 
     const name = moduleName(change.label, lang);
     const position = change.data?.position;
     if (change.kind === "move" && typeof position === "number") return t.moved(name, position);
-    const { column, row } = change.data ?? {};
+    const { column, row, columns, rows } = change.data ?? {};
+    if (typeof columns === "number" && typeof rows === "number")
+      return t.resized(name, columns, rows);
     if (typeof column === "number" && typeof row === "number")
       return change.kind === "add" ? t.addedAt(name, column, row) : t.placed(name, column, row);
     return change.kind === "remove" ? t.removed(name) : t.added(name);

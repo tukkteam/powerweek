@@ -1,5 +1,6 @@
 "use client";
 
+import type { Size } from "@tukkteam/modules";
 import type { DayKey, DayRelation } from "@tukkteam/modules/week";
 import { useEffect, useRef, type CSSProperties } from "react";
 import { useApp } from "@/components/app/app-provider";
@@ -21,6 +22,7 @@ export function ModuleSlot({
   relation,
   now,
   focus,
+  size,
   className = "",
   style,
 }: {
@@ -29,6 +31,8 @@ export function ModuleSlot({
   relation: DayRelation;
   now: number | null;
   focus: { id: string; nonce: number } | null;
+  /** The size of its box on the panel's grid. */
+  size: Size;
   className?: string;
   /** Its box on the panel's grid, when the slot is a cell of it. */
   style?: CSSProperties;
@@ -77,6 +81,7 @@ export function ModuleSlot({
             records={recordsOf(module.id)}
             dispatch={edit}
             focus={focus}
+            size={size}
           />
         </ModuleBoundary>
       ) : (

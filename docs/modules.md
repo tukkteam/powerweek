@@ -27,7 +27,15 @@ You write the parts above. The kernel does the rest, the same way for every modu
 - **Receipts and undo.** Every operation reports what it changed. The app shows those lines in the Change Receipt and saves the plan as a new version, so one tap undoes it.
 - **Whole or not at all.** Operations are validated and applied one by one. One that fails, throws, reports nothing or leaves data your schema rejects is undone and listed as rejected; the ones around it still apply. Data a module would not accept is never saved, and an operation that leaves everything exactly as it was is not a change: saving an untouched form does not make a new version of the plan.
 - **Data nobody can change by accident.** Outside `apply`, the data you are handed is frozen: a hook, a view or a record operation that tries to change it throws, and that failure stays inside your module.
-- **The screen.** Which modules are on screen and where is part of the plan (`layout`), changed by operations like any other data: `layout.add`, `layout.remove`, `layout.move`, `layout.place`, `layout.set`, `layout.arrange`. The screen is a grid of four columns with rows of a fixed height, the same on a phone and a desktop; each module takes a box of whole cells, `{ module, x, y, w, h }` ([ADR 0014](adr/0014-panel-grid.md)). A module put somewhere taken pushes what is there down; nothing moves up. An operation that changes something in a module that is off screen puts it on screen, under everything else. A module says how big it comes on screen with `size: { w, h }` (columns 1–4, rows 1–8; by default the full width and three rows); `checkModule` checks it.
+- **The screen.** Which modules are on screen and where is part of the plan (`layout`), changed by operations like any other data: `layout.add`, `layout.remove`, `layout.move`, `layout.place`, `layout.resize`, `layout.set`, `layout.arrange`. The screen is a grid of four columns with rows of a fixed height, the same on a phone and a desktop; each module takes a box of whole cells, `{ module, x, y, w, h }` ([ADR 0014](adr/0014-panel-grid.md)). A module put somewhere taken pushes what is there down; nothing moves up. An operation that changes something in a module that is off screen puts it on screen, under everything else. A module says how big it comes on screen with `size: { w, h }` (columns 1–4, rows 1–8; by default the full width and three rows), and every size a person may give it with `sizes` (the default among them). Without `sizes`, it is always its `size`. A person resizes a module by its corner in the panel editor, with the arrow keys, or by voice ("haz la agenda más grande"); it snaps to the closest size it allows. A stored box of a size this build does not offer is kept as it is (a newer build may offer it) until someone resizes or arranges the screen here. `checkModule` checks both.
+
+```ts
+size: { w: 2, h: 2 },
+sizes: [{ w: 2, h: 2 }, { w: 2, h: 3 }, { w: 4, h: 2 }, { w: 4, h: 3 }],
+```
+
+Offer only sizes your card looks right at, on a phone (a column is about 85 px wide there) and on a desktop. Two columns on a phone is narrow: test it.
+
 - **Isolation.** Modules never see each other. A module whose stored data this version cannot read is set aside: it shows a notice, its operations are refused and its data is left untouched. A card, a week box or a detail that throws while drawing shows a notice (or nothing) in its place. In every case the rest of the screen keeps working.
 - **Sync and storage.** The plan is one JSON document per person, saved with optimistic concurrency and mirrored to other devices. The database checks the envelope, not what modules store, so a new module needs no migration.
 
@@ -239,17 +247,18 @@ Views live in the app. They receive the module's data through props ([`host.ts`]
 | `today`                    | Today's weekday, for a view that draws the whole week                                      |
 | `records`                  | The dated facts of your module for the visible week                                        |
 | `relation`, `now`          | Card only. Whether the day is past, today or ahead, and the minute of the day              |
+| `size`                     | Card only. The box it has on the panel's grid, `{ w, h }` in cells: one of your `sizes`    |
 | `dispatch(operations)`     | Card only. Send operations; resolves `true` once saved or when there was nothing to change |
 | `focus`                    | Card only. What was tapped on the day's timeline; read it with `useTapped`                 |
 
 What a module may draw:
 
-| View       | Where                                    | Notes                                                                                                                |
-| ---------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `Card`     | Today, one per module                    | Exactly as tall as its box: `ModuleCard` scrolls what does not fit. Ask the box's width with `@max-[14rem]:`         |
-| `WeekCell` | The week board, one box per day          | Drawn inside a button that opens the day: text and spans, nothing to press. `weekWeight` sets how wide the column is |
-| `Peek`     | The week board, on hover or long press   | Everything the module holds that day                                                                                 |
-| `hasDay`   | Whether a day counts as having something | Defaults to "its `load` is above zero"; say otherwise when your content is not load                                  |
+| View       | Where                                    | Notes                                                                                                                                                            |
+| ---------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Card`     | Today, one per module                    | Exactly as tall as its box: `ModuleCard` scrolls what does not fit. Ask the box's width with `@max-[14rem]:` (a narrow box, 2 columns on a phone) or read `size` |
+| `WeekCell` | The week board, one box per day          | Drawn inside a button that opens the day: text and spans, nothing to press. `weekWeight` sets how wide the column is                                             |
+| `Peek`     | The week board, on hover or long press   | Everything the module holds that day                                                                                                                             |
+| `hasDay`   | Whether a day counts as having something | Defaults to "its `load` is above zero"; say otherwise when your content is not load                                                                              |
 
 From the host you may use:
 

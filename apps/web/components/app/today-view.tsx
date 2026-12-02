@@ -207,6 +207,7 @@ export function TodayView() {
                   now={now}
                   focus={focus?.module === entry.module.id ? focus : null}
                   style={place ? placeStyle(place) : undefined}
+                  size={place ?? kernel.sizeOf(entry.module.id)}
                 />
               );
             })}

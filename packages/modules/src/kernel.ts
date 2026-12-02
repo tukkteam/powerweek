@@ -12,7 +12,17 @@ import {
   type DocV2,
   type ModuleEntry,
 } from "./doc";
-import { bottomOf, fitSize, flow, samePlaces, stack, tidy, type Place, type Size } from "./grid";
+import {
+  allowedSizes,
+  bottomOf,
+  fitSize,
+  flow,
+  samePlaces,
+  stack,
+  tidy,
+  type Place,
+  type Size,
+} from "./grid";
 import { sameText } from "./fields";
 import { newId as defaultNewId } from "./ids";
 import { layoutOperations } from "./layout";
@@ -47,6 +57,8 @@ export interface SystemContext<M extends AnyModule> {
   find(reference: string): M | undefined;
   /** The box a module takes when it is put on screen (its `size`, or the default). */
   sizeOf(id: ModuleId): Size;
+  /** The sizes a module may take, smallest first; for a module this build does not know, none. */
+  sizesOf(id: ModuleId): Size[];
   /** Report a change. */
   change(change: Change): void;
   /**
@@ -155,6 +167,8 @@ export interface Kernel<M extends AnyModule> {
   empty(layout?: readonly ModuleId[]): Doc;
   /** The box a module takes when it is put on screen (its `size`, or the default). */
   sizeOf(id: ModuleId): Size;
+  /** The sizes a module may take, smallest first; for a module this build does not know, none. */
+  sizesOf(id: ModuleId): Size[];
   /**
    * Read stored JSON: checks the envelope, upgrades old documents and migrates module data.
    * Returns null when `raw` is not exactly a document this kernel understands, which includes
@@ -285,6 +299,13 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
   const validated = new WeakSet<object>();
 
   const sizeOf = (id: ModuleId): Size => fitSize(byId.get(id)?.size);
+  const allowed = new Map<ModuleId, Size[]>();
+  const sizesOf = (id: ModuleId): Size[] => {
+    const module = byId.get(id);
+    if (!module) return [];
+    if (!allowed.has(id)) allowed.set(id, allowedSizes(module));
+    return allowed.get(id)!;
+  };
 
   /** A version 2 envelope on the grid: its list, in the same order, as one column. */
   const upgradeV2 = (old: DocV2): Doc => ({
@@ -318,6 +339,8 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
     }
     // Boxes that overlap or leave the grid (written by hand, or by two devices at once) are put
     // right: nothing is dropped, what overlaps moves down.
+    // A size this build does not offer is kept: a newer build may offer it. It is only snapped
+    // to one this build allows when someone resizes or arranges the screen here.
     doc.layout = tidy(doc.layout);
     for (const module of modules) {
       const entry = entryOf(doc, module.id);
@@ -471,6 +494,7 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
             lang,
             find,
             sizeOf,
+            sizesOf,
             change: (change) => emitted.push(change),
             open: (id) => open(id, emitted, opened),
           });
@@ -594,6 +618,7 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
         modules: {},
       }),
     sizeOf,
+    sizesOf,
     read,
     unreadable,
     state,

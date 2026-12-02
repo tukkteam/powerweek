@@ -34,6 +34,83 @@ export interface Place extends Size {
 /** The room a module takes when it does not say: the full width, three rows. */
 export const DEFAULT_SIZE: Readonly<Size> = Object.freeze({ w: GRID_COLUMNS, h: 3 });
 
+/** Whether two sizes are the same. */
+export const sameSize = (a: Size, b: Size) => a.w === b.w && a.h === b.h;
+
+/**
+ * The sizes a module may take, smallest first (by cells, then by width), each once. A module
+ * that declares none can only be its default size.
+ */
+export function allowedSizes(module: { size?: Size; sizes?: readonly Size[] }): Size[] {
+  const listed = module.sizes?.length ? module.sizes : [module.size ?? DEFAULT_SIZE];
+  const unique: Size[] = [];
+  for (const size of listed.map(fitSize))
+    if (!unique.some((other) => sameSize(other, size))) unique.push(size);
+  return unique.sort((a, b) => a.w * a.h - b.w * b.h || a.w - b.w);
+}
+
+/** The allowed size closest to `want`, counting cells of difference; the smaller on a tie. */
+export function nearestSize(allowed: readonly Size[], want: Partial<Size>, from?: Size): Size {
+  const target = { w: want.w ?? from?.w ?? GRID_COLUMNS, h: want.h ?? from?.h ?? 1 };
+  let best = allowed[0] ?? DEFAULT_SIZE;
+  let distance = Infinity;
+  for (const size of allowed) {
+    const d = Math.abs(size.w - target.w) + Math.abs(size.h - target.h);
+    if (d < distance) {
+      best = size;
+      distance = d;
+    }
+  }
+  return best;
+}
+
+export type SizeStep = "wider" | "narrower" | "taller" | "shorter" | "bigger" | "smaller";
+
+/**
+ * The next allowed size from `current` in one direction. Wider and narrower keep the height,
+ * taller and shorter the width, so the opposite key always undoes a step; bigger and smaller go
+ * one step along the list. Null when there is none that way.
+ */
+export function stepSize(allowed: readonly Size[], current: Size, step: SizeStep): Size | null {
+  if (step === "bigger" || step === "smaller") {
+    const index = allowed.findIndex((size) => sameSize(size, current));
+    const area = current.w * current.h;
+    if (index < 0) {
+      const found =
+        step === "bigger"
+          ? allowed.find((size) => size.w * size.h > area)
+          : [...allowed].reverse().find((size) => size.w * size.h < area);
+      return found ?? null;
+    }
+    return allowed[index + (step === "bigger" ? 1 : -1)] ?? null;
+  }
+  const along = step === "wider" || step === "narrower" ? "w" : "h";
+  const across = along === "w" ? "h" : "w";
+  const grows = step === "wider" || step === "taller";
+  const candidates = allowed.filter(
+    (size) =>
+      size[across] === current[across] &&
+      (grows ? size[along] > current[along] : size[along] < current[along]),
+  );
+  let best: Size | null = null;
+  for (const size of candidates) {
+    const score = [
+      Math.abs(size[along] - current[along]),
+      Math.abs(size[across] - current[across]),
+    ];
+    const bestScore = best
+      ? [Math.abs(best[along] - current[along]), Math.abs(best[across] - current[across])]
+      : null;
+    if (
+      !bestScore ||
+      score[0]! < bestScore[0]! ||
+      (score[0] === bestScore[0] && score[1]! < bestScore[1]!)
+    )
+      best = size;
+  }
+  return best;
+}
+
 const clamp = (value: number, min: number, max: number) =>
   Math.max(min, Math.min(max, Math.round(Number.isFinite(value) ? value : min)));
 
@@ -113,6 +190,16 @@ export function settle(
     placed.push(place);
   }
   return placed.sort(byReading);
+}
+
+/**
+ * One module at another size, its top left corner where it was (or as far left as the new width
+ * needs), with room made for it: what it now covers moves down.
+ */
+export function resizeIn(places: readonly Place[], id: ModuleId, size: Size): Place[] {
+  const box = places.find((place) => place.module === id);
+  if (!box) return [...places];
+  return putAt(places, { ...box, w: size.w, h: size.h });
 }
 
 /**

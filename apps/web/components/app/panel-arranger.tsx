@@ -1,8 +1,17 @@
 "use client";
 
-import { bottomOf, GRID_COLUMNS, type Doc, type Place } from "@tukkteam/modules";
+import {
+  bottomOf,
+  GRID_COLUMNS,
+  resizeIn,
+  sameSize,
+  withinRows,
+  type Doc,
+  type Place,
+  type Size,
+} from "@tukkteam/modules";
 import type { DayKey, DayRelation } from "@tukkteam/modules/week";
-import { ChevronDown, ChevronUp, GripVertical, Minus, Plus } from "lucide-react";
+import { ChevronDown, ChevronUp, GripVertical, Minus, MoveDiagonal2, Plus } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -27,7 +36,10 @@ import {
   moveOnGrid,
   pressKey,
   pushedBy,
+  resizeStep,
   samePlaces,
+  sizeAt,
+  sizeStepOf,
   type Held,
   type Moved,
 } from "@/lib/arrange";
@@ -48,6 +60,20 @@ const DOCK = 104;
 const ENTERING = 900;
 /** Empty rows drawn under the last card, so a card can be dropped below everything. */
 const SPARE_ROWS = 2;
+
+/** A card being pulled bigger or smaller by its corner. */
+interface Pull {
+  id: string;
+  pointerId: number;
+  /** The screen when the pull started: every size makes room from it again. */
+  origin: Place[];
+  /** Where on the handle the pointer took hold, from the card's bottom right corner. */
+  offsetX: number;
+  offsetY: number;
+  size: Size;
+  move: (event: PointerEvent) => void;
+  end: (event: PointerEvent) => void;
+}
 
 interface Drag {
   id: string;
@@ -102,6 +128,7 @@ export function PanelArranger({
   const { lang, dict } = useLocale();
   const t = dict.modules;
   const keysId = useId();
+  const resizeKeysId = useId();
   // The modules this build knows. Any other stays where it is: "Done" never touches it.
   const initial = useMemo(
     () => doc.layout.filter((place) => kernel.get(place.module)).map((place) => ({ ...place })),
@@ -122,6 +149,8 @@ export function PanelArranger({
   const placesRef = useRef(places);
   const heldRef = useRef(held);
   const drag = useRef<Drag | null>(null);
+  const pull = useRef<Pull | null>(null);
+  const [pulling, setPulling] = useState<string | null>(null);
   const scrolling = useRef<number | null>(null);
   const grid = useRef<HTMLUListElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
@@ -132,7 +161,7 @@ export function PanelArranger({
   const before = useRef(new Map<string, DOMRect>());
   /** What gets the focus after the next change: a module's handle or step button, or Done. */
   const shakers = useRef<ResizeObserver | null>(null);
-  const focusNext = useRef<{ id: string; step?: -1 | 1 } | "done" | null>(null);
+  const focusNext = useRef<{ id: string; step?: -1 | 1; resize?: boolean } | "done" | null>(null);
 
   // Every module this build knows, with its data, even those off screen: one added while
   // arranging shows its real card at once, with what it kept from before.
@@ -323,7 +352,7 @@ export function PanelArranger({
 
   const startDrag =
     (id: string, from: "card" | "handle") => (event: ReactPointerEvent<HTMLElement>) => {
-      if (event.button !== 0 || drag.current) return;
+      if (event.button !== 0 || drag.current || pull.current) return;
       const node = tiles.current.get(id);
       if (!node) return;
       if (heldRef.current) keepHeld(null);
@@ -415,7 +444,10 @@ export function PanelArranger({
             .get(target.id)
             ?.querySelector<HTMLButtonElement>(`[data-step="${target.step}"]:not(:disabled)`)
         : null;
-      const control = stepper ?? handles.current.get(target.id);
+      const corner = target.resize
+        ? tiles.current.get(target.id)?.querySelector<HTMLButtonElement>("[data-resize]")
+        : null;
+      const control = corner ?? stepper ?? handles.current.get(target.id);
       if (control && document.activeElement !== control) {
         control.focus({ preventScroll: true });
         control.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
@@ -454,8 +486,117 @@ export function PanelArranger({
     } else doneButton.current?.focus({ preventScroll: true });
   }, [adding]);
 
+  const sizeText = (size: Size) => t.size(size.w, size.h);
+  const announceSize = (
+    id: string,
+    size: Size,
+    before: readonly Place[],
+    after: readonly Place[],
+  ) =>
+    setSaid(
+      t.announce.resized(
+        nameOf(id),
+        sizeText(size),
+        pushedBy(before, after, id).map(nameOf).join(", "),
+      ),
+    );
+
+  /** One size wider, narrower, taller or shorter, from the keyboard. */
+  const resizeBy = (id: string, key: string, from: "corner" | "handle"): boolean => {
+    const step = sizeStepOf(key);
+    if (!step) return false;
+    letGo();
+    const list = placesRef.current;
+    const result = resizeStep(list, id, kernel.sizesOf(id), step);
+    if (!result || !withinRows(result.places)) {
+      const box = boxOf(list, id);
+      if (box) setSaid(t.announce.sizeLimit(nameOf(id), sizeText(box)));
+      return true;
+    }
+    // The focus stays on the control the key was pressed on.
+    focusNext.current = from === "corner" ? { id, resize: true } : { id };
+    change(result.places);
+    announceSize(id, result.size, list, result.places);
+    return true;
+  };
+
+  const onResizeKey = (id: string) => (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (drag.current || pull.current) return;
+    if (!resizeBy(id, event.key, "corner")) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  const stopPull = (put: "here" | "back") => {
+    const current = pull.current;
+    if (!current) return;
+    pull.current = null;
+    window.removeEventListener("pointermove", current.move);
+    window.removeEventListener("pointerup", current.end);
+    window.removeEventListener("pointercancel", current.end);
+    setPulling(null);
+    if (put === "back") {
+      change(current.origin);
+      const box = boxOf(current.origin, current.id);
+      if (box) announceSize(current.id, box, current.origin, current.origin);
+    }
+  };
+
+  /** Pull a card bigger or smaller by its corner; it snaps to the sizes its module allows. */
+  const startPull = (id: string) => (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0 || drag.current || pull.current) return;
+    const node = tiles.current.get(id);
+    const box = boxOf(placesRef.current, id);
+    if (!node || !box) return;
+    event.preventDefault();
+    letGo();
+    const rect = node.getBoundingClientRect();
+    const allowed = kernel.sizesOf(id);
+    const current: Pull = {
+      id,
+      pointerId: event.pointerId,
+      origin: [...placesRef.current],
+      offsetX: event.clientX - rect.right,
+      offsetY: event.clientY - rect.bottom,
+      size: { w: box.w, h: box.h },
+      move: (move) => {
+        if (move.pointerId !== current.pointerId) return;
+        const grid = metrics();
+        const from = boxOf(current.origin, id);
+        if (!grid || !from) return;
+        const corner = { x: move.clientX - current.offsetX, y: move.clientY - current.offsetY };
+        const size = sizeAt(corner, from, grid, allowed);
+        if (sameSize(size, current.size)) return;
+        const next = resizeIn(current.origin, id, size);
+        if (!withinRows(next)) return;
+        current.size = size;
+        change(next);
+        announceSize(id, size, current.origin, next);
+      },
+      end: (end) => {
+        if (end.pointerId === current.pointerId)
+          stopPull(end.type === "pointercancel" ? "back" : "here");
+      },
+    };
+    pull.current = current;
+    setPulling(id);
+    window.addEventListener("pointermove", current.move);
+    window.addEventListener("pointerup", current.end);
+    window.addEventListener("pointercancel", current.end);
+  };
+
+  // A pull still going when the editor closes is put back.
+  const dropPull = useEffectEvent(() => stopPull("back"));
+  useEffect(() => () => dropPull(), []);
+
   const onHandleKey = (id: string) => (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-    if (drag.current) return;
+    if (drag.current || pull.current) return;
+    // Shift and an arrow resize the card, as the arrows do on its corner.
+    if (event.shiftKey && resizeBy(id, event.key, "handle")) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const state = { places: placesRef.current, held: heldRef.current };
     if (event.key === "Tab" && heldRef.current?.id === id) {
       keepHeld(null);
@@ -491,6 +632,8 @@ export function PanelArranger({
 
   /** One row up or down, making room as a drag would. */
   const step = (id: string, by: -1 | 1) => {
+    // One change at a time: a second finger cannot change the screen under a pull or a drag.
+    if (pull.current || drag.current?.active) return;
     letGo();
     const list = placesRef.current;
     const box = boxOf(list, id);
@@ -509,6 +652,7 @@ export function PanelArranger({
 
   /** Off the screen. Its space stays free: nothing moves up to fill it. */
   const remove = (id: string) => {
+    if (pull.current || drag.current?.active) return;
     const index = order.indexOf(id);
     const next = placesRef.current.filter((place) => place.module !== id);
     const rest = order.filter((other) => other !== id);
@@ -521,6 +665,7 @@ export function PanelArranger({
 
   /** On the screen, at its size, in the first row under everything. */
   const add = (id: string) => {
+    if (pull.current || drag.current?.active) return;
     letGo();
     const box = { module: id, x: 0, y: bottomOf(placesRef.current), ...kernel.sizeOf(id) };
     setEntering((previous) => new Set(previous).add(id));
@@ -531,6 +676,7 @@ export function PanelArranger({
 
   const finish = () => {
     stopDrag("here");
+    stopPull("here");
     onDone(samePlaces(placesRef.current, initial) ? null : placesRef.current);
   };
 
@@ -538,7 +684,8 @@ export function PanelArranger({
   // held from the keyboard takes its own Escape on its handle.)
   const onEscape = useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== "Escape" || heldRef.current) return;
-    if (drag.current?.active) stopDrag("back");
+    if (pull.current) stopPull("back");
+    else if (drag.current?.active) stopDrag("back");
     else onDone(null);
   });
   useEffect(() => {
@@ -565,6 +712,9 @@ export function PanelArranger({
       <p className="type-caption -mt-1 max-w-2xl text-ink-muted">{t.hint}</p>
       <p id={keysId} className="sr-only">
         {t.keysHint}
+      </p>
+      <p id={resizeKeysId} className="sr-only">
+        {t.resizeKeys}
       </p>
       <p id="panel-arranger-status" aria-live="assertive" aria-atomic="true" className="sr-only">
         {said}
@@ -609,7 +759,7 @@ export function PanelArranger({
               const box = boxOf(places, id);
               if (!entry || !box) return null;
               const name = entry.t.name;
-              const lifted = dragging === id || held?.id === id;
+              const lifted = dragging === id || held?.id === id || pulling === id;
               const fresh = entering.has(id);
               // Staggered entrance, and each card trembles at its own pace, never in step.
               const pop = fresh
@@ -660,6 +810,7 @@ export function PanelArranger({
                           relation={relation}
                           now={now}
                           focus={null}
+                          size={box}
                         />
                       </div>
                       <div
@@ -698,10 +849,30 @@ export function PanelArranger({
                     >
                       <Minus size={18} strokeWidth={2.5} aria-hidden="true" />
                     </button>
-                    {/* In a narrow box the controls sit at the foot of the card, so its name shows. */}
+                    {/* The corner to pull, opposite the minus; only for a module of more than one size. */}
+                    {kernel.sizesOf(id).length > 1 ? (
+                      <button
+                        type="button"
+                        data-resize
+                        aria-label={`${t.resize(name)}: ${t.size(box.w, box.h)}`}
+                        aria-describedby={resizeKeysId}
+                        onPointerDown={startPull(id)}
+                        onKeyDown={onResizeKey(id)}
+                        style={pop}
+                        className={`${fresh ? "pw-pop" : ""} absolute -right-3 -bottom-3 z-[2] flex size-11 cursor-nwse-resize touch-none items-center justify-center rounded-full border shadow-float ${
+                          pulling === id
+                            ? "border-tone bg-tone text-bg"
+                            : "border-line-strong bg-surface-raised text-tone hover:bg-tone/10"
+                        }`}
+                      >
+                        <MoveDiagonal2 size={18} strokeWidth={2.25} aria-hidden="true" />
+                      </button>
+                    ) : null}
+                    {/* In a narrow box the controls sit at the foot of the card, on the left, so its
+                        name shows and its corner stays free. */}
                     <div
                       style={pop}
-                      className={`${fresh ? "pw-pop" : ""} absolute top-2 right-2 @max-[14rem]:top-auto @max-[14rem]:bottom-2 flex items-center rounded-full border border-line-strong bg-surface-raised p-0.5 shadow-float`}
+                      className={`${fresh ? "pw-pop" : ""} absolute top-2 right-2 @max-[14rem]:top-auto @max-[14rem]:right-auto @max-[14rem]:bottom-2 @max-[14rem]:left-1 flex items-center rounded-full border border-line-strong bg-surface-raised p-0.5 shadow-float`}
                     >
                       <StepButton
                         step={-1}
