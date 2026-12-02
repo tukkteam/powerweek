@@ -283,7 +283,7 @@ function DayRow({
     <li id={`day-${dayKey}`} className="scroll-mt-24">
       <article
         aria-label={name}
-        className={`grid gap-3 rounded-[20px] border p-3 sm:p-4 lg:grid-cols-[10.5rem_minmax(0,1fr)] lg:gap-4 ${
+        className={`grid grid-cols-[minmax(0,1fr)] gap-3 rounded-[20px] border p-3 sm:p-4 lg:grid-cols-[10.5rem_minmax(0,1fr)] lg:gap-4 ${
           isToday ? "border-volt-ink bg-surface-raised" : "border-line bg-surface"
         }`}
       >
@@ -306,7 +306,7 @@ function DayRow({
               {isToday ? ` · ${dict.app.navToday}` : ""}
             </span>
           </span>
-          <span className="flex w-24 shrink-0 flex-col gap-2 lg:w-full">
+          <span className="flex w-24 min-w-6 flex-col gap-2 lg:w-full">
             <span aria-hidden="true" className="block h-1.5 overflow-hidden rounded-full bg-ink/10">
               <span
                 className="pw-fill block h-full rounded-full bg-volt-ink"
@@ -331,7 +331,7 @@ function DayRow({
           </button>
         ) : (
           <div
-            className="grid gap-2.5 md:[grid-template-columns:var(--columns)]"
+            className="grid grid-cols-[minmax(0,1fr)] gap-2.5 md:[grid-template-columns:var(--columns)]"
             style={{ "--columns": template } as CSSProperties}
           >
             {columns.map((entry, index) => {

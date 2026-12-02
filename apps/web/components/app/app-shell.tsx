@@ -1,10 +1,17 @@
 "use client";
 
 import { Settings } from "lucide-react";
-import { MotionConfig, motion } from "motion/react";
+import { MotionConfig } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { AppProvider, useApp } from "@/components/app/app-provider";
 import { ChangeReceipt, NoticeToast } from "@/components/app/change-receipt";
 import { SCREENS, slideTo, type Screen } from "@/components/app/page-slide";
@@ -13,7 +20,6 @@ import { VoiceDock } from "@/components/app/voice-dock";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import { Wordmark } from "@/components/ui/wordmark";
-import { physics } from "@/lib/motion";
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
@@ -48,6 +54,7 @@ function Chrome({ children }: { children: ReactNode }) {
   }, []);
 
   const wentBack = useWentBack();
+  const tabsRef = useTabPill(screen);
   useFocusOnArrival(screen);
 
   const tabs = [
@@ -79,9 +86,12 @@ function Chrome({ children }: { children: ReactNode }) {
           </Link>
           <div className="flex items-center gap-0.5 sm:gap-1">
             <nav
+              ref={tabsRef}
               aria-label={dict.app.pulseLabel}
-              className="flex gap-1 rounded-full border border-line bg-surface p-1"
+              className="relative flex gap-1 rounded-full border border-line bg-surface p-1"
             >
+              {/* One pill for the tabs, first so the labels sit on it: it slides to the active one. */}
+              <span aria-hidden="true" className="pw-tab-pill" />
               {tabs.map((tab) => {
                 const active = tab.screen === screen;
                 return (
@@ -94,15 +104,6 @@ function Chrome({ children }: { children: ReactNode }) {
                       active ? "text-bg" : "text-ink-muted hover:text-ink"
                     }`}
                   >
-                    {/* One pill, handed from tab to tab: it slides across on a spring. */}
-                    {active ? (
-                      <motion.span
-                        layoutId="pw-tab-pill"
-                        aria-hidden="true"
-                        className="absolute inset-0 rounded-full bg-ink"
-                        transition={physics("bouncy")}
-                      />
-                    ) : null}
                     <span className="relative">{tab.label}</span>
                   </Link>
                 );
@@ -163,6 +164,42 @@ function Chrome({ children }: { children: ReactNode }) {
       </div>
     </div>
   );
+}
+
+/**
+ * Places the tabs' pill under the active tab, as a clip of a layer as wide as the tabs: no
+ * measuring against the page, so it slides straight across however far the page was scrolled
+ * (a `layoutId` measured it against the page and came in from far above or below). The CSS is
+ * `pw-tab-pill` in app/globals.css. Returns the ref for the tabs.
+ */
+function useTabPill(screen: Screen | null) {
+  const tabs = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (tabs.current) placePill(tabs.current);
+  }, [screen]);
+  // Fonts arriving or the language changing resize the tabs: the pill follows, without a slide.
+  // One observer for good: a new one reports at once, and that would stop every slide.
+  useEffect(() => {
+    const nav = tabs.current;
+    if (!nav) return;
+    const resized = new ResizeObserver(() => {
+      nav.dataset.still = "";
+      placePill(nav);
+      requestAnimationFrame(() => delete nav.dataset.still);
+    });
+    resized.observe(nav);
+    return () => resized.disconnect();
+  }, []);
+  return tabs;
+}
+
+function placePill(nav: HTMLElement) {
+  const tab = nav.querySelector<HTMLElement>('a[aria-current="page"]');
+  nav.dataset.pill = tab ? "on" : "off";
+  if (!tab) return;
+  const right = nav.clientWidth - tab.offsetLeft - tab.offsetWidth;
+  nav.style.setProperty("--pill-left", `${tab.offsetLeft}px`);
+  nav.style.setProperty("--pill-right", `${right}px`);
 }
 
 /** The part of the Navigation API's event used here; TypeScript's DOM types don't have it yet. */
