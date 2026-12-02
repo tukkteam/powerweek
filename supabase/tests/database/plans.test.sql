@@ -2,7 +2,7 @@
 -- Run locally with `supabase test db` (needs Docker); CI runs them on every PR.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(54);
+select plan(55);
 
 -- Two users. The auth trigger must give each a profile, an empty plan and a seed revision.
 insert into auth.users (id, email, raw_user_meta_data)
@@ -64,6 +64,10 @@ select ok(
 select ok(
   not public.plan_doc_is_valid('{"schemaVersion":3,"layout":[{"module":"agenda","x":0,"y":0,"w":5,"h":9}],"modules":{}}'::jsonb),
   'a box is at most four columns wide and eight rows tall'
+);
+select ok(
+  not public.plan_doc_is_valid('{"schemaVersion":3,"layout":[{"module":"agenda","x":0,"y":192,"w":4,"h":1}],"modules":{}}'::jsonb),
+  'a box starts on one of the 192 rows'
 );
 select ok(
   not public.plan_doc_is_valid('{"schemaVersion":3,"layout":[{"module":"agenda","x":0,"y":0,"w":4,"h":3,"z":1}],"modules":{}}'::jsonb),

@@ -13,7 +13,7 @@
 -- From then on save_plan (unchanged) refuses a version 2 document for that plan, so a tab left
 -- open on an older app fails safely and asks for a reload instead of overwriting the grid.
 --
--- The JSON Schema bounds each box (column 0–3, width 1–4, height 1–8). That boxes stay inside
+-- The JSON Schema bounds each box (column 0–3, row 0–191, width 1–4, height 1–8). That boxes stay inside
 -- the width and never overlap is put right by the app when it reads a plan.
 
 -- Every schema literal is generated. Version 3 comes from @tukkteam/modules (docJsonSchema) and
@@ -27,7 +27,7 @@ set search_path = ''
 as $$
   select case
     when public.plan_doc_version(doc) = 3 then extensions.jsonb_matches_schema(
-      '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"schemaVersion":{"type":"number","const":3},"layout":{"maxItems":24,"type":"array","items":{"type":"object","properties":{"module":{"type":"string","pattern":"^[a-z][a-z0-9-]{1,31}$"},"x":{"type":"integer","minimum":0,"maximum":3},"y":{"type":"integer","minimum":0,"maximum":999},"w":{"type":"integer","minimum":1,"maximum":4},"h":{"type":"integer","minimum":1,"maximum":8}},"required":["module","x","y","w","h"],"additionalProperties":false}},"modules":{"type":"object","propertyNames":{"type":"string","pattern":"^[a-z][a-z0-9-]{1,31}$"},"additionalProperties":{"type":"object","properties":{"v":{"type":"integer","minimum":1,"maximum":9999},"data":{"type":"object","propertyNames":{"type":"string"},"additionalProperties":{}}},"required":["v","data"],"additionalProperties":false}}},"required":["schemaVersion","layout","modules"],"additionalProperties":false}'::json,
+      '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"schemaVersion":{"type":"number","const":3},"layout":{"maxItems":24,"type":"array","items":{"type":"object","properties":{"module":{"type":"string","pattern":"^[a-z][a-z0-9-]{1,31}$"},"x":{"type":"integer","minimum":0,"maximum":3},"y":{"type":"integer","minimum":0,"maximum":191},"w":{"type":"integer","minimum":1,"maximum":4},"h":{"type":"integer","minimum":1,"maximum":8}},"required":["module","x","y","w","h"],"additionalProperties":false}},"modules":{"type":"object","propertyNames":{"type":"string","pattern":"^[a-z][a-z0-9-]{1,31}$"},"additionalProperties":{"type":"object","properties":{"v":{"type":"integer","minimum":1,"maximum":9999},"data":{"type":"object","propertyNames":{"type":"string"},"additionalProperties":{}}},"required":["v","data"],"additionalProperties":false}}},"required":["schemaVersion","layout","modules"],"additionalProperties":false}'::json,
       doc
     )
     when public.plan_doc_version(doc) = 2 then extensions.jsonb_matches_schema(

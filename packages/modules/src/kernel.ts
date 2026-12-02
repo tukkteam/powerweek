@@ -500,7 +500,11 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
       if (target.kind === "operation") {
         const id = target.module.id;
         if (!isOnScreen(next, id) && next.layout.length < MAX_LAYOUT) {
-          next.layout.push({ module: id, x: 0, y: bottomOf(next.layout), ...sizeOf(id) });
+          // Under everything; a screen already down to its last row is laid out again.
+          next.layout = tidy([
+            ...next.layout,
+            { module: id, x: 0, y: bottomOf(next.layout), ...sizeOf(id) },
+          ]);
           changes.push({ kind: "add", module: "app", scope: "app", label: id });
         }
       }

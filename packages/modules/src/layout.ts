@@ -12,6 +12,7 @@ import {
   samePlaces,
   settle,
   tidy,
+  withinRows,
   type Place,
 } from "./grid";
 import type { SystemContext, SystemOperationSpec } from "./kernel";
@@ -24,6 +25,25 @@ const position = looseInt(1, MAX_LAYOUT);
 /** Whether the ids, in reading order, are the same and in the same order. */
 const sameIds = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((id, i) => id === b[i]);
+
+/**
+ * `places` with `id` (already in it) where it reads as the `to`-th module, counted from 0. It
+ * takes the cell of the module that will come after it, which moves down, or goes under
+ * everything at the end. When its width cannot keep that order there (a wide module next to a
+ * narrow one), the screen is laid out again in the new order, each module keeping its size.
+ */
+function toPosition(places: readonly Place[], id: ModuleId, to: number): Place[] {
+  const own = places.find((place) => place.module === id)!;
+  const rest = places.filter((place) => place.module !== id);
+  const restIds = layoutIds({ layout: rest });
+  const next = rest.find((place) => place.module === restIds[to]);
+  const tried = putAt(places, { ...own, x: next ? next.x : 0, y: next ? next.y : bottomOf(rest) });
+  const wanted = [...restIds];
+  wanted.splice(to, 0, id);
+  if (sameIds(layoutIds({ layout: tried }), wanted)) return tried;
+  const byId = new Map(places.map((place) => [place.module, place]));
+  return flow(wanted.map((module) => byId.get(module)!));
+}
 
 /** Whether this build knows the module. One it does not know belongs to another device. */
 const known = <M extends AnyModule>(ctx: SystemContext<M>, id: ModuleId) =>
@@ -84,13 +104,13 @@ export function layoutOperations<M extends AnyModule>(): Record<
       if (isOnScreen(doc, module.id)) return "noop";
       if (doc.layout.length >= MAX_LAYOUT) return "limit";
       const size = ctx.sizeOf(module.id);
-      const ids = layoutIds(doc);
+      const below = [...doc.layout, { module: module.id, x: 0, y: bottomOf(doc.layout), ...size }];
       // In the place of the module that is there now, which moves down to make room.
-      const there = input.position ? ids[input.position - 1] : undefined;
-      const at = doc.layout.find((place) => place.module === there);
-      doc.layout = at
-        ? putAt(doc.layout, { module: module.id, x: at.x, y: at.y, ...size })
-        : [...doc.layout, { module: module.id, x: 0, y: bottomOf(doc.layout), ...size }];
+      const next = input.position
+        ? toPosition(below, module.id, Math.min(doc.layout.length, input.position - 1))
+        : below;
+      if (!withinRows(next)) return "limit";
+      doc.layout = next;
       ctx.change({ kind: "add", module: "app", scope: "app", label: module.id });
     },
   };
@@ -128,16 +148,9 @@ export function layoutOperations<M extends AnyModule>(): Record<
       const ids = layoutIds(doc);
       const to = Math.min(ids.length, input.position) - 1;
       if (ids[to] === module.id) return "noop";
-      // The module that will come after it, once it has left its own place: it takes that one's
-      // cell, which moves down. Nothing comes after the last place: it goes under everything.
-      const rest = doc.layout.filter((other) => other.module !== module.id);
-      const next = layoutIds({ layout: rest })[to];
-      const at = rest.find((other) => other.module === next);
-      doc.layout = putAt(doc.layout, {
-        ...place,
-        x: at ? at.x : 0,
-        y: at ? at.y : bottomOf(rest),
-      });
+      const next = toPosition(doc.layout, module.id, to);
+      if (!withinRows(next)) return "limit";
+      doc.layout = next;
       ctx.change({
         kind: "move",
         module: "app",
@@ -166,14 +179,18 @@ export function layoutOperations<M extends AnyModule>(): Record<
       const was = doc.layout.find((other) => other.module === module.id);
       if (!was && doc.layout.length >= MAX_LAYOUT) return "limit";
       const size = was ?? { ...ctx.sizeOf(module.id) };
+      // A row under everything else is the first free one: a misheard "row 100" does not send
+      // a module far down an empty page.
+      const others = doc.layout.filter((other) => other.module !== module.id);
       const next = putAt(doc.layout, {
         module: module.id,
         x: input.column - 1,
-        y: input.row - 1,
+        y: Math.min(input.row - 1, bottomOf(others)),
         w: size.w,
         h: size.h,
       });
       if (samePlaces(doc.layout, next)) return "noop";
+      if (!withinRows(next)) return "limit";
       doc.layout = next;
       const landed = next.find((other) => other.module === module.id)!;
       ctx.change({
@@ -276,7 +293,7 @@ export function layoutOperations<M extends AnyModule>(): Record<
         [...mine, ...strangers],
         mine.map((place) => place.module),
       );
-      if (next.length > MAX_LAYOUT) return "limit";
+      if (next.length > MAX_LAYOUT || !withinRows(next)) return "limit";
       if (!report(doc.layout, next, ctx)) return "noop";
       doc.layout = next;
     },

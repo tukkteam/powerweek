@@ -143,9 +143,10 @@ describe("the screen on the grid", () => {
     expect(result.changes).toEqual([
       { kind: "move", module: "app", scope: "app", label: "tasks", data: { column: 3, row: 1 } },
     ]);
-    // A column too far right for its width is the last one it fits in.
+    // A column too far right for its width is the last one it fits in, and a row far below
+    // everything is the first free one.
     const edge = kernel.apply(start, [{ op: "layout.place", module: "tasks", column: 4, row: 9 }]);
-    expect(at(edge.doc.layout, "tasks")).toEqual([2, 8, 2, 2]);
+    expect(at(edge.doc.layout, "tasks")).toEqual([2, 3, 2, 2]);
     // Where it already is: nothing to do.
     const same = kernel.apply(result.doc, [
       { op: "layout.place", module: "tasks", column: 3, row: 1 },
@@ -219,5 +220,38 @@ describe("the screen on the grid", () => {
         expect.stringContaining("size.h"),
       ]),
     );
+  });
+
+  it("keeps the order a position asks for, even for a wide module beside narrow ones", () => {
+    const wide = kernel.empty(["note"]);
+    const start = kernel.apply(wide, [
+      { op: "layout.arrange", places: [box("note", 0, 0, 4, 3), box("tasks", 0, 3, 2, 2)] },
+    ]).doc;
+    const moved = kernel.apply(start, [{ op: "layout.move", module: "note", position: 2 }]);
+    expect(layoutIds(moved.doc)).toEqual(["tasks", "note"]);
+    expect(moved.changes[0]?.data).toEqual({ position: 2 });
+    // Under everything; the rows it left stay free.
+    expect(at(moved.doc.layout, "tasks")).toEqual([0, 3, 2, 2]);
+    expect(at(moved.doc.layout, "note")).toEqual([0, 5, 4, 3]);
+  });
+
+  it("never pushes a module past the last row", () => {
+    const start = kernel.empty(["tasks", "note"]);
+    // Far down an empty page means the first free row.
+    const far = kernel.apply(start, [{ op: "layout.place", module: "note", column: 1, row: 150 }]);
+    expect(at(far.doc.layout, "note")).toEqual([0, 2, 4, 3]);
+    const crowded = kernel.apply(start, [
+      { op: "layout.arrange", places: [box("tasks", 0, 191, 2, 2), box("note", 0, 191, 4, 3)] },
+    ]);
+    // Boxes that would end past the last row are laid out again, in reading order.
+    expect(crowded.doc.layout.every((place) => place.y <= 191)).toBe(true);
+    // A stored layout that making room would push past the last row is laid out again.
+    const stored = kernel.read({
+      schemaVersion: 3,
+      layout: [box("tasks", 0, 191, 2, 2), box("note", 0, 191, 4, 3)],
+      modules: {},
+    });
+    expect(stored?.layout.every((place) => place.y <= 191)).toBe(true);
+    expect(stored?.layout.map((place) => place.module).sort()).toEqual(["note", "tasks"]);
   });
 });

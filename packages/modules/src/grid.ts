@@ -11,8 +11,11 @@ import type { ModuleId } from "./module";
 export const GRID_COLUMNS = 4;
 /** The tallest a module can be, in rows. */
 export const MAX_HEIGHT = 8;
-/** The lowest row a module can start on (0 is the top). */
-export const MAX_ROW = 999;
+/**
+ * The lowest row a module can start on (0 is the top). Room for every module at its tallest, one
+ * under the other (24 × 8 rows), so `flow` always fits a screen in it.
+ */
+export const MAX_ROW = 191;
 
 export interface Size {
   /** Columns, 1 to `GRID_COLUMNS`. */
@@ -167,9 +170,15 @@ export function flow(items: readonly (Size & { module: ModuleId })[]): Place[] {
   return placed;
 }
 
+/** Whether every box starts on a row the grid has. */
+export function withinRows(places: readonly Place[]): boolean {
+  return places.every((place) => place.y <= MAX_ROW);
+}
+
 /**
  * A layout as stored, made right: each module once, every box inside the grid, nothing
- * overlapping. A layout that is already right comes back as it was.
+ * overlapping. A layout that is already right comes back as it was. One that making room would
+ * push past the last row is laid out again in reading order, without gaps: no module is lost.
  */
 export function tidy(places: readonly Place[]): Place[] {
   const seen = new Set<ModuleId>();
@@ -179,5 +188,6 @@ export function tidy(places: readonly Place[]): Place[] {
     seen.add(place.module);
     unique.push(fit(place));
   }
-  return settle(unique);
+  const settled = settle(unique);
+  return withinRows(settled) ? settled : flow(settled);
 }

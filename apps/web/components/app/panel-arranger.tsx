@@ -481,8 +481,17 @@ export function PanelArranger({
     });
   };
 
+  /** A card held from the keyboard is dropped where it is before another control changes the screen. */
+  const letGo = () => {
+    const current = heldRef.current;
+    if (!current) return;
+    keepHeld(null);
+    announce({ kind: "dropped", ...placeOf(current.id) });
+  };
+
   /** One row up or down, making room as a drag would. */
   const step = (id: string, by: -1 | 1) => {
+    letGo();
     const list = placesRef.current;
     const box = boxOf(list, id);
     if (!box || box.y + by < 0) return;
@@ -503,7 +512,7 @@ export function PanelArranger({
     const index = order.indexOf(id);
     const next = placesRef.current.filter((place) => place.module !== id);
     const rest = order.filter((other) => other !== id);
-    if (heldRef.current?.id === id) keepHeld(null);
+    if (heldRef.current) keepHeld(null);
     const neighbour = rest[index] ?? rest[index - 1];
     focusNext.current = neighbour ? { id: neighbour } : "done";
     change(next);
@@ -512,6 +521,7 @@ export function PanelArranger({
 
   /** On the screen, at its size, in the first row under everything. */
   const add = (id: string) => {
+    letGo();
     const box = { module: id, x: 0, y: bottomOf(placesRef.current), ...kernel.sizeOf(id) };
     setEntering((previous) => new Set(previous).add(id));
     focusNext.current = { id };
