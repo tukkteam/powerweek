@@ -211,8 +211,16 @@ function HabitRow({
         onClick={() => log(counted ? { add: 1 } : { value: done ? 0 : 1 })}
         className="flex min-w-0 flex-col gap-2 py-2.5 text-left"
       >
-        <span className="flex min-h-6 items-center justify-between gap-3">
-          <span className={`type-body truncate font-semibold ${done ? "text-ink-muted" : ""}`}>
+        <span
+          className={`flex min-h-6 items-center justify-between gap-3 ${
+            counted ? "@max-[14rem]:flex-wrap @max-[14rem]:gap-y-0.5" : ""
+          }`}
+        >
+          <span
+            className={`type-body truncate font-semibold ${done ? "text-ink-muted" : ""} ${
+              counted ? "@max-[14rem]:basis-full" : ""
+            }`}
+          >
             {habit.title}
           </span>
           <Amount habit={habit} amount={amount} t={t} />

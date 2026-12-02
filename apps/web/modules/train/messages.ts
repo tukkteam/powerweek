@@ -12,6 +12,8 @@ export interface TrainMessages extends ModuleMessages {
   sets: (n: number) => string;
   minutes: (n: number) => string;
   done: string;
+  /** The done switch in a narrow card, beside its circle or tick. */
+  doneShort: string;
   markDone: string;
   markUndone: string;
   works: (list: string) => string;
@@ -59,6 +61,7 @@ export const messages: Record<Locale, TrainMessages> = {
     sets: (n) => plural(n, "1 serie", "# series"),
     minutes: (n) => `≈ ${n} min`,
     done: "Entreno hecho",
+    doneShort: "Hecho",
     markDone: "Marcar entreno como hecho",
     markUndone: "Desmarcar entreno",
     works: (list) => `Trabaja ${list}`,
@@ -138,6 +141,7 @@ export const messages: Record<Locale, TrainMessages> = {
     sets: (n) => plural(n, "1 set", "# sets"),
     minutes: (n) => `≈ ${n} min`,
     done: "Workout done",
+    doneShort: "Done",
     markDone: "Mark workout as done",
     markUndone: "Mark workout as not done",
     works: (list) => `Works ${list}`,

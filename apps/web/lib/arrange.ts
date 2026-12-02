@@ -1,4 +1,16 @@
-import { GRID_COLUMNS, MAX_ROW, bottomOf, putAt, samePlaces, type Place } from "@tukkteam/modules";
+import {
+  GRID_COLUMNS,
+  MAX_ROW,
+  bottomOf,
+  nearestSize,
+  putAt,
+  resizeIn,
+  samePlaces,
+  stepSize,
+  type Place,
+  type Size,
+  type SizeStep,
+} from "@tukkteam/modules";
 
 /**
  * The rules of arranging the panel, apart from the screen that draws it: where a module lands
@@ -204,4 +216,50 @@ export function edgeScroll(
   if (y < top) return -SPEED * Math.min(1, (top - y) / EDGE);
   if (y > bottom) return SPEED * Math.min(1, (y - bottom) / EDGE);
   return 0;
+}
+
+/** What an arrow key does to a card's size: right and left its width, down and up its height. */
+export function sizeStepOf(key: string): SizeStep | null {
+  return key === "ArrowRight"
+    ? "wider"
+    : key === "ArrowLeft"
+      ? "narrower"
+      : key === "ArrowDown"
+        ? "taller"
+        : key === "ArrowUp"
+          ? "shorter"
+          : null;
+}
+
+/**
+ * A card one size along `step`, with room made for it. Null when it allows no size that way.
+ */
+export function resizeStep(
+  places: readonly Place[],
+  id: string,
+  allowed: readonly Size[],
+  step: SizeStep,
+): { places: Place[]; size: Size } | null {
+  const box = boxOf(places, id);
+  const size = box ? stepSize(allowed, box, step) : null;
+  if (!box || !size) return null;
+  return { places: resizeIn(places, id, size), size };
+}
+
+/**
+ * The size a card is pulled to by its corner: the allowed size closest to the cells between its
+ * top left corner and where the corner is now. `corner` is the pointer less where on the handle
+ * it took hold, so the card does not jump when the pull starts.
+ */
+export function sizeAt(
+  corner: { x: number; y: number },
+  box: Pick<Place, "x" | "y">,
+  grid: GridMetrics,
+  allowed: readonly Size[],
+): Size {
+  const left = grid.left + box.x * (grid.cell + grid.gap);
+  const top = grid.top + box.y * (grid.row + grid.gap);
+  const w = Math.round((corner.x - left + grid.gap) / (grid.cell + grid.gap));
+  const h = Math.round((corner.y - top + grid.gap) / (grid.row + grid.gap));
+  return nearestSize(allowed, { w: Math.max(1, w), h: Math.max(1, h) });
 }

@@ -1,4 +1,4 @@
-import type { Json, ModuleMessages, Operation } from "@tukkteam/modules";
+import type { Json, ModuleMessages, Operation, Size } from "@tukkteam/modules";
 import type { DayKey, DayRelation } from "@tukkteam/modules/week";
 import type { ComponentType } from "react";
 import type { Locale } from "@/lib/i18n/config";
@@ -42,6 +42,11 @@ export interface CardProps<State, Msg extends ModuleMessages = ModuleMessages> e
 > {
   /** Whether `day` is before, on or after today. */
   relation: DayRelation;
+  /**
+   * The box the card has on the panel's grid, in columns and rows: one of the module's `sizes`.
+   * A card shows more or less for it; its width can also be asked with container queries.
+   */
+  size: Size;
   /** The minute of the day when `day` is today; null otherwise. */
   now: number | null;
   /**

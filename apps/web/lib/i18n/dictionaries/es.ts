@@ -209,11 +209,16 @@ export const es = {
     moveUp: (name: string) => `Subir ${name} una fila`,
     moveDown: (name: string) => `Bajar ${name} una fila`,
     arranging: "Organizando tu pantalla",
-    hint: "Arrastra una tarjeta por su asa, o mantenla pulsada, y suéltala en cualquier hueco: lo que estorbe baja para hacerle sitio. Lo que quites no se borra: vuelve tal cual si lo añades otra vez.",
+    hint: "Arrastra una tarjeta por su asa, o mantenla pulsada, y suéltala en cualquier hueco: lo que estorbe baja para hacerle sitio. Tira de su esquina para cambiar su tamaño. Lo que quites no se borra: vuelve tal cual si lo añades otra vez.",
     keysHint:
       "En el asa: Espacio o Intro para coger la tarjeta, las flechas para moverla de celda en celda, Inicio para llevarla arriba del todo, Fin para llevarla al final, Espacio o Intro para dejarla, Escape para cancelar.",
     grab: (name: string) => `Mover ${name}`,
     cell: (column: number, row: number) => `columna ${column}, fila ${row}`,
+    resize: (name: string) => `Cambiar el tamaño de ${name}`,
+    resizeKeys:
+      "Las flechas cambian el tamaño: derecha e izquierda a lo ancho, abajo y arriba a lo alto. En el asa, lo mismo con Mayúsculas.",
+    size: (columns: number, rows: number) =>
+      `${columns} ${columns === 1 ? "columna" : "columnas"} por ${rows} ${rows === 1 ? "fila" : "filas"}`,
     announce: {
       picked: (name: string, cell: string) => `Has cogido ${name}. Está en la ${cell}.`,
       moved: (name: string, cell: string, pushed: string) =>
@@ -223,6 +228,10 @@ export const es = {
         `Cancelado: todo vuelve a su sitio y ${name} a la ${cell}.`,
       added: (name: string, cell: string) => `${name} entra en la ${cell}.`,
       removed: (name: string) => `${name} sale de tu pantalla. Su hueco queda libre.`,
+      resized: (name: string, size: string, pushed: string) =>
+        `${name}, ${size}.${pushed ? ` Bajan para hacerle sitio: ${pushed}.` : ""}`,
+      sizeLimit: (name: string, size: string) =>
+        `${name} no tiene un tamaño más en esa dirección: sigue en ${size}.`,
     },
     by: (author: string) => `De ${author}`,
     say: (text: string) => `Di: «${text}»`,
@@ -245,6 +254,8 @@ export const es = {
         `${name}, a la columna ${column}, fila ${row}`,
       addedAt: (name: string, column: number, row: number) =>
         `Módulo ${name} en pantalla, en la columna ${column}, fila ${row}`,
+      resized: (name: string, columns: number, rows: number) =>
+        `${name}, a ${columns} × ${rows} celdas`,
     },
   },
   dock: {

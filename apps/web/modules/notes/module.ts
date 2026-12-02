@@ -22,6 +22,12 @@ export const notes = defineWeekModule<Notes, NotesMessages>({
   tone: "sand",
   icon: "sticky-note",
   size: { w: 2, h: 2 },
+  sizes: [
+    { w: 2, h: 2 },
+    { w: 2, h: 3 },
+    { w: 4, h: 2 },
+    { w: 4, h: 3 },
+  ],
   messages,
   schema: NotesSchema,
   empty: () => ({ days: {} }),

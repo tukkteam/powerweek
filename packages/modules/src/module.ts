@@ -191,6 +191,11 @@ export interface ModuleSpec<State, Msg extends ModuleMessages = ModuleMessages> 
    * rows (1 to 8). Defaults to the full width and three rows.
    */
   size?: Size;
+  /**
+   * Every size a person may give the module on the grid, `size` among them. Its card must look
+   * right at each. Left out, the module is always its `size`.
+   */
+  sizes?: readonly Size[];
   /** Strings per language. Every language must have the same keys. */
   messages: Record<string, Msg>;
   /** The data shape, strict. The kernel never saves data that fails it. */
@@ -257,6 +262,7 @@ export interface ModuleManifest {
   tone: string;
   icon: string;
   size?: Size;
+  sizes?: Size[];
   names: Record<string, { name: string; description: string; example: string }>;
   operations: string[];
   records: string[];
@@ -271,6 +277,7 @@ export function manifestOf(module: AnyModule): ModuleManifest {
     tone: module.tone,
     icon: module.icon,
     ...(module.size ? { size: { ...module.size } } : {}),
+    ...(module.sizes ? { sizes: module.sizes.map((size) => ({ ...size })) } : {}),
     names: Object.fromEntries(
       Object.entries(module.messages as Record<string, ModuleMessages>).map(([lang, t]) => [
         lang,

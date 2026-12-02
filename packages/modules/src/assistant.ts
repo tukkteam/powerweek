@@ -109,7 +109,13 @@ export function userPrompt<M extends AnyModule>(
   const ids = (list: readonly AnyModule[]) => list.map((module) => module.id).join(", ");
   return [
     args.header,
-    `Modules on screen, in reading order, on a grid of 4 columns: ${describeScreen(doc, (id) => kernel.get(id)?.id) || "none"}.${hidden.length ? ` Not on screen: ${ids(hidden)}.` : ""}`,
+    `Modules on screen, in reading order, on a grid of 4 columns: ${
+      describeScreen(
+        doc,
+        (id) => kernel.get(id)?.id,
+        (id) => kernel.sizesOf(id),
+      ) || "none"
+    }.${hidden.length ? ` Not on screen: ${ids(hidden)}.` : ""}`,
     `Current plan as json:\n${JSON.stringify(plan)}`,
     `Request from the user: ${JSON.stringify(args.input)}`,
     "Respond with the json object only.",

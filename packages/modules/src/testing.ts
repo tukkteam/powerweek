@@ -1,5 +1,5 @@
 import type { Doc } from "./doc";
-import { GRID_COLUMNS, MAX_HEIGHT } from "./grid";
+import { DEFAULT_SIZE, GRID_COLUMNS, MAX_HEIGHT } from "./grid";
 import { createKernel, type Kernel, type KernelConfig } from "./kernel";
 import { sequentialIds } from "./ids";
 import {
@@ -42,12 +42,21 @@ export function checkModule(module: AnyModule, options: CheckOptions): string[] 
   if (!Number.isInteger(module.version) || module.version < 1) say("version must be 1 or more");
   if (!module.tone) say("tone is empty");
   if (!module.icon) say("icon is empty");
-  if (module.size) {
-    const { w, h } = module.size;
+  const checkSize = (name: string, { w, h }: { w: number; h: number }) => {
     if (!Number.isInteger(w) || w < 1 || w > GRID_COLUMNS)
-      say(`size.w must be a whole number of columns from 1 to ${GRID_COLUMNS}`);
+      say(`${name}.w must be a whole number of columns from 1 to ${GRID_COLUMNS}`);
     if (!Number.isInteger(h) || h < 1 || h > MAX_HEIGHT)
-      say(`size.h must be a whole number of rows from 1 to ${MAX_HEIGHT}`);
+      say(`${name}.h must be a whole number of rows from 1 to ${MAX_HEIGHT}`);
+  };
+  if (module.size) checkSize("size", module.size);
+  if (module.sizes) {
+    if (module.sizes.length === 0) say("sizes is empty: leave it out for a module of one size");
+    module.sizes.forEach((size, i) => checkSize(`sizes[${i}]`, size));
+    const keys = module.sizes.map((size) => `${size.w}x${size.h}`);
+    if (new Set(keys).size !== keys.length) say("sizes lists a size twice");
+    const own = module.size ?? DEFAULT_SIZE;
+    if (!keys.includes(`${own.w}x${own.h}`))
+      say(`sizes must include the default size (${own.w}×${own.h})`);
   }
 
   // Strings

@@ -12,7 +12,19 @@ import {
   type DocV2,
   type ModuleEntry,
 } from "./doc";
-import { bottomOf, fitSize, flow, samePlaces, stack, tidy, type Place, type Size } from "./grid";
+import {
+  allowedSizes,
+  bottomOf,
+  fitSize,
+  flow,
+  nearestSize,
+  samePlaces,
+  sameSize,
+  stack,
+  tidy,
+  type Place,
+  type Size,
+} from "./grid";
 import { sameText } from "./fields";
 import { newId as defaultNewId } from "./ids";
 import { layoutOperations } from "./layout";
@@ -47,6 +59,8 @@ export interface SystemContext<M extends AnyModule> {
   find(reference: string): M | undefined;
   /** The box a module takes when it is put on screen (its `size`, or the default). */
   sizeOf(id: ModuleId): Size;
+  /** The sizes a module may take, smallest first; for a module this build does not know, none. */
+  sizesOf(id: ModuleId): Size[];
   /** Report a change. */
   change(change: Change): void;
   /**
@@ -155,6 +169,8 @@ export interface Kernel<M extends AnyModule> {
   empty(layout?: readonly ModuleId[]): Doc;
   /** The box a module takes when it is put on screen (its `size`, or the default). */
   sizeOf(id: ModuleId): Size;
+  /** The sizes a module may take, smallest first; for a module this build does not know, none. */
+  sizesOf(id: ModuleId): Size[];
   /**
    * Read stored JSON: checks the envelope, upgrades old documents and migrates module data.
    * Returns null when `raw` is not exactly a document this kernel understands, which includes
@@ -285,6 +301,23 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
   const validated = new WeakSet<object>();
 
   const sizeOf = (id: ModuleId): Size => fitSize(byId.get(id)?.size);
+  const allowed = new Map<ModuleId, Size[]>();
+  const sizesOf = (id: ModuleId): Size[] => {
+    const module = byId.get(id);
+    if (!module) return [];
+    if (!allowed.has(id)) allowed.set(id, allowedSizes(module));
+    return allowed.get(id)!;
+  };
+  /**
+   * Every module this build knows at a size it allows: the nearest one. A module of another
+   * build keeps its box.
+   */
+  const sized = (places: readonly Place[]): Place[] =>
+    places.map((place) => {
+      const sizes = sizesOf(place.module);
+      if (sizes.length === 0 || sizes.some((size) => sameSize(size, place))) return place;
+      return { ...place, ...nearestSize(sizes, place) };
+    });
 
   /** A version 2 envelope on the grid: its list, in the same order, as one column. */
   const upgradeV2 = (old: DocV2): Doc => ({
@@ -318,7 +351,7 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
     }
     // Boxes that overlap or leave the grid (written by hand, or by two devices at once) are put
     // right: nothing is dropped, what overlaps moves down.
-    doc.layout = tidy(doc.layout);
+    doc.layout = tidy(sized(doc.layout));
     for (const module of modules) {
       const entry = entryOf(doc, module.id);
       if (!entry || entry.v >= module.version || !module.migrate) continue;
@@ -471,6 +504,7 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
             lang,
             find,
             sizeOf,
+            sizesOf,
             change: (change) => emitted.push(change),
             open: (id) => open(id, emitted, opened),
           });
@@ -480,7 +514,7 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
         }
         // Nothing changes without a line in the receipt.
         if (!reason && emitted.length === 0) reason = "noop";
-        if (!reason && target.kind === "system") next.layout = tidy(next.layout);
+        if (!reason && target.kind === "system") next.layout = tidy(sized(next.layout));
         if (!reason && !settle(opened.keys())) reason = "invalid";
         // And no line in the receipt without a change: saving something exactly as it was is
         // not a new version of the plan, whatever the operation reported.
@@ -594,6 +628,7 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
         modules: {},
       }),
     sizeOf,
+    sizesOf,
     read,
     unreadable,
     state,
