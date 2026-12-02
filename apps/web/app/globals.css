@@ -266,6 +266,27 @@
     background: var(--color-surface-raised);
   }
 }
+/*
+ * The tabs' pill (app-shell.tsx, `useTabPill`): a layer as wide as the tabs, clipped to the
+ * active one. The clip moves on the bouncy spring, so it slides sideways only, whatever the page's
+ * scroll. Hidden where no tab is active (Settings) and before it has been placed.
+ */
+.pw-tab-pill {
+  position: absolute;
+  inset: 0.25rem 0;
+  border-radius: 999px;
+  background: var(--color-ink);
+  clip-path: inset(0 var(--pill-right, 50%) 0 var(--pill-left, 50%) round 999px);
+  transition:
+    clip-path var(--spring-bouncy-duration) var(--spring-bouncy),
+    opacity var(--duration-quick) var(--easing-standard);
+}
+nav:not([data-pill="on"]) > .pw-tab-pill {
+  opacity: 0;
+}
+nav[data-still] > .pw-tab-pill {
+  transition: none;
+}
 @keyframes pw-listen-x {
   0%,
   100% {
@@ -683,6 +704,7 @@ dialog[data-handoff]::backdrop {
     animation: none !important;
   }
   .pw-day-marker,
+  .pw-tab-pill,
   .pw-fill,
   .pw-track,
   .pw-slide {
