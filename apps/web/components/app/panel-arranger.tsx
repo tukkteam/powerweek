@@ -38,7 +38,9 @@ import {
   pushedBy,
   resizeStep,
   samePlaces,
-  sizeAt,
+  pixelsOf,
+  rubberBand,
+  sizeForPull,
   sizeStepOf,
   type Held,
   type Moved,
@@ -70,7 +72,14 @@ interface Pull {
   /** Where on the handle the pointer took hold, from the card's bottom right corner. */
   offsetX: number;
   offsetY: number;
+  /** The card's top left corner when the pull started, in page coordinates. */
+  left: number;
+  top: number;
+  /** The frame being pulled, in pixels: it follows the pointer, snapping is the grid's. */
+  frame: { w: number; h: number };
   size: Size;
+  /** The card itself, inside its place in the grid: the part that stretches. */
+  shell: HTMLElement;
   move: (event: PointerEvent) => void;
   end: (event: PointerEvent) => void;
 }
@@ -150,6 +159,8 @@ export function PanelArranger({
   const heldRef = useRef(held);
   const drag = useRef<Drag | null>(null);
   const pull = useRef<Pull | null>(null);
+  /** A card let go that glides into its place once the grid has settled. */
+  const settleNext = useRef<{ shell: HTMLElement; from: DOMRect } | null>(null);
   const [pulling, setPulling] = useState<string | null>(null);
   const scrolling = useRef<number | null>(null);
   const grid = useRef<HTMLUListElement>(null);
@@ -414,6 +425,45 @@ export function PanelArranger({
     };
   }, []);
 
+  /** The pulled card over its place, at the frame being pulled, from where the pull began. */
+  const placeShell = (current: Pull) => {
+    const place = current.shell.parentElement;
+    if (!place) return;
+    const at = place.getBoundingClientRect();
+    const style = current.shell.style;
+    style.position = "absolute";
+    style.left = `${current.left - (at.left + window.scrollX)}px`;
+    style.top = `${current.top - (at.top + window.scrollY)}px`;
+    style.width = `${current.frame.w}px`;
+    style.height = `${current.frame.h}px`;
+  };
+
+  /** A card let go glides from the frame it was pulled to into its place in the grid. */
+  const settle = (shell: HTMLElement, from: DOMRect) => {
+    const clear = () => {
+      for (const key of ["position", "left", "top", "width", "height"] as const)
+        shell.style[key] = "";
+    };
+    clear();
+    const place = shell.parentElement;
+    if (!place || reducedMotion()) return;
+    const to = place.getBoundingClientRect();
+    shell.style.position = "absolute";
+    const glide = shell.animate(
+      [
+        {
+          left: `${from.left - to.left}px`,
+          top: `${from.top - to.top}px`,
+          width: `${from.width}px`,
+          height: `${from.height}px`,
+        },
+        { left: "0px", top: "0px", width: `${to.width}px`, height: `${to.height}px` },
+      ],
+      { duration: springs.bouncy.duration, easing: springEasing("bouncy") },
+    );
+    glide.onfinish = glide.oncancel = clear;
+  };
+
   // After the screen changes, every other card glides from where it was to its new place, and
   // the focus stays on (or moves to) the handle that should have it.
   useLayoutEffect(() => {
@@ -421,7 +471,7 @@ export function PanelArranger({
     const still = reducedMotion();
     for (const [id, node] of tiles.current) {
       const from = before.current.get(id);
-      if (!from || id === drag.current?.id) continue;
+      if (!from || id === drag.current?.id || id === pull.current?.id) continue;
       for (const animation of node.getAnimations()) animation.cancel();
       const to = node.getBoundingClientRect();
       const dx = from.left - to.left;
@@ -453,6 +503,10 @@ export function PanelArranger({
         control.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
       }
     }
+    if (pull.current) placeShell(pull.current);
+    const settling = settleNext.current;
+    settleNext.current = null;
+    if (settling) settle(settling.shell, settling.from);
   }, [places, follow]);
 
   useEffect(() => {
@@ -534,42 +588,76 @@ export function PanelArranger({
     window.removeEventListener("pointermove", current.move);
     window.removeEventListener("pointerup", current.end);
     window.removeEventListener("pointercancel", current.end);
+    document.documentElement.style.removeProperty("cursor");
     setPulling(null);
-    if (put === "back") {
+    const from = current.shell.getBoundingClientRect();
+    if (put === "back" && !samePlaces(placesRef.current, current.origin)) {
+      // Back to where it was: it glides there once the grid has put everything back.
+      settleNext.current = { shell: current.shell, from };
       change(current.origin);
+    } else settle(current.shell, from);
+    if (put === "back") {
       const box = boxOf(current.origin, current.id);
       if (box) announceSize(current.id, box, current.origin, current.origin);
     }
   };
 
-  /** Pull a card bigger or smaller by its corner; it snaps to the sizes its module allows. */
+  /**
+   * Pull a card bigger or smaller by its corner. The card follows the pointer from the first
+   * pixel, giving way past its smallest and largest size; the grid snaps to the size whose frame
+   * is closest (a short buzz each time), and the card settles into it when let go.
+   */
   const startPull = (id: string) => (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0 || drag.current || pull.current) return;
     const node = tiles.current.get(id);
+    const shell = node?.firstElementChild;
     const box = boxOf(placesRef.current, id);
-    if (!node || !box) return;
+    const grid = metrics();
+    if (!node || !(shell instanceof HTMLElement) || !box || !grid) return;
     event.preventDefault();
     letGo();
     const rect = node.getBoundingClientRect();
     const allowed = kernel.sizesOf(id);
+    const frames = allowed.map((size) => pixelsOf(size, grid));
+    const smallest = {
+      w: Math.min(...frames.map((f) => f.w)),
+      h: Math.min(...frames.map((f) => f.h)),
+    };
+    const largest = {
+      w: Math.max(...frames.map((f) => f.w)),
+      h: Math.max(...frames.map((f) => f.h)),
+    };
+    // As far right as the grid goes: a wider size grows to the left once the edge is reached.
+    const room = grid.left + GRID_COLUMNS * grid.cell + (GRID_COLUMNS - 1) * grid.gap - rect.left;
     const current: Pull = {
       id,
       pointerId: event.pointerId,
       origin: [...placesRef.current],
       offsetX: event.clientX - rect.right,
       offsetY: event.clientY - rect.bottom,
+      left: rect.left + window.scrollX,
+      top: rect.top + window.scrollY,
+      frame: { w: rect.width, h: rect.height },
       size: { w: box.w, h: box.h },
+      shell,
       move: (move) => {
         if (move.pointerId !== current.pointerId) return;
-        const grid = metrics();
-        const from = boxOf(current.origin, id);
-        if (!grid || !from) return;
-        const corner = { x: move.clientX - current.offsetX, y: move.clientY - current.offsetY };
-        const size = sizeAt(corner, from, grid, allowed);
+        const metricsNow = metrics();
+        if (!metricsNow) return;
+        // The corner, in page coordinates, so a page that scrolls under the pull is followed.
+        const w = move.clientX + window.scrollX - current.offsetX - current.left;
+        const h = move.clientY + window.scrollY - current.offsetY - current.top;
+        current.frame = {
+          w: rubberBand(w, smallest.w, Math.min(largest.w, room)),
+          h: rubberBand(h, smallest.h, largest.h),
+        };
+        placeShell(current);
+        const size = sizeForPull(current.frame, current.size, allowed, metricsNow, room);
         if (sameSize(size, current.size)) return;
         const next = resizeIn(current.origin, id, size);
         if (!withinRows(next)) return;
         current.size = size;
+        buzz("tick");
         change(next);
         announceSize(id, size, current.origin, next);
       },
@@ -580,6 +668,8 @@ export function PanelArranger({
     };
     pull.current = current;
     setPulling(id);
+    document.documentElement.style.setProperty("cursor", "nwse-resize");
+    placeShell(current);
     window.addEventListener("pointermove", current.move);
     window.addEventListener("pointerup", current.end);
     window.addEventListener("pointercancel", current.end);
@@ -737,13 +827,13 @@ export function PanelArranger({
                 })}
               />
             ))}
-            {dragging ? (
+            {(dragging ?? pulling) ? (
               // Where the card in hand lands when it is let go.
               <div
                 data-landing
                 style={{
-                  ...placeStyle(boxOf(places, dragging)!),
-                  ...toneStyle(info.get(dragging)!.module.tone),
+                  ...placeStyle(boxOf(places, (dragging ?? pulling)!)!),
+                  ...toneStyle(info.get((dragging ?? pulling)!)!.module.tone),
                 }}
                 className="z-[1] rounded-[14px] border-2 border-dashed border-tone bg-tone/10"
               />
@@ -781,7 +871,9 @@ export function PanelArranger({
                 >
                   <div
                     className={`relative h-full rounded-[14px] ${
-                      lifted ? "shadow-float motion-safe:scale-[1.03]" : ""
+                      lifted
+                        ? `shadow-float ${pulling === id ? "" : "motion-safe:scale-[1.03]"}`
+                        : ""
                     }`}
                     style={{
                       transition:

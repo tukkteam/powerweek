@@ -2,10 +2,10 @@ import {
   GRID_COLUMNS,
   MAX_ROW,
   bottomOf,
-  nearestSize,
   putAt,
   resizeIn,
   samePlaces,
+  sameSize,
   stepSize,
   type Place,
   type Size,
@@ -246,26 +246,62 @@ export function resizeStep(
   return { places: resizeIn(places, id, size), size };
 }
 
+/** How many pixels a box of `size` cells takes on the grid. */
+export function pixelsOf(size: Size, grid: GridMetrics): { w: number; h: number } {
+  return {
+    w: size.w * grid.cell + (size.w - 1) * grid.gap,
+    h: size.h * grid.row + (size.h - 1) * grid.gap,
+  };
+}
+
+/** How far past a limit a pull can stretch a card, at most, in pixels. */
+const GIVE = 48;
+
 /**
- * The size a card is pulled to by its corner: the allowed size closest to the cells between its
- * top left corner and where the corner is now. `corner` is the pointer less where on the handle
- * it took hold, so the card does not jump when the pull starts.
+ * A pulled length that gives way past `min` and `max`: the card keeps following, but less and
+ * less, so the limit is felt rather than hit. Inside the limits it is the length itself.
  */
-export function sizeAt(
-  corner: { x: number; y: number },
-  box: Pick<Place, "x" | "y">,
-  grid: GridMetrics,
+export function rubberBand(value: number, min: number, max: number): number {
+  const ease = (over: number) => GIVE * (1 - 1 / (over / GIVE + 1));
+  if (value > max) return max + ease(value - max);
+  if (value < min) return min - ease(min - value);
+  return value;
+}
+
+/** How far past the grid's right edge a card in the right half is pulled to take the full width. */
+const PAST_EDGE = 2;
+
+/** How much nearer, in pixels, another size must be before a pull leaves the current one. */
+const HOLD = 10;
+
+/**
+ * The allowed size whose frame is closest, in pixels, to the frame being pulled: it changes
+ * halfway between two sizes, and the current one holds a few pixels longer so the card never
+ * flickers between two. A card that cannot grow right far enough (it sits in the right half)
+ * takes the full width once its corner is pulled past the grid's right edge: it grows to the left.
+ */
+export function sizeForPull(
+  pulled: { w: number; h: number },
+  current: Size,
   allowed: readonly Size[],
+  grid: GridMetrics,
+  room: number,
 ): Size {
-  const left = grid.left + box.x * (grid.cell + grid.gap);
-  const top = grid.top + box.y * (grid.row + grid.gap);
-  const right = grid.left + GRID_COLUMNS * grid.cell + (GRID_COLUMNS - 1) * grid.gap;
-  // Pulled to the grid's right edge means as wide as it goes: a card in the right half cannot
-  // be pulled past the screen, so it grows to the left as well.
-  const w =
-    corner.x >= right - grid.cell / 2
-      ? GRID_COLUMNS
-      : Math.round((corner.x - left + grid.gap) / (grid.cell + grid.gap));
-  const h = Math.round((corner.y - top + grid.gap) / (grid.row + grid.gap));
-  return nearestSize(allowed, { w: Math.max(1, w), h: Math.max(1, h) });
+  // Past the right edge, the pull asks for the widest frame: there is no more screen to pull.
+  const past = pulled.w >= room + PAST_EDGE;
+  const target = past
+    ? { w: Math.max(...allowed.map((size) => pixelsOf(size, grid).w)), h: pulled.h }
+    : pulled;
+  let best = current;
+  let distance = Infinity;
+  for (const size of allowed) {
+    const frame = pixelsOf(size, grid);
+    const hold = sameSize(size, current) && !past ? HOLD : 0;
+    const d = Math.hypot(frame.w - target.w, frame.h - target.h) - hold;
+    if (d < distance) {
+      best = size;
+      distance = d;
+    }
+  }
+  return best;
 }
