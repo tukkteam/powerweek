@@ -272,7 +272,9 @@ test.describe("arranging the panel in place", () => {
     const grab = (await right.boundingBox())!;
     const agenda = (await page.locator("#module-agenda").boundingBox())!;
     await page.mouse.down();
-    await page.mouse.move(agenda.x + agenda.width - 4, grab.y + grab.height / 2, { steps: 10 });
+    // Past the grid's edge, as far as the window goes.
+    const edge = Math.min(agenda.x + agenda.width + 24, page.viewportSize()!.width - 1);
+    await page.mouse.move(edge, grab.y + grab.height / 2, { steps: 10 });
     await page.mouse.up();
     expect((await cardBoxes(page)).notes).toBe("1,4,4,2");
   });

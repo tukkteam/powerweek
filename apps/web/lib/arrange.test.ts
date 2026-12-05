@@ -8,8 +8,10 @@ import {
   moveOnGrid,
   pressKey,
   pushedBy,
+  pixelsOf,
   resizeStep,
-  sizeAt,
+  rubberBand,
+  sizeForPull,
   sizeStepOf,
   type Arrangement,
 } from "./arrange";
@@ -229,17 +231,51 @@ describe("resizing", () => {
     expect(resizeStep(places, "habits", allowed, "shorter")).toBeNull();
   });
 
-  it("pulls a corner to the closest allowed size", () => {
-    // A phone: four columns of 85 px, rows of 88 px, gaps of 12 px; habits at column 1, row 4.
-    const grid = { left: 0, top: 0, cell: 85, row: 88, gap: 12 };
-    const top = 3 * 100;
-    expect(sizeAt({ x: 182, y: top + 188 }, { x: 0, y: 3 }, grid, allowed)).toEqual({ w: 2, h: 2 });
-    expect(sizeAt({ x: 380, y: top + 190 }, { x: 0, y: 3 }, grid, allowed)).toEqual({ w: 4, h: 2 });
-    expect(sizeAt({ x: 190, y: top + 290 }, { x: 0, y: 3 }, grid, allowed)).toEqual({ w: 2, h: 3 });
-    // Far past the last size: the biggest; pushed into the card: the smallest.
-    expect(sizeAt({ x: 900, y: top + 900 }, { x: 0, y: 3 }, grid, allowed)).toEqual({ w: 4, h: 3 });
-    expect(sizeAt({ x: 10, y: top + 10 }, { x: 0, y: 3 }, grid, allowed)).toEqual({ w: 2, h: 2 });
-    // A card in the right half pulled to the grid's edge: as wide as it goes.
-    expect(sizeAt({ x: 385, y: top + 188 }, { x: 2, y: 3 }, grid, allowed)).toEqual({ w: 4, h: 2 });
+  // A phone: four columns of 85 px, rows of 88 px, gaps of 12 px.
+  const grid = { left: 0, top: 0, cell: 85, row: 88, gap: 12 };
+  const room = 376;
+
+  it("measures a size in pixels", () => {
+    expect(pixelsOf({ w: 2, h: 2 }, grid)).toEqual({ w: 182, h: 188 });
+    expect(pixelsOf({ w: 4, h: 3 }, grid)).toEqual({ w: 376, h: 288 });
+  });
+
+  it("snaps halfway between two sizes, holding the current one a little longer", () => {
+    const from = { w: 2, h: 2 };
+    // 2 columns are 182 px and 4 are 376: halfway is 279, and the current size holds 5 px past it.
+    expect(sizeForPull({ w: 283, h: 188 }, from, allowed, grid, room)).toEqual(from);
+    expect(sizeForPull({ w: 286, h: 188 }, from, allowed, grid, room)).toEqual({ w: 4, h: 2 });
+    // And back: from 4 columns it holds until a little past halfway the other way.
+    expect(sizeForPull({ w: 276, h: 188 }, { w: 4, h: 2 }, allowed, grid, room)).toEqual({
+      w: 4,
+      h: 2,
+    });
+    expect(sizeForPull({ w: 260, h: 188 }, { w: 4, h: 2 }, allowed, grid, room)).toEqual(from);
+    expect(sizeForPull({ w: 182, h: 260 }, from, allowed, grid, room)).toEqual({ w: 2, h: 3 });
+  });
+
+  it("lets a card in the right half reach the full width at the grid's edge", () => {
+    // From column 3 there are only 182 px of room to the right.
+    expect(sizeForPull({ w: 183, h: 188 }, { w: 2, h: 2 }, allowed, grid, 182)).toEqual({
+      w: 2,
+      h: 2,
+    });
+    expect(sizeForPull({ w: 185, h: 188 }, { w: 2, h: 2 }, allowed, grid, 182)).toEqual({
+      w: 4,
+      h: 2,
+    });
+  });
+
+  it("gives way past a limit, less and less, and never stops following", () => {
+    expect(rubberBand(200, 100, 300)).toBe(200);
+    const a = rubberBand(320, 100, 300);
+    const b = rubberBand(400, 100, 300);
+    const c = rubberBand(2000, 100, 300);
+    expect(a).toBeGreaterThan(300);
+    expect(b).toBeGreaterThan(a);
+    expect(b - a).toBeLessThan(80);
+    expect(c).toBeLessThan(300 + 48);
+    expect(rubberBand(0, 100, 300)).toBeLessThan(100);
+    expect(rubberBand(0, 100, 300)).toBeGreaterThan(100 - 48);
   });
 });
