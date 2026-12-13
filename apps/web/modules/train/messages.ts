@@ -14,6 +14,8 @@ export interface TrainMessages extends ModuleMessages {
   done: string;
   /** The done switch in a narrow card, beside its circle or tick. */
   doneShort: string;
+  /** The last place of a list too long for its card: how many more exercises there are. */
+  moreExercises: (count: number) => string;
   markDone: string;
   markUndone: string;
   works: (list: string) => string;
@@ -62,6 +64,7 @@ export const messages: Record<Locale, TrainMessages> = {
     minutes: (n) => `≈ ${n} min`,
     done: "Entreno hecho",
     doneShort: "Hecho",
+    moreExercises: (count: number) => (count === 1 ? "1 ejercicio más" : `${count} ejercicios más`),
     markDone: "Marcar entreno como hecho",
     markUndone: "Desmarcar entreno",
     works: (list) => `Trabaja ${list}`,
@@ -142,6 +145,7 @@ export const messages: Record<Locale, TrainMessages> = {
     minutes: (n) => `≈ ${n} min`,
     done: "Workout done",
     doneShort: "Done",
+    moreExercises: (count: number) => (count === 1 ? "1 more exercise" : `${count} more exercises`),
     markDone: "Mark workout as done",
     markUndone: "Mark workout as not done",
     works: (list) => `Works ${list}`,
