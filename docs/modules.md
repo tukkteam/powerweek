@@ -36,6 +36,12 @@ sizes: [{ w: 2, h: 2 }, { w: 2, h: 3 }, { w: 4, h: 2 }, { w: 4, h: 3 }],
 
 Offer only sizes your card looks right at, on a phone (a column is about 85 px wide there) and on a desktop. Two columns on a phone is narrow: test it.
 
+**A bigger box shows more before it shows larger.** When a person gives a card more room, the first thing it buys is more of the module: more items, more detail, the parts left out at a smaller size. Only once everything shows may the same things grow, and then within a limit. And nothing scrolls inside a card if it can be avoided: at a size where not everything fits, show what fits and say how much more there is ("+3 more"), the way Training does:
+
+- `useSize()` (in `components/app/use-size.ts`) measures the room your card's body has, in pixels. Decide by pixels, not by cells: two columns are about 175 px on a phone and 600 px on a desktop.
+- Write the decision as a pure function from that room to a plan, and test it: Training's `planExercises` (in `modules/train/plan.ts`) picks tiles with the muscle map, tiles, a list, or a list ending in "+N more", whichever is the richest that fits every exercise.
+- Give items a natural size with a floor and a ceiling (a tile is 128 to 240 px wide), so a bigger box gives more tiles before it gives bigger ones.
+
 - **Isolation.** Modules never see each other. A module whose stored data this version cannot read is set aside: it shows a notice, its operations are refused and its data is left untouched. A card, a week box or a detail that throws while drawing shows a notice (or nothing) in its place. In every case the rest of the screen keeps working.
 - **Sync and storage.** The plan is one JSON document per person, saved with optimistic concurrency and mirrored to other devices. The database checks the envelope, not what modules store, so a new module needs no migration.
 
