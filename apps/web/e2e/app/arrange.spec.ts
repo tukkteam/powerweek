@@ -185,7 +185,7 @@ test.describe("arranging the panel in place", () => {
     await page.mouse.up();
   });
 
-  test("resizes a card from the keyboard, to the sizes it allows, as one change", async ({
+  test("resizes a card from the keyboard, a cell at a time, as one change", async ({
     app: page,
   }) => {
     await startWith(page, ["Agenda", "Hábitos", "Notas"]);
@@ -198,20 +198,22 @@ test.describe("arranging the panel in place", () => {
     await corner.focus();
     await page.keyboard.press("ArrowRight");
     await expect(live).toHaveText(
-      "Hábitos, 4 columnas por 2 filas. Bajan para hacerle sitio: Notas.",
+      "Hábitos, 3 columnas por 2 filas. Bajan para hacerle sitio: Notas.",
     );
     await expect(corner).toBeFocused();
-    // Shorter than two rows is not a size Habits allows.
-    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowRight");
+    await expect(live).toHaveText(/^Hábitos, 4 columnas por 2 filas\./);
+    // Wider than the grid is not a size.
+    await page.keyboard.press("ArrowRight");
     await expect(live).toHaveText(
       "Hábitos no tiene un tamaño más en esa dirección: sigue en 4 columnas por 2 filas.",
     );
     // Shift and the arrows do the same on a card's handle.
     await page.getByRole("button", { name: "Mover Agenda", exact: true }).focus();
     await page.keyboard.press("Shift+ArrowLeft");
-    await expect(live).toHaveText("Agenda, 2 columnas por 3 filas.");
+    await expect(live).toHaveText("Agenda, 3 columnas por 3 filas.");
     await expect(page.getByRole("button", { name: "Mover Agenda", exact: true })).toBeFocused();
-    const resized = { agenda: "1,1,2,3", habits: "1,4,4,2", notes: "3,6,2,2" };
+    const resized = { agenda: "1,1,3,3", habits: "1,4,4,2", notes: "3,6,2,2" };
     expect(await cardBoxes(page)).toEqual(resized);
 
     await page.getByRole("button", { name: "Listo" }).click();

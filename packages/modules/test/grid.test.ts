@@ -96,24 +96,8 @@ describe("the grid", () => {
 describe("the screen on the grid", () => {
   const kernel = createKernel({
     modules: [
-      {
-        ...tasks,
-        size: { w: 2, h: 2 },
-        sizes: [
-          { w: 2, h: 2 },
-          { w: 4, h: 2 },
-          { w: 2, h: 3 },
-          { w: 4, h: 4 },
-        ],
-      },
-      {
-        ...note,
-        sizes: [
-          { w: 4, h: 3 },
-          { w: 4, h: 2 },
-          { w: 2, h: 2 },
-        ],
-      },
+      { ...tasks, size: { w: 2, h: 2 }, minSize: { w: 2, h: 2 }, maxSize: { w: 4, h: 4 } },
+      { ...note, minSize: { w: 2, h: 2 }, maxSize: { w: 4, h: 3 } },
     ],
     locales: ["es", "en"],
   });
@@ -289,16 +273,16 @@ describe("the screen on the grid", () => {
     const start = kernel.empty(["tasks", "note"]);
     expect(at(start.layout, "tasks")).toEqual([0, 0, 2, 2]);
     const bigger = kernel.apply(start, [{ op: "layout.resize", module: "Tareas", size: "bigger" }]);
-    // 2×2 → 2×3: what it now covers moves down.
-    expect(at(bigger.doc.layout, "tasks")).toEqual([0, 0, 2, 3]);
-    expect(at(bigger.doc.layout, "note")).toEqual([0, 3, 4, 3]);
+    // 2×2 → 4×2, the next step of the ladder: what it now covers moves down.
+    expect(at(bigger.doc.layout, "tasks")).toEqual([0, 0, 4, 2]);
+    expect(at(bigger.doc.layout, "note")).toEqual([0, 2, 4, 3]);
     expect(bigger.changes).toEqual([
       {
         kind: "update",
         module: "app",
         scope: "app",
         label: "tasks",
-        data: { columns: 2, rows: 3 },
+        data: { columns: 4, rows: 2 },
       },
     ]);
     const wide = kernel.apply(start, [{ op: "layout.resize", module: "tasks", columns: 4 }]);
@@ -321,7 +305,7 @@ describe("the screen on the grid", () => {
   it("snaps what the editor sends to allowed sizes, and keeps sizes from another build", () => {
     const start = kernel.empty(["tasks", "note"]);
     const arranged = kernel.apply(start, [
-      { op: "layout.arrange", places: [box("tasks", 0, 0, 3, 3), box("note", 0, 3, 4, 3)] },
+      { op: "layout.arrange", places: [box("tasks", 0, 0, 1, 3), box("note", 0, 3, 4, 3)] },
     ]);
     expect(at(arranged.doc.layout, "tasks")).toEqual([0, 0, 2, 3]);
     expect(arranged.changes).toEqual([
@@ -365,78 +349,80 @@ describe("the screen on the grid", () => {
 
   it("tells the model the sizes a module on screen allows", () => {
     const prompt = userPrompt(kernel, { doc: kernel.empty(["tasks"]), input: "hola" });
-    expect(prompt).toContain("tasks (column 1, row 1, 2×2; sizes 2×2, 2×3, 4×2, 4×4)");
+    expect(prompt).toContain("tasks (column 1, row 1, 2×2; any size from 2×2 to 4×4)");
   });
 });
 
 describe("sizes", () => {
   const sizes = allowedSizes({
     size: { w: 2, h: 2 },
-    sizes: [
-      { w: 4, h: 3 },
-      { w: 2, h: 2 },
-      { w: 4, h: 2 },
-      { w: 2, h: 3 },
-      { w: 2, h: 2 },
-    ],
+    minSize: { w: 2, h: 2 },
+    maxSize: { w: 4, h: 3 },
   });
 
-  it("are listed once, smallest first", () => {
+  it("are every box from the smallest to the largest a module allows, smallest first", () => {
     expect(sizes).toEqual([
       { w: 2, h: 2 },
       { w: 2, h: 3 },
+      { w: 3, h: 2 },
       { w: 4, h: 2 },
+      { w: 3, h: 3 },
       { w: 4, h: 3 },
     ]);
-    expect(allowedSizes({})).toEqual([{ w: 4, h: 3 }]);
+    // By default, all of them: one cell to the whole width eight rows down.
+    const all = allowedSizes({});
+    expect(all).toHaveLength(32);
+    expect(all[0]).toEqual({ w: 1, h: 1 });
+    expect(all.at(-1)).toEqual({ w: 4, h: 8 });
   });
 
-  it("step one way at a time, keeping the other side when they can", () => {
-    expect(stepSize(sizes, { w: 2, h: 2 }, "wider")).toEqual({ w: 4, h: 2 });
-    expect(stepSize(sizes, { w: 2, h: 3 }, "wider")).toEqual({ w: 4, h: 3 });
-    expect(stepSize(sizes, { w: 4, h: 2 }, "taller")).toEqual({ w: 4, h: 3 });
-    expect(stepSize(sizes, { w: 4, h: 3 }, "narrower")).toEqual({ w: 2, h: 3 });
+  it("step one cell at a time, keeping the other side, so the opposite key undoes it", () => {
+    expect(stepSize(sizes, { w: 2, h: 2 }, "wider")).toEqual({ w: 3, h: 2 });
+    expect(stepSize(sizes, { w: 3, h: 2 }, "narrower")).toEqual({ w: 2, h: 2 });
+    expect(stepSize(sizes, { w: 2, h: 2 }, "taller")).toEqual({ w: 2, h: 3 });
+    expect(stepSize(sizes, { w: 2, h: 3 }, "shorter")).toEqual({ w: 2, h: 2 });
     expect(stepSize(sizes, { w: 2, h: 2 }, "shorter")).toBeNull();
-    expect(stepSize(sizes, { w: 2, h: 3 }, "bigger")).toEqual({ w: 4, h: 2 });
-    // Taller keeps the width: a narrow card never jumps to full width, and up undoes down.
-    const narrow = allowedSizes({
-      size: { w: 2, h: 4 },
-      sizes: [
-        { w: 2, h: 4 },
-        { w: 4, h: 4 },
-        { w: 4, h: 5 },
-      ],
-    });
-    expect(stepSize(narrow, { w: 2, h: 4 }, "taller")).toBeNull();
-    expect(stepSize(narrow, { w: 4, h: 4 }, "taller")).toEqual({ w: 4, h: 5 });
-    expect(stepSize(sizes, { w: 4, h: 3 }, "bigger")).toBeNull();
+    expect(stepSize(sizes, { w: 4, h: 3 }, "wider")).toBeNull();
+  });
+
+  it("go bigger and smaller along the ladder a person names, then by cells", () => {
+    const all = allowedSizes({});
+    expect(stepSize(all, { w: 1, h: 1 }, "bigger")).toEqual({ w: 2, h: 2 });
+    expect(stepSize(all, { w: 2, h: 2 }, "bigger")).toEqual({ w: 4, h: 2 });
+    expect(stepSize(all, { w: 3, h: 3 }, "bigger")).toEqual({ w: 4, h: 4 });
+    expect(stepSize(all, { w: 4, h: 4 }, "smaller")).toEqual({ w: 4, h: 2 });
+    expect(stepSize(all, { w: 4, h: 8 }, "bigger")).toBeNull();
+    // Neither side goes the other way while a step that keeps it is there.
+    expect(stepSize(all, { w: 3, h: 3 }, "smaller")).toEqual({ w: 2, h: 2 });
+    expect(stepSize(all, { w: 2, h: 8 }, "bigger")).toEqual({ w: 4, h: 8 });
+    expect(stepSize(all, { w: 1, h: 8 }, "smaller")).toEqual({ w: 1, h: 1 });
+    // Past the last step this module's ladder has, the next size by cells that holds this one.
+    expect(stepSize(sizes, { w: 4, h: 2 }, "bigger")).toEqual({ w: 4, h: 3 });
+    expect(stepSize(sizes, { w: 3, h: 3 }, "smaller")).toEqual({ w: 2, h: 2 });
   });
 
   it("snap to the closest allowed size", () => {
-    expect(nearestSize(sizes, { w: 3, h: 3 })).toEqual({ w: 2, h: 3 });
+    expect(nearestSize(sizes, { w: 1, h: 1 })).toEqual({ w: 2, h: 2 });
     expect(nearestSize(sizes, { w: 4, h: 8 })).toEqual({ w: 4, h: 3 });
     expect(nearestSize(sizes, { w: 4 }, { w: 2, h: 2 })).toEqual({ w: 4, h: 2 });
   });
 
-  it("are checked: the default among them, each once, inside the grid", () => {
+  it("are checked: inside the grid, the smallest not larger than the largest, the default between", () => {
     const problems = checkModule(
-      {
-        ...note,
-        size: { w: 2, h: 2 },
-        sizes: [
-          { w: 4, h: 3 },
-          { w: 4, h: 3 },
-          { w: 5, h: 9 },
-        ],
-      },
+      { ...note, size: { w: 2, h: 2 }, minSize: { w: 3, h: 3 }, maxSize: { w: 5, h: 9 } },
       { locales: ["es", "en"] },
     );
     expect(problems).toEqual(
       expect.arrayContaining([
-        expect.stringContaining("sizes[2].w"),
-        expect.stringContaining("twice"),
-        expect.stringContaining("default size"),
+        expect.stringContaining("maxSize.w"),
+        expect.stringContaining("maxSize.h"),
+        expect.stringContaining("within minSize and maxSize"),
       ]),
     );
+    const backwards = checkModule(
+      { ...note, minSize: { w: 4, h: 4 }, maxSize: { w: 2, h: 2 } },
+      { locales: ["es", "en"] },
+    );
+    expect(backwards).toEqual(expect.arrayContaining([expect.stringContaining("not be larger")]));
   });
 });

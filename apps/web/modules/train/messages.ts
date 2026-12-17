@@ -5,6 +5,8 @@ import type { Equipment, MuscleGroup } from "./moves";
 
 export interface TrainMessages extends ModuleMessages {
   empty: string;
+  /** A day with no workout, in a word: at a glance. */
+  none: string;
   /** Title of a workout created by adding a single exercise. */
   defaultTitle: string;
   exercises: (n: number) => string;
@@ -57,6 +59,7 @@ export const messages: Record<Locale, TrainMessages> = {
       "Tu rutina de cada día con series, repeticiones y peso, dibujada ejercicio a ejercicio.",
     example: "El viernes empuje: press banca 4 × 8",
     empty: "Sin entreno. Prueba: «los lunes hago pierna: sentadilla 5 × 5».",
+    none: "Descanso",
     defaultTitle: "Entrenamiento",
     exercises: (n) => plural(n, "1 ejercicio", "# ejercicios"),
     workouts: (n) => plural(n, "1 entreno", "# entrenos"),
@@ -138,6 +141,7 @@ export const messages: Record<Locale, TrainMessages> = {
     description: "Each day's workout with sets, reps and load, drawn exercise by exercise.",
     example: "Friday is push day: bench press 4 × 8",
     empty: "No training. Try: “Mondays are leg day: squats 5 × 5”.",
+    none: "Rest day",
     defaultTitle: "Workout",
     exercises: (n) => plural(n, "1 exercise", "# exercises"),
     workouts: (n) => plural(n, "1 workout", "# workouts"),

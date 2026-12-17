@@ -1,14 +1,18 @@
 "use client";
 
-import { Check, Pencil, Plus } from "lucide-react";
+import { Check, ChevronRight, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
+import { Ahead } from "@/components/app/ahead";
 import { EditorDialog, Field, fieldClass } from "@/components/app/editor-dialog";
-import { CellHeader, ModuleCard } from "@/components/app/module-card";
+import { FitList } from "@/components/app/fit-list";
+import { cardPadding, CellHeader, ModuleCard } from "@/components/app/module-card";
+import { useFullView } from "@/components/app/module-sheet";
+import { useRoom, useSpace } from "@/components/app/room";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { buzz } from "@/lib/haptics";
+import { fitRows, type Density as RoomDensity } from "@/lib/room";
 import { useJustDone } from "@/lib/use-just-done";
-import { useSize } from "@/components/app/use-size";
-import type { CardProps, ModuleViews, ViewProps } from "../host";
+import type { CardProps, Glance, ModuleViews, ViewProps } from "../host";
 import { ModuleIcon } from "../look";
 import { ExerciseSheet, muscleList } from "./exercise-sheet";
 import type { TrainMessages } from "./messages";
@@ -25,7 +29,7 @@ import {
 import { MoveArt } from "./move-art";
 import { muscleLoad, resolveMove, topMuscles } from "./moves";
 import { MuscleMap } from "./muscle-map";
-import { MAP, planExercises, ROW, TILE, type ExercisePlan } from "./plan";
+import { MAP, planTiles, TILE, type TilePlan } from "./plan";
 
 type Editing = { kind: "exercise"; item?: Exercise } | { kind: "workout" } | null;
 
@@ -146,8 +150,10 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
 
   const done = Boolean(records.get(day, WORKOUT_DONE));
   const justDone = useJustDone(done);
+  const room = useRoom();
+  const full = useFullView();
   // What the exercises show depends on the room the card leaves them, measured.
-  const [measureBody, body] = useSize<HTMLDivElement>();
+  const [measureBody, body] = useSpace<HTMLDivElement>();
 
   if (!workout) {
     return (
@@ -159,7 +165,10 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
           addLabel={dict.app.addTo(t.name)}
           onAdd={() => setEditing({ kind: "exercise" })}
         >
-          <p className="type-body py-2 text-ink-muted">{t.empty}</p>
+          <div className="flex min-h-0 flex-1 flex-col">
+            <p className="type-body shrink-0 py-2 text-ink-muted">{t.empty}</p>
+            <Ahead />
+          </div>
         </ModuleCard>
         {editors}
       </>
@@ -167,108 +176,204 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
   }
 
   const { load, names } = musclesOf(workout, t);
-  const plan = planExercises(workout.exercises.length, body);
+  const count = workout.exercises.length;
+  const compact = room.form === "compact";
+  // Wide enough for the module's icon beside the title and the done switch's words.
+  const roomy = room.width >= ROOMY;
+  const narrow = body.width > 0 && body.width < NARROW_BELOW;
+  const tiles = planTiles(count, body);
+  // In a list, the muscle map goes above it when every exercise still shows at its richest.
+  const mapAbove =
+    !tiles &&
+    room.form === "full" &&
+    !narrow &&
+    fitRows(count, { width: body.width, height: body.height - MAP.top - MAP.gap }, DENSITIES)
+      .density === "rich";
+
   const doneSwitch = (
     <button
       type="button"
       aria-pressed={done}
+      aria-label={compact ? (done ? t.done : t.markDone) : undefined}
       onClick={() => {
         if (!done) buzz("done");
         records.set(day, WORKOUT_DONE, done ? null : true);
       }}
-      className={`inline-flex h-11 shrink-0 items-center gap-2 rounded-full px-3.5 text-[0.9375rem] font-bold transition-colors @max-[14rem]:-my-2 @max-[14rem]:-mr-2 @max-[14rem]:w-11 @max-[14rem]:justify-center @max-[14rem]:px-0 @min-[30rem]:px-4 ${
-        done ? "bg-tone text-bg" : "border border-tone/60 text-tone hover:bg-tone/10"
-      }`}
+      className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-full text-[0.9375rem] font-bold transition-colors ${
+        compact ? "-my-1.5 -mr-1.5 size-9" : roomy ? "h-11 px-4" : "-my-1 h-9 px-3"
+      } ${done ? "bg-tone text-bg" : "border border-tone/60 text-tone hover:bg-tone/10"}`}
     >
       {done ? (
         <Check
-          size={18}
+          size={compact ? 16 : 18}
           strokeWidth={2.5}
           aria-hidden="true"
           className={justDone ? "pw-pop" : undefined}
         />
       ) : (
-        <span className="size-4 rounded-full border-2 border-current" aria-hidden="true" />
+        <span
+          className={`${compact ? "size-3.5" : "size-4"} rounded-full border-2 border-current`}
+          aria-hidden="true"
+        />
       )}
-      <span className="hidden @min-[30rem]:inline">{done ? t.done : t.markDone}</span>
-      <span className="@min-[30rem]:hidden @max-[14rem]:sr-only">{t.doneShort}</span>
+      {compact ? null : <span>{roomy ? (done ? t.done : t.markDone) : t.doneShort}</span>}
     </button>
   );
+  const title = (
+    <h2
+      className={`flex min-w-0 items-center gap-1 ${
+        compact ? "text-[0.9375rem] leading-tight font-bold" : roomy ? "type-title" : "type-heading"
+      }`}
+    >
+      <button
+        type="button"
+        onClick={() => setEditing({ kind: "workout" })}
+        aria-label={t.editor.renameWorkout}
+        className={`min-w-0 text-left ${compact || roomy ? "truncate" : "line-clamp-2"}`}
+      >
+        {workout.title}
+      </button>
+      {compact ? null : (
+        <button
+          type="button"
+          onClick={() => setEditing({ kind: "workout" })}
+          aria-label={t.editor.renameWorkout}
+          className="-my-1 flex size-9 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-raised hover:text-ink"
+        >
+          <Pencil size={16} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => setEditing({ kind: "exercise" })}
+        aria-label={dict.app.addTo(t.name)}
+        className="-my-1 ml-auto flex size-9 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-raised hover:text-ink"
+      >
+        <Plus size={18} strokeWidth={2} aria-hidden="true" />
+      </button>
+    </h2>
+  );
+  const labelText = (
+    <>
+      <span className="truncate">
+        {t.name}
+        {workout.time ? ` · ${workout.time}` : ""}
+      </span>
+      {room.bounded ? (
+        <ChevronRight
+          size={14}
+          strokeWidth={2}
+          aria-hidden="true"
+          className="shrink-0 text-ink-muted group-hover:text-ink"
+        />
+      ) : null}
+    </>
+  );
+  // On the panel, the module's name opens the whole module, as every card's title does.
+  const label = room.bounded ? (
+    <button
+      type="button"
+      onClick={full.open}
+      aria-label={dict.modules.open(t.name)}
+      className="group type-label -my-1 flex min-w-0 items-center gap-1 py-1 text-left text-tone"
+    >
+      {labelText}
+    </button>
+  ) : (
+    <p className="type-label flex min-w-0 items-center gap-1 text-tone">{labelText}</p>
+  );
+
+  // In the whole module's sheet, its close button sits in the top right corner: keep clear of it.
+  const clearClose = full.inside ? "pr-12" : "";
 
   return (
     <>
       <section
-        className={`@container flex h-full min-h-0 flex-col overflow-hidden rounded-[14px] border bg-surface p-4 transition-colors sm:p-5 ${
-          done ? "border-tone/60" : "border-line"
+        className={`flex h-full min-h-0 flex-col overflow-hidden transition-colors ${cardPadding(room)} ${
+          room.bounded
+            ? `rounded-[14px] border bg-surface ${done ? "border-tone/60" : "border-line"}`
+            : ""
         }`}
       >
-        {/* Compact under 30rem of width: the card gives its room to the workout, not its title.
-            In a narrow box (two columns on a phone) the done switch moves up beside the label,
-            the title takes the whole width and renames the workout when tapped. The button to
-            add an exercise is always up here: the body is the workout's. */}
-        <header className="flex shrink-0 items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-1 items-start gap-3">
-            <span className="hidden size-11 shrink-0 items-center justify-center rounded-full bg-tone/15 text-tone @min-[30rem]:flex">
-              <ModuleIcon name={train.icon} size={22} strokeWidth={1.75} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between gap-2">
-                <p className="type-label min-w-0 truncate text-tone">
-                  {t.name}
-                  {workout.time ? ` · ${workout.time}` : ""}
-                </p>
-                {workout.exercises.length ? (
-                  <span className="hidden @max-[14rem]:contents">{doneSwitch}</span>
-                ) : null}
+        {/* The header gives its room to the workout: in a wide card, the module's icon, the
+            title and the done switch in words; otherwise the switch beside the label and the
+            title on a line of its own; in a compact card, one line each and no summary. The
+            button to add an exercise is always up here: the body is the workout's. */}
+        {roomy ? (
+          <header className={`flex shrink-0 items-start justify-between gap-3 ${clearClose}`}>
+            <div className="flex min-w-0 flex-1 items-start gap-3">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-tone/15 text-tone">
+                <ModuleIcon name={train.icon} size={22} strokeWidth={1.75} />
+              </span>
+              <div className="min-w-0 flex-1">
+                {label}
+                {title}
+                <p className="type-caption text-ink-muted">{workoutMeta(workout, t)}</p>
               </div>
-              <h2 className="type-heading mt-0.5 flex min-w-0 items-center gap-1 @min-[30rem]:type-title">
-                <button
-                  type="button"
-                  onClick={() => setEditing({ kind: "workout" })}
-                  aria-label={t.editor.renameWorkout}
-                  className="line-clamp-2 min-w-0 text-left @min-[14rem]:pointer-events-none @min-[30rem]:truncate"
-                  tabIndex={-1}
-                >
-                  {workout.title}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditing({ kind: "workout" })}
-                  aria-label={t.editor.renameWorkout}
-                  className="-my-1 flex size-9 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-raised hover:text-ink @max-[14rem]:hidden"
-                >
-                  <Pencil size={16} strokeWidth={1.75} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditing({ kind: "exercise" })}
-                  aria-label={dict.app.addTo(t.name)}
-                  className="-my-1 flex size-9 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-raised hover:text-ink"
-                >
-                  <Plus size={18} strokeWidth={2} aria-hidden="true" />
-                </button>
-              </h2>
-              <p className="type-caption text-ink-muted @max-[14rem]:hidden">
-                {workoutMeta(workout, t)}
-              </p>
             </div>
-          </div>
-          {workout.exercises.length ? (
-            <span className="contents @max-[14rem]:hidden">{doneSwitch}</span>
-          ) : null}
-        </header>
+            {count ? doneSwitch : null}
+          </header>
+        ) : (
+          <header
+            className={`flex shrink-0 flex-col ${compact ? "gap-1" : "gap-0.5"} ${clearClose}`}
+          >
+            <div className="flex min-h-7 items-center justify-between gap-2">
+              {label}
+              {count ? doneSwitch : null}
+            </div>
+            {title}
+            {compact ? null : (
+              <p className="type-caption truncate text-ink-muted">{workoutMeta(workout, t)}</p>
+            )}
+          </header>
+        )}
 
-        <div ref={measureBody} className="mt-4 min-h-0 flex-1">
-          {workout.exercises.length ? (
-            <Exercises
-              workout={workout}
-              plan={plan}
-              t={t}
-              muscles={{ load, names }}
-              onOpen={setSheetId}
-            />
+        <div
+          ref={measureBody}
+          className={`${compact ? "mt-2" : "mt-4"} flex min-h-0 flex-1 flex-col`}
+        >
+          {count === 0 ? (
+            <>
+              <p className="type-body shrink-0 pt-3 text-ink-muted">{t.empty}</p>
+              <Ahead />
+            </>
+          ) : tiles ? (
+            <>
+              <Tiles
+                workout={workout}
+                plan={tiles}
+                t={t}
+                muscles={{ load, names }}
+                onOpen={setSheetId}
+              />
+              <Ahead gap={16} />
+            </>
           ) : (
-            <p className="type-body pt-3 text-ink-muted">{t.empty}</p>
+            <>
+              {mapAbove ? <Muscles place="top" t={t} muscles={{ load, names }} /> : null}
+              <FitList
+                items={workout.exercises}
+                densities={narrow ? NARROW : DENSITIES}
+                keyOf={(exercise) => exercise.id}
+                label={workout.title}
+                className="-mx-1.5"
+                row={(exercise, density, index) => (
+                  <ExerciseRow
+                    exercise={exercise}
+                    index={index}
+                    density={density}
+                    narrow={narrow}
+                    t={t}
+                    onOpen={() => setSheetId(exercise.id)}
+                  />
+                )}
+                after={
+                  <div className="flex min-h-0 flex-1 flex-col px-1.5">
+                    <Ahead />
+                  </div>
+                }
+              />
+            </>
           )}
         </div>
       </section>
@@ -276,6 +381,38 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
     </>
   );
 }
+
+/**
+ * Wider than this, in pixels, the card's header spreads out (see the header): the icon, the
+ * title, its two buttons and the done switch in words take about 400 px, and the title needs the
+ * rest. Narrower (two columns of a desktop, the whole module's sheet), the title gets a line.
+ */
+const ROOMY = 680;
+/** Narrower than this, in pixels, a list leaves out what does not fit beside a name. */
+const NARROW_BELOW = 200;
+
+type Density = "rich" | "regular" | "dense";
+
+/**
+ * Three ways to list an exercise, richest first (lib/room.ts): a larger figure, the name and the
+ * sets as pills; the same, smaller; one line with a small figure. Tiles, richer still, come when
+ * every exercise fits as one (plan.ts).
+ */
+const DENSITIES = [
+  { name: "rich", row: 72, column: 220 },
+  { name: "regular", row: 56, column: 200 },
+  { name: "dense", row: 44, column: 190 },
+] as const satisfies readonly RoomDensity<Density>[];
+
+/** In a narrow card (two columns of a phone). */
+const NARROW = [
+  { name: "rich", row: 72, column: 120 },
+  { name: "regular", row: 56, column: 120 },
+  { name: "dense", row: 44, column: 120 },
+] as const satisfies readonly RoomDensity<Density>[];
+
+/** How large an exercise's figure is in a list, by density. */
+const THUMB: Record<Density, number> = { rich: 60, regular: 44, dense: 32 };
 
 function ExerciseFields({ item, t }: { item?: Exercise; t: TrainMessages }) {
   const { dict } = useLocale();
@@ -333,11 +470,41 @@ function ExerciseFields({ item, t }: { item?: Exercise; t: TrainMessages }) {
   );
 }
 
-/**
- * The exercises in the room the card has, as `planExercises` decides: tiles (with the muscle map
- * when there is room), a list, or a list that ends in "+N more". Nothing scrolls inside the card.
- */
-function Exercises({
+/** The muscle map and the muscles it shows, beside or above the exercises. */
+function Muscles({
+  place,
+  t,
+  muscles,
+}: {
+  place: "side" | "top";
+  t: TrainMessages;
+  muscles: { load: ReturnType<typeof muscleLoad>; names: string };
+}) {
+  return (
+    <figure
+      className={
+        place === "side" ? "flex flex-col items-stretch gap-3" : "flex shrink-0 items-center gap-4"
+      }
+      style={place === "side" ? { width: MAP.side } : { height: MAP.top, marginBottom: MAP.gap }}
+    >
+      <MuscleMap
+        load={muscles.load}
+        label={t.musclesLabel(muscles.names)}
+        className={place === "side" ? "h-40 shrink-0" : "h-full shrink-0"}
+      />
+      {muscles.names ? (
+        <figcaption
+          className={`type-caption text-ink-muted ${place === "side" ? "text-center" : ""}`}
+        >
+          {t.works(muscles.names.toLowerCase())}
+        </figcaption>
+      ) : null}
+    </figure>
+  );
+}
+
+/** Every exercise as a tile, with the muscle map when there is room for it (plan.ts). */
+function Tiles({
   workout,
   plan,
   t,
@@ -345,145 +512,99 @@ function Exercises({
   onOpen,
 }: {
   workout: Workout;
-  plan: ExercisePlan;
+  plan: TilePlan;
   t: TrainMessages;
   muscles: { load: ReturnType<typeof muscleLoad>; names: string };
   onOpen: (id: string) => void;
 }) {
-  const shown = workout.exercises.slice(0, plan.shown);
-  const hidden = workout.exercises[plan.shown];
-  const map = plan.map ? (
-    <figure
-      className={
-        plan.map === "side" ? "flex flex-col items-stretch gap-3" : "flex items-center gap-4"
-      }
-      style={plan.map === "side" ? { width: MAP.side } : { height: MAP.top }}
-    >
-      <MuscleMap
-        load={muscles.load}
-        label={t.musclesLabel(muscles.names)}
-        className={plan.map === "side" ? "h-40 shrink-0" : "h-full shrink-0"}
-      />
-      {muscles.names ? (
-        <figcaption
-          className={`type-caption text-ink-muted ${plan.map === "side" ? "text-center" : ""}`}
-        >
-          {t.works(muscles.names.toLowerCase())}
-        </figcaption>
-      ) : null}
-    </figure>
-  ) : null;
-
-  if (plan.kind === "tiles")
-    return (
-      <div
-        className={plan.map === "side" ? "flex items-start" : "flex flex-col"}
-        style={{ gap: MAP.gap }}
-      >
-        {map}
-        <ol
-          className="grid"
-          style={{ gridTemplateColumns: `repeat(${plan.columns}, ${plan.tile}px)`, gap: TILE.gap }}
-        >
-          {shown.map((exercise, index) => (
-            <ExerciseTile
-              key={exercise.id}
-              exercise={exercise}
-              index={index}
-              t={t}
-              onOpen={() => onOpen(exercise.id)}
-            />
-          ))}
-        </ol>
-      </div>
-    );
-
   return (
-    <ol
-      className="grid"
-      style={{
-        gridTemplateColumns: `repeat(${plan.columns}, minmax(0, 1fr))`,
-        gridAutoRows: plan.row,
-        columnGap: ROW.gap,
-      }}
+    <div
+      className={plan.map === "side" ? "flex items-start" : "flex flex-col"}
+      style={{ gap: plan.map === "side" ? MAP.gap : 0 }}
     >
-      {shown.map((exercise, index) => (
-        <ExerciseRow
-          key={exercise.id}
-          exercise={exercise}
-          index={index}
-          thumb={plan.row - 12}
-          t={t}
-          onOpen={() => onOpen(exercise.id)}
-        />
-      ))}
-      {hidden ? (
-        <li>
-          <button
-            type="button"
-            onClick={() => onOpen(hidden.id)}
-            className="flex h-full w-full items-center gap-3 rounded-[10px] px-1.5 text-left text-[0.875rem] font-bold text-tone hover:bg-surface-raised"
-          >
-            <span
-              className="flex shrink-0 items-center justify-center rounded-[8px] border border-dashed border-tone/50 type-numeric"
-              style={{ width: plan.row - 12, height: plan.row - 12 }}
-            >
-              +{plan.more}
-            </span>
-            {plan.shown > 0 ? t.moreExercises(plan.more) : t.exercises(plan.more)}
-          </button>
-        </li>
-      ) : null}
-    </ol>
+      {plan.map ? <Muscles place={plan.map} t={t} muscles={muscles} /> : null}
+      <ol
+        aria-label={workout.title}
+        className="grid"
+        style={{ gridTemplateColumns: `repeat(${plan.columns}, ${plan.tile}px)`, gap: TILE.gap }}
+      >
+        {workout.exercises.map((exercise, index) => (
+          <ExerciseTile
+            key={exercise.id}
+            exercise={exercise}
+            index={index}
+            t={t}
+            onOpen={() => onOpen(exercise.id)}
+          />
+        ))}
+      </ol>
+    </div>
   );
 }
 
-/** One exercise in a list: a small figure, which moves on hover, its name and its sets. */
+/** One exercise in a list: a figure, which moves on hover, its name and its sets. */
 function ExerciseRow({
   exercise,
   index,
-  thumb,
+  density,
+  narrow,
   t,
   onOpen,
 }: {
   exercise: Exercise;
   index: number;
-  /** The figure's square, in pixels: larger when the card gives the rows more height. */
-  thumb: number;
+  density: Density;
+  /** No room beside the name for the prescription, in one line. */
+  narrow: boolean;
   t: TrainMessages;
   onOpen: () => void;
 }) {
   const move = resolveMove(exercise);
+  const thumb = THUMB[density];
+  // One line has room for the sets and reps, not the load.
+  const volume = formatPrescription({ sets: exercise.sets, reps: exercise.reps });
+  const name = (
+    <span className="truncate text-[0.875rem] leading-tight font-semibold">
+      <span className="type-numeric mr-1.5 text-[0.6875rem] text-ink-muted">
+        {String(index + 1).padStart(2, "0")}
+      </span>
+      {exercise.name}
+    </span>
+  );
   return (
-    <li className="min-w-0">
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={t.openExercise(exercise.name)}
-        style={{ gridTemplateColumns: `${thumb}px minmax(0, 1fr)` }}
-        className="group grid h-full w-full items-center gap-3 rounded-[10px] px-1.5 text-left transition-colors hover:bg-surface-raised"
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-label={t.openExercise(exercise.name)}
+      style={{ gridTemplateColumns: `${thumb}px minmax(0, 1fr)` }}
+      className="group grid h-full w-full items-center gap-3 rounded-[10px] px-1.5 text-left transition-colors hover:bg-surface-raised"
+    >
+      <span
+        className="relative rounded-[8px] bg-tone/[0.06] text-tone"
+        style={{ width: thumb, height: thumb }}
       >
-        <span
-          className="relative rounded-[8px] bg-tone/[0.06] text-tone"
-          style={{ width: thumb, height: thumb }}
-        >
-          <MoveArt
-            slug={move?.slug}
-            play="hover"
-            className="absolute inset-1 size-[calc(100%-0.5rem)]"
-          />
-        </span>
-        <span className="flex min-w-0 flex-col gap-1">
-          <span className="truncate text-[0.875rem] leading-tight font-semibold">
-            <span className="type-numeric mr-1.5 text-[0.6875rem] text-ink-muted">
-              {String(index + 1).padStart(2, "0")}
+        <MoveArt
+          slug={move?.slug}
+          play="hover"
+          className="absolute inset-1 size-[calc(100%-0.5rem)]"
+        />
+      </span>
+      {density === "dense" ? (
+        <span className="flex min-w-0 items-baseline justify-between gap-2">
+          {name}
+          {volume && !narrow ? (
+            <span className="type-numeric max-w-[40%] shrink-0 truncate text-[0.75rem] text-ink-muted">
+              {volume}
             </span>
-            {exercise.name}
-          </span>
+          ) : null}
+        </span>
+      ) : (
+        <span className="flex min-w-0 flex-col gap-1">
+          {name}
           <SetsLine exercise={exercise} t={t} className="mt-0" />
         </span>
-      </button>
-    </li>
+      )}
+    </button>
   );
 }
 
@@ -641,8 +762,30 @@ function TrainPeek({ data, t, day }: ViewProps<Train, TrainMessages>) {
   );
 }
 
+/**
+ * Training at a glance: when it is (or how many exercises it has), the workout, and whether it is
+ * done; the lines are its exercises.
+ */
+function trainGlance({ data, t, day, records }: CardProps<Train, TrainMessages>): Glance {
+  const workout = data.days[day];
+  if (!workout) return { value: "–", label: t.none };
+  const done = Boolean(records.get(day, WORKOUT_DONE));
+  const count = workout.exercises.length;
+  return {
+    value: workout.time ?? String(count),
+    label: workout.title,
+    progress: count ? (done ? 1 : 0) : undefined,
+    done,
+    lines: workout.exercises.map((exercise) => exercise.name),
+    summary: [workout.time, workout.title, count ? t.exercises(count) : null]
+      .filter(Boolean)
+      .join(" · "),
+  };
+}
+
 export const views: ModuleViews<Train, TrainMessages> = {
   Card: TrainCard,
+  glance: trainGlance,
   WeekCell: TrainCell,
   weekWeight: 5,
   Peek: TrainPeek,

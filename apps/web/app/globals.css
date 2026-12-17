@@ -576,10 +576,19 @@ nav[data-still] > .pw-tab-pill {
 }
 
 /*
- * The panel is a grid of fixed cells (lib/panel-grid.ts). A card whose content is taller than its
- * box scrolls inside it, and an edge that hides more fades out (CardBody sets data-more). A mask
- * takes only how opaque a colour is, so `black` here is "shown", not a colour.
+ * The panel is a grid of fixed cells (lib/panel-grid.ts). A card plans what it shows so that
+ * nothing overflows (lib/room.ts); should something still not fit, it scrolls inside its box, and
+ * an edge that hides more fades out (CardBody sets data-more). A mask takes only how opaque a
+ * colour is, so `black` here is "shown", not a colour. The scroll bar stays hidden: where it takes
+ * room (Windows), showing it would narrow the card, which plans again for the narrower room, fits,
+ * drops the bar, and overflows again, over and over.
  */
+.pw-card-body {
+  scrollbar-width: none;
+}
+.pw-card-body::-webkit-scrollbar {
+  display: none;
+}
 .pw-card-body[data-more="end"] {
   mask-image: linear-gradient(to bottom, black calc(100% - 2rem), transparent);
 }

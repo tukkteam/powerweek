@@ -192,10 +192,12 @@ export interface ModuleSpec<State, Msg extends ModuleMessages = ModuleMessages> 
    */
   size?: Size;
   /**
-   * Every size a person may give the module on the grid, `size` among them. Its card must look
-   * right at each. Left out, the module is always its `size`.
+   * The smallest and largest box a person may give the module on the grid. Left out, every box
+   * is allowed, from one cell (`1×1`) to the whole width eight rows down (`4×8`), and the card
+   * must make good use of each: see "Every size" in docs/modules.md.
    */
-  sizes?: readonly Size[];
+  minSize?: Size;
+  maxSize?: Size;
   /** Strings per language. Every language must have the same keys. */
   messages: Record<string, Msg>;
   /** The data shape, strict. The kernel never saves data that fails it. */
@@ -262,7 +264,8 @@ export interface ModuleManifest {
   tone: string;
   icon: string;
   size?: Size;
-  sizes?: Size[];
+  minSize?: Size;
+  maxSize?: Size;
   names: Record<string, { name: string; description: string; example: string }>;
   operations: string[];
   records: string[];
@@ -277,7 +280,8 @@ export function manifestOf(module: AnyModule): ModuleManifest {
     tone: module.tone,
     icon: module.icon,
     ...(module.size ? { size: { ...module.size } } : {}),
-    ...(module.sizes ? { sizes: module.sizes.map((size) => ({ ...size })) } : {}),
+    ...(module.minSize ? { minSize: { ...module.minSize } } : {}),
+    ...(module.maxSize ? { maxSize: { ...module.maxSize } } : {}),
     names: Object.fromEntries(
       Object.entries(module.messages as Record<string, ModuleMessages>).map(([lang, t]) => [
         lang,
