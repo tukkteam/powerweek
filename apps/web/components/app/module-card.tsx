@@ -8,8 +8,11 @@ import { useLocale } from "@/components/i18n/locale-provider";
 import type { Room } from "@/lib/room";
 import { ModuleIcon } from "@/modules/look";
 
-/** Lower than this, in pixels, a card adds from a plus in its header, not a button at its foot. */
-const ADD_AT_FOOT = 320;
+/**
+ * Lower than this, in pixels (five rows and more have it), a card adds from a plus in its header,
+ * not a button at its foot: below it, the room a foot button takes is worth more as content.
+ */
+const ADD_AT_FOOT = 440;
 /** Narrower than this, in pixels, a card keeps a slimmer margin. */
 const ROOMY = 400;
 
