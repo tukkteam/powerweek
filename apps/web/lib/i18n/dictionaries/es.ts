@@ -194,6 +194,11 @@ export const es = {
     peekHint: "Mantén pulsado una caja para ver el detalle",
   },
   modules: {
+    open: (name: string) => `Abrir ${name} entero`,
+    more: (n: number) => (n === 1 ? "1 más" : `${n} más`),
+    whole: (name: string) => `${name}, entero`,
+    ahead: "Próximos días",
+    showDay: (day: string) => `Ver el ${day.toLowerCase()}`,
     title: "Tus módulos",
     arrange: "Organizar",
     done: "Listo",

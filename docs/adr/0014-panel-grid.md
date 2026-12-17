@@ -1,6 +1,6 @@
 # 0014 · The panel is a grid of fixed cells, like a phone's home screen
 
-Date: 2026-12-02 · Status: Accepted
+Date: 2026-12-02 · Status: Accepted · Sizes and scrolling inside a card revised by [0015](0015-cards-at-every-size.md)
 
 ## Context
 
@@ -20,6 +20,6 @@ Since modules (ADR 0010) the panel was a list: `layout` held the ids on screen i
 ## Consequences
 
 - Plans keep working without a migration of their data; the database accepts versions 1, 2 and 3.
-- Existing plans come out as one full-width column, so on a desktop they lose the two columns they had until someone arranges them. Since #21 every module declares the sizes it allows (`sizes`) and a person resizes it by its corner, the keyboard or voice.
+- Existing plans come out as one full-width column, so on a desktop they lose the two columns they had until someone arranges them. Since #21 a person resizes a module by its corner, the keyboard or voice; since ADR 0015, to any size from 1×1 to 4×8.
 - Every card must look right at a fixed height. Training's exercises became one row that scrolls sideways; Habits drops its week bars in a narrow box.
 - A card moved down a row leaves a gap above it; that is by design (no compaction), and the person can drag it back.

@@ -49,15 +49,14 @@ export function checkModule(module: AnyModule, options: CheckOptions): string[] 
       say(`${name}.h must be a whole number of rows from 1 to ${MAX_HEIGHT}`);
   };
   if (module.size) checkSize("size", module.size);
-  if (module.sizes) {
-    if (module.sizes.length === 0) say("sizes is empty: leave it out for a module of one size");
-    module.sizes.forEach((size, i) => checkSize(`sizes[${i}]`, size));
-    const keys = module.sizes.map((size) => `${size.w}x${size.h}`);
-    if (new Set(keys).size !== keys.length) say("sizes lists a size twice");
-    const own = module.size ?? DEFAULT_SIZE;
-    if (!keys.includes(`${own.w}x${own.h}`))
-      say(`sizes must include the default size (${own.w}×${own.h})`);
-  }
+  if (module.minSize) checkSize("minSize", module.minSize);
+  if (module.maxSize) checkSize("maxSize", module.maxSize);
+  const min = module.minSize ?? { w: 1, h: 1 };
+  const max = module.maxSize ?? { w: GRID_COLUMNS, h: MAX_HEIGHT };
+  if (min.w > max.w || min.h > max.h) say("minSize must not be larger than maxSize");
+  const own = module.size ?? DEFAULT_SIZE;
+  if (own.w < min.w || own.h < min.h || own.w > max.w || own.h > max.h)
+    say(`size (${own.w}×${own.h}) must be within minSize and maxSize`);
 
   // Strings
   const shapes = new Map<string, string>();

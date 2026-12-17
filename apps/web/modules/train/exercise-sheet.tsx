@@ -43,7 +43,10 @@ export function ExerciseSheet({
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      onClose={(event) => {
+        // Not when a dialog opened inside this one closes (React passes that on).
+        if (event.target === event.currentTarget) onClose();
+      }}
       className="m-auto max-h-[92dvh] w-[min(94vw,560px)] overflow-y-auto rounded-3xl border border-line bg-surface-raised p-0 text-ink shadow-float"
     >
       {exercise ? (

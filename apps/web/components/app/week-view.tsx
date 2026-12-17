@@ -499,7 +499,10 @@ function PeekSheet({
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      onClose={(event) => {
+        // Not when a dialog opened inside this one closes (React passes that on).
+        if (event.target === event.currentTarget) onClose();
+      }}
       className="mx-auto mt-auto mb-0 max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-b-0 border-line bg-surface-raised p-0 text-ink shadow-float sm:mb-auto sm:rounded-3xl sm:border-b"
     >
       {peek && entry ? (

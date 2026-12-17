@@ -5,6 +5,8 @@ import type { Equipment, MuscleGroup } from "./moves";
 
 export interface TrainMessages extends ModuleMessages {
   empty: string;
+  /** A day with no workout, in a word: at a glance. */
+  none: string;
   /** Title of a workout created by adding a single exercise. */
   defaultTitle: string;
   exercises: (n: number) => string;
@@ -14,6 +16,8 @@ export interface TrainMessages extends ModuleMessages {
   done: string;
   /** The done switch in a narrow card, beside its circle or tick. */
   doneShort: string;
+  /** The last place of a list too long for its card: how many more exercises there are. */
+  moreExercises: (count: number) => string;
   markDone: string;
   markUndone: string;
   works: (list: string) => string;
@@ -55,6 +59,7 @@ export const messages: Record<Locale, TrainMessages> = {
       "Tu rutina de cada día con series, repeticiones y peso, dibujada ejercicio a ejercicio.",
     example: "El viernes empuje: press banca 4 × 8",
     empty: "Sin entreno. Prueba: «los lunes hago pierna: sentadilla 5 × 5».",
+    none: "Descanso",
     defaultTitle: "Entrenamiento",
     exercises: (n) => plural(n, "1 ejercicio", "# ejercicios"),
     workouts: (n) => plural(n, "1 entreno", "# entrenos"),
@@ -62,6 +67,7 @@ export const messages: Record<Locale, TrainMessages> = {
     minutes: (n) => `≈ ${n} min`,
     done: "Entreno hecho",
     doneShort: "Hecho",
+    moreExercises: (count: number) => (count === 1 ? "1 ejercicio más" : `${count} ejercicios más`),
     markDone: "Marcar entreno como hecho",
     markUndone: "Desmarcar entreno",
     works: (list) => `Trabaja ${list}`,
@@ -135,6 +141,7 @@ export const messages: Record<Locale, TrainMessages> = {
     description: "Each day's workout with sets, reps and load, drawn exercise by exercise.",
     example: "Friday is push day: bench press 4 × 8",
     empty: "No training. Try: “Mondays are leg day: squats 5 × 5”.",
+    none: "Rest day",
     defaultTitle: "Workout",
     exercises: (n) => plural(n, "1 exercise", "# exercises"),
     workouts: (n) => plural(n, "1 workout", "# workouts"),
@@ -142,6 +149,7 @@ export const messages: Record<Locale, TrainMessages> = {
     minutes: (n) => `≈ ${n} min`,
     done: "Workout done",
     doneShort: "Done",
+    moreExercises: (count: number) => (count === 1 ? "1 more exercise" : `${count} more exercises`),
     markDone: "Mark workout as done",
     markUndone: "Mark workout as not done",
     works: (list) => `Works ${list}`,
