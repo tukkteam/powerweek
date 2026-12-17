@@ -904,12 +904,15 @@ function fuelGlance({
       lines: after.filter((slot) => dish(slot)).map(line),
     };
   }
+  const lines = MEAL_SLOTS.filter((slot) => dish(slot)).map(line);
   return {
     value: t.planned(planned, MEAL_SLOTS.length),
     label: t.name,
     progress,
     done: planned === MEAL_SLOTS.length,
-    lines: MEAL_SLOTS.filter((slot) => dish(slot)).map(line),
+    lines,
+    // Where the days ahead list it, a day with nothing says so, not just "Meals".
+    ...(lines.length === 0 ? { summary: t.none } : {}),
   };
 }
 

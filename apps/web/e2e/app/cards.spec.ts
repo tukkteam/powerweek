@@ -53,6 +53,37 @@ test.describe("cards at every size", () => {
     await expect(sheet).toBeHidden();
   });
 
+  test("a tap on the day's timeline reaches a glance's item, in the whole module", async ({
+    app: page,
+  }) => {
+    await startWith(page, ["Agenda"]);
+    await page.getByRole("button", { name: "Añadir a Agenda" }).click();
+    await page.getByRole("dialog").getByRole("textbox").first().fill("Dentista");
+    await page.getByRole("dialog").getByLabel("Hora").fill("12:00");
+    await page.getByRole("button", { name: "Guardar" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // One cell: a glance, with no editors of its own.
+    await resize(page, "Agenda", -3, -2);
+    const card = page.locator("#module-agenda");
+    await expect(
+      card.getByRole("button", { name: /^Agenda: .*Abrir Agenda entero$/ }),
+    ).toBeVisible();
+
+    // The tap opens the whole module, and the item's editor in it.
+    await page.getByRole("button", { name: /^Dentista, 12:00/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Agenda, entero" });
+    await expect(sheet).toBeVisible();
+    await expect(page.getByRole("button", { name: "Guardar" })).toBeVisible();
+    await expect(page.getByRole("dialog").getByRole("textbox").first()).toHaveValue("Dentista");
+
+    // Closing the editor leaves the whole module open.
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Guardar" })).toHaveCount(0);
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByRole("button", { name: "Editar «Dentista»" })).toBeVisible();
+  });
+
   test("shows more as a card grows, and never scrolls inside it", async ({ app: page }, info) => {
     await startWith(page, ["Agenda"]);
     const titles = ["Trabajo", "Gimnasio", "Comprar pan", "Llamar a casa", "Leer"];

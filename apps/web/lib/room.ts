@@ -194,26 +194,42 @@ export function fitRows<Name extends string>(
     }
     if (total(packed.split) < count) continue;
     // Everything fits. Rows of one height share the columns evenly rather than filling the first
-    // ones, and may take a little of the height left over, never all of it.
-    if (heightOf)
+    // ones (the first columns take one more when they do not divide), and may take a little of
+    // the height left over, never all of it, and none where the height has no end.
+    const even = evenly(count, columns);
+    if (heightOf) {
+      // Rows of their own heights share the columns evenly too when every column still fits;
+      // otherwise they stay as packed, filling one column after another.
+      const width = columnWidth(space.width, columns, gap);
+      let start = 0;
+      let tallest = 0;
+      for (const n of even) {
+        let height = 0;
+        for (let index = start; index < start + n; index += 1)
+          height += heightOf(index, density, width);
+        start += n;
+        tallest = Math.max(tallest, height);
+      }
+      const fits = tallest <= space.height;
       return {
         density: density.name,
         columns,
         row: density.row,
         shown: count,
         more: 0,
-        split: packed.split,
-        used: packed.tallest,
+        split: fits ? even : packed.split,
+        used: fits ? tallest : packed.tallest,
       };
-    const per = Math.ceil(count / columns);
-    const split = packed.split.map((_, column) => Math.max(0, Math.min(per, count - per * column)));
+    }
+    const split = even;
     const rows = Math.max(...split);
-    const row = stretch
-      ? Math.max(
-          density.row,
-          Math.min(Math.floor(density.row * STRETCH), Math.floor(space.height / rows)),
-        )
-      : density.row;
+    const row =
+      stretch && Number.isFinite(space.height)
+        ? Math.max(
+            density.row,
+            Math.min(Math.floor(density.row * STRETCH), Math.floor(space.height / rows)),
+          )
+        : density.row;
     return { density: density.name, columns, row, shown: count, more: 0, split, used: rows * row };
   }
 
@@ -239,6 +255,14 @@ export function fitRows<Name extends string>(
     split,
     used: Math.min(space.height, tallest + densest.row),
   };
+}
+
+/** So many items over so many columns, as evenly as they go: the first ones take one more. */
+function evenly(count: number, columns: number): number[] {
+  return Array.from(
+    { length: columns },
+    (_, column) => Math.floor(count / columns) + (column < count % columns ? 1 : 0),
+  );
 }
 
 /** How wide each of so many columns is, in pixels, with this gap between them. */

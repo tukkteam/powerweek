@@ -283,6 +283,9 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
     <p className="type-label flex min-w-0 items-center gap-1 text-tone">{labelText}</p>
   );
 
+  // In the whole module's sheet, its close button sits in the top right corner: keep clear of it.
+  const clearClose = full.inside ? "pr-12" : "";
+
   return (
     <>
       <section
@@ -297,7 +300,7 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
             title on a line of its own; in a compact card, one line each and no summary. The
             button to add an exercise is always up here: the body is the workout's. */}
         {roomy ? (
-          <header className="flex shrink-0 items-start justify-between gap-3">
+          <header className={`flex shrink-0 items-start justify-between gap-3 ${clearClose}`}>
             <div className="flex min-w-0 flex-1 items-start gap-3">
               <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-tone/15 text-tone">
                 <ModuleIcon name={train.icon} size={22} strokeWidth={1.75} />
@@ -311,7 +314,9 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
             {count ? doneSwitch : null}
           </header>
         ) : (
-          <header className={`flex shrink-0 flex-col ${compact ? "gap-1" : "gap-0.5"}`}>
+          <header
+            className={`flex shrink-0 flex-col ${compact ? "gap-1" : "gap-0.5"} ${clearClose}`}
+          >
             <div className="flex min-h-7 items-center justify-between gap-2">
               {label}
               {count ? doneSwitch : null}
@@ -377,8 +382,12 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
   );
 }
 
-/** Wider than this, in pixels, the card's header spreads out (see the header). */
-const ROOMY = 480;
+/**
+ * Wider than this, in pixels, the card's header spreads out (see the header): the icon, the
+ * title, its two buttons and the done switch in words take about 400 px, and the title needs the
+ * rest. Narrower (two columns of a desktop, the whole module's sheet), the title gets a line.
+ */
+const ROOMY = 680;
 /** Narrower than this, in pixels, a list leaves out what does not fit beside a name. */
 const NARROW_BELOW = 200;
 

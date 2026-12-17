@@ -392,8 +392,13 @@ describe("sizes", () => {
     expect(stepSize(all, { w: 3, h: 3 }, "bigger")).toEqual({ w: 4, h: 4 });
     expect(stepSize(all, { w: 4, h: 4 }, "smaller")).toEqual({ w: 4, h: 2 });
     expect(stepSize(all, { w: 4, h: 8 }, "bigger")).toBeNull();
-    // Past the last step this module's ladder has, the next size by cells.
-    expect(stepSize(sizes, { w: 4, h: 2 }, "bigger")).toEqual({ w: 3, h: 3 });
+    // Neither side goes the other way while a step that keeps it is there.
+    expect(stepSize(all, { w: 3, h: 3 }, "smaller")).toEqual({ w: 2, h: 2 });
+    expect(stepSize(all, { w: 2, h: 8 }, "bigger")).toEqual({ w: 4, h: 8 });
+    expect(stepSize(all, { w: 1, h: 8 }, "smaller")).toEqual({ w: 1, h: 1 });
+    // Past the last step this module's ladder has, the next size by cells that holds this one.
+    expect(stepSize(sizes, { w: 4, h: 2 }, "bigger")).toEqual({ w: 4, h: 3 });
+    expect(stepSize(sizes, { w: 3, h: 3 }, "smaller")).toEqual({ w: 2, h: 2 });
   });
 
   it("snap to the closest allowed size", () => {

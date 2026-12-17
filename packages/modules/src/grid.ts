@@ -90,18 +90,23 @@ export type SizeStep = "wider" | "narrower" | "taller" | "shorter" | "bigger" | 
 /**
  * The next allowed size from `current` in one direction. Wider and narrower keep the height,
  * taller and shorter the width, so the opposite key always undoes a step. Bigger and smaller go
- * to the next step of the `LADDER` the module allows, or to the next allowed size by cells when
- * none of the ladder fits it. Null when there is none that way.
+ * to the next step of the `LADDER` the module allows, then to the next allowed size by cells;
+ * first one that holds the current box (bigger) or fits in it (smaller), so neither side moves
+ * the other way, and only failing that any. Null when there is none that way.
  */
 export function stepSize(allowed: readonly Size[], current: Size, step: SizeStep): Size | null {
   if (step === "bigger" || step === "smaller") {
     const area = current.w * current.h;
-    const next = (pool: readonly Size[]) =>
+    const holds = (outer: Size, inner: Size) => outer.w >= inner.w && outer.h >= inner.h;
+    const next = (pool: readonly Size[], nested: boolean) =>
       step === "bigger"
-        ? pool.find((size) => size.w * size.h > area)
-        : [...pool].reverse().find((size) => size.w * size.h < area);
+        ? pool.find((size) => size.w * size.h > area && (!nested || holds(size, current)))
+        : [...pool]
+            .reverse()
+            .find((size) => size.w * size.h < area && (!nested || holds(current, size)));
     const ladder = LADDER.filter((size) => allowed.some((other) => sameSize(other, size)));
-    const found = next(ladder) ?? next(allowed);
+    const found =
+      next(ladder, true) ?? next(allowed, true) ?? next(ladder, false) ?? next(allowed, false);
     return found ? { w: found.w, h: found.h } : null;
   }
   const along = step === "wider" || step === "narrower" ? "w" : "h";

@@ -62,7 +62,11 @@ export function ModuleSheet({
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      // React passes a dialog's close on to the dialogs around it: only this one's own closing
+      // closes it, not that of an editor opened inside it.
+      onClose={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
       aria-label={dict.modules.whole(name)}
       style={style}
       className="m-auto max-h-[88dvh] w-[min(94vw,560px)] overflow-y-auto overscroll-contain rounded-3xl border border-line bg-surface p-0 text-ink shadow-float"

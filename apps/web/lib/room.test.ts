@@ -113,11 +113,34 @@ describe("fitRows", () => {
     });
   });
 
-  it("shows everything when nothing bounds the card", () => {
+  it("shows everything when nothing bounds the card, at the rows' own height", () => {
     expect(fitRows(30, { width: 380, height: Infinity }, densities)).toMatchObject({
       density: "rich",
       shown: 30,
       more: 0,
+      row: 72,
+    });
+  });
+
+  it("shares the columns it takes, leaving none empty", () => {
+    // Agenda's densities across a desktop's full width read in three columns: four items go two,
+    // one and one.
+    const agenda: Density[] = [
+      { name: "rich", row: 84, column: 240 },
+      { name: "regular", row: 58, column: 230 },
+      { name: "dense", row: 40, column: 160 },
+    ];
+    expect(fitRows(4, { width: 1232, height: 600 }, agenda)).toMatchObject({
+      columns: 3,
+      split: [2, 1, 1],
+    });
+    // Rows of their own height too, when each column still fits.
+    const heightOf = (index: number, density: Density) =>
+      index === 0 ? density.row * 2 : density.row;
+    expect(fitRows(4, { width: 1232, height: 600 }, agenda, { heightOf })).toMatchObject({
+      columns: 3,
+      split: [2, 1, 1],
+      used: 252,
     });
   });
 

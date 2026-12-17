@@ -2,7 +2,7 @@
 
 import type { Size } from "@tukkteam/modules";
 import { DAY_KEYS, type DayKey } from "@tukkteam/modules/week";
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { DaysProvider, type Days } from "@/components/app/ahead";
 import { GlanceFace } from "@/components/app/glance-face";
 import { ModuleBoundary } from "@/components/app/module-boundary";
@@ -46,11 +46,29 @@ export function ModuleFace({
   const views = viewsOf(module.id);
   const [measure, box] = useSize<HTMLDivElement>();
   const [full, setFull] = useState(false);
+  // A tap on the day's timeline reaches a glance, which has no editors: it opens the whole
+  // module instead, and hands the tap on to the card there.
+  const [handed, setHanded] = useState<FaceProps["focus"]>(null);
+  const [seen, setSeen] = useState(props.focus?.nonce ?? 0);
+  const room = roomOf(box.width, box.height);
+  if (props.focus && props.focus.nonce !== seen) {
+    setSeen(props.focus.nonce);
+    if (box.width > 0 && room.form === "glance") {
+      setHanded(props.focus);
+      setFull(true);
+    }
+  }
   if (!views) return null;
   const Card = views.Card;
   const card = { ...props, data: entry.state, t, size } as CardProps<unknown>;
-  const room = roomOf(box.width, box.height);
-  const open = () => setFull(true);
+  const open = () => {
+    setHanded(null);
+    setFull(true);
+  };
+  const close = () => {
+    setHanded(null);
+    setFull(false);
+  };
   // The days after the one on screen, for a card with room for them (`Ahead`).
   const days: Days = {
     after: DAY_KEYS.slice(DAY_KEYS.indexOf(props.day) + 1),
@@ -62,7 +80,7 @@ export function ModuleFace({
         now: null,
         focus: null,
       };
-      return views.glance?.(other) ?? summaryGlance(entry, day);
+      return glanceOf(views, other, entry);
     },
     go: onDay,
   };
@@ -76,7 +94,7 @@ export function ModuleFace({
               <ModuleBoundary resetKey={resetKey} fallback={fallback}>
                 {room.form === "glance" ? (
                   <GlanceFace
-                    glance={views.glance?.(card) ?? summaryGlance(entry, props.day)}
+                    glance={glanceOf(views, card, entry)}
                     icon={module.icon}
                     name={t.name}
                     room={room}
@@ -90,26 +108,21 @@ export function ModuleFace({
           </FullViewProvider>
         </RoomProvider>
       ) : null}
-      <ModuleSheet
-        open={full}
-        name={t.name}
-        onClose={() => setFull(false)}
-        style={toneStyle(module.tone)}
-      >
+      <ModuleSheet open={full} name={t.name} onClose={close} style={toneStyle(module.tone)}>
         <DaysProvider
           value={{
             ...days,
             // From the sheet, a day ahead closes it and shows that day on the panel.
             go: onDay
               ? (day) => {
-                  setFull(false);
+                  close();
                   onDay(day);
                 }
               : undefined,
           }}
         >
           <ModuleBoundary resetKey={resetKey} fallback={fallback}>
-            <Card {...card} focus={null} />
+            <HandOn focus={handed}>{(focus) => <Card {...card} focus={focus} />}</HandOn>
           </ModuleBoundary>
         </DaysProvider>
       </ModuleSheet>
@@ -117,10 +130,48 @@ export function ModuleFace({
   );
 }
 
-/** A glance for a module that draws none: its count for the day and its short summary. */
-function summaryGlance(entry: Shown, day: CardProps<unknown>["day"]): Glance {
+/**
+ * The module's glance for the card's day. One that draws none, or whose glance throws, shows its
+ * count for the day and its short summary; failing that, its name. Never throws: it is drawn
+ * outside the card, where a failure would reach the whole screen.
+ */
+function glanceOf(
+  views: NonNullable<ReturnType<typeof viewsOf>>,
+  card: CardProps<unknown>,
+  entry: Shown,
+): Glance {
   const { module, state, t } = entry;
-  const load = module.week?.load?.(state, day) ?? 0;
-  const summary = module.week?.summary?.(state, day, t) ?? null;
-  return { value: String(load), label: summary ?? t.name };
+  try {
+    const own = views.glance?.(card);
+    if (own) return own;
+  } catch (error) {
+    console.error(`${module.id}: glance failed`, error);
+  }
+  try {
+    const load = module.week?.load?.(state, card.day) ?? 0;
+    const summary = module.week?.summary?.(state, card.day, t) ?? null;
+    return { value: String(load), label: summary ?? t.name };
+  } catch {
+    return { value: "", label: t.name };
+  }
+}
+
+/**
+ * Hands a tap on to a card only once the card is there: a card takes a tap that changes while it
+ * is on screen (`useTapped`), not one it was drawn with.
+ */
+function HandOn({
+  focus,
+  children,
+}: {
+  focus: FaceProps["focus"];
+  children: (focus: FaceProps["focus"]) => ReactNode;
+}) {
+  const [given, setGiven] = useState<FaceProps["focus"]>(null);
+  useEffect(() => {
+    // The frame after the card is drawn.
+    const frame = requestAnimationFrame(() => setGiven(focus));
+    return () => cancelAnimationFrame(frame);
+  }, [focus]);
+  return children(given);
 }

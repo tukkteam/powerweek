@@ -94,7 +94,10 @@ export function EditorDialog({
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      onClose={(event) => {
+        // Not when a dialog opened inside this one closes (React passes that on).
+        if (event.target === event.currentTarget) onClose();
+      }}
       className="m-auto w-[min(92vw,440px)] rounded-3xl border border-line bg-surface-raised p-0 text-ink shadow-float"
     >
       {open ? (
