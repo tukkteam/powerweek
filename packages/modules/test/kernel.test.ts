@@ -771,7 +771,7 @@ describe("the assistant protocol", () => {
     const prompt = userPrompt(kernel, { header: "Today is Friday.", doc, input: 'di "hola"' });
     expect(prompt).toContain("Today is Friday.");
     expect(prompt).toContain(
-      "Modules on screen, in reading order, on a grid of 4 columns: tasks (column 1, row 1, 4×3). Not on screen: note.",
+      "Modules on screen, in reading order, on a grid of 4 columns: tasks (column 1, row 1, 4×3; any size from 1×1 to 4×8). Not on screen: note.",
     );
     expect(prompt).toContain('{"tasks":{"fri":[{"id":"t1","title":"Leer"}]}}');
     expect(prompt).toContain('Request from the user: "di \\"hola\\""');

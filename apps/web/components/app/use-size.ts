@@ -4,8 +4,8 @@ import { useLayoutEffect, useState } from "react";
 
 /**
  * The size of an element's content box, in pixels, kept up to date as it changes: pass the first
- * value as the element's `ref`. Zero until it has been measured, and again while it is not there. For a card that
- * decides what to show by the room it has, not by its cells.
+ * value as the element's `ref`. Zero until it has been measured. For a card that decides what to
+ * show by the room it has, not by its cells.
  */
 export function useSize<T extends HTMLElement>(): [
   (node: T | null) => void,

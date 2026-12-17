@@ -246,11 +246,11 @@ export function layoutOperations<M extends AnyModule>(): Record<
     examples: [
       {
         fields: { module: "<module id>", size: "bigger" },
-        hint: "one size bigger or smaller, among the sizes the module allows",
+        hint: "one step bigger or smaller: 1×1, 2×2, 4×2, 4×4, 4×6, 4×8",
       },
       {
         fields: { module: "<module id>", columns: 2, rows: 2 },
-        hint: "the allowed size closest to that many columns and rows",
+        hint: "that many columns (1–4) and rows (1–8); leave one out to keep it",
       },
     ],
     apply(doc, input, ctx) {
@@ -394,7 +394,7 @@ export function layoutOperations<M extends AnyModule>(): Record<
 
 /**
  * The screen in reading order, each module with its box and, when it can take more than one,
- * the sizes it allows, as the assistant is told it.
+ * the range of sizes it allows, as the assistant is told it.
  */
 export function describeScreen(
   doc: Doc,
@@ -407,9 +407,11 @@ export function describeScreen(
       const label = name(place.module);
       if (!label) return [];
       const allowed = sizes(place.module);
+      const first = allowed[0];
+      const last = allowed.at(-1);
       const options =
-        allowed.length > 1
-          ? `; sizes ${allowed.map((size) => `${size.w}×${size.h}`).join(", ")}`
+        first && last && allowed.length > 1
+          ? `; any size from ${first.w}×${first.h} to ${last.w}×${last.h}`
           : "";
       return [
         `${label} (column ${place.x + 1}, row ${place.y + 1}, ${place.w}×${place.h}${options})`,

@@ -30,7 +30,7 @@ test.describe("training", () => {
 
   test("shows more of the workout as its card grows, and never scrolls inside it", async ({
     app: page,
-  }) => {
+  }, info) => {
     await startWith(page, ["Entreno"]);
     const names = ["Sentadilla goblet", "Remo con mancuerna", "Zancada hacia delante", "Plancha"];
     for (const name of names) {
@@ -47,30 +47,38 @@ test.describe("training", () => {
 
     // At its default size every exercise shows.
     expect(await seen()).toBe(4);
-    expect(await scrolls()).toBe(false);
+    await expect.poll(scrolls).toBe(false);
 
-    // As small as it goes (two columns by two rows): the first ones, and a count of the rest,
-    // with nothing to scroll.
+    // Two rows, and narrow (two columns of a phone, one of a desktop): the first ones, and a
+    // count of the rest, with nothing to scroll.
     await page.getByRole("button", { name: "Organizar" }).click();
     const corner = page.getByRole("button", { name: /^Cambiar el tamaño de Entreno/ });
     await corner.focus();
-    // Each arrow keeps the other side: shorter to 4×2 first, then narrower to 2×2.
-    for (let i = 0; i < 6; i += 1) await page.keyboard.press("ArrowUp");
-    await page.keyboard.press("ArrowLeft");
+    // Each arrow is one cell, and keeps the other side: from 4×5, three rows shorter, then
+    // narrower.
+    const narrower = info.project.name === "mobile" ? 2 : 3;
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press("ArrowUp");
+    for (let i = 0; i < narrower; i += 1) await page.keyboard.press("ArrowLeft");
     await page.getByRole("button", { name: "Listo" }).click();
+    const more = card.getByRole("button", { name: /^\d+ más\. Abrir Entreno entero$/ });
+    await expect(more).toBeVisible();
     expect(await seen()).toBeLessThan(4);
-    await expect(
-      card.getByRole("button", { name: /ejercicios? más|\d ejercicios$/ }),
-    ).toBeVisible();
-    expect(await scrolls()).toBe(false);
+    await expect.poll(scrolls).toBe(false);
 
-    // Taller again: all of them.
+    // The count opens the whole module, where every exercise shows.
+    await more.click();
+    const sheet = page.getByRole("dialog", { name: "Entreno, entero" });
+    await expect(sheet.getByRole("button", { name: /^Ver «/ })).toHaveCount(4);
+    await sheet.getByRole("button", { name: "Cerrar" }).click();
+    await expect(sheet).toBeHidden();
+
+    // Larger again (three columns by five rows on a phone, two on a desktop): all of them.
     await page.getByRole("button", { name: "Organizar" }).click();
     await corner.focus();
     await page.keyboard.press("ArrowRight");
     for (let i = 0; i < 3; i += 1) await page.keyboard.press("ArrowDown");
     await page.getByRole("button", { name: "Listo" }).click();
     await expect.poll(seen).toBe(4);
-    expect(await scrolls()).toBe(false);
+    await expect.poll(scrolls).toBe(false);
   });
 });

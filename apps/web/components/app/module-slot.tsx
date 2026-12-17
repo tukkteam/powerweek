@@ -4,8 +4,8 @@ import type { Size } from "@tukkteam/modules";
 import type { DayKey, DayRelation } from "@tukkteam/modules/week";
 import { useEffect, useRef, type CSSProperties } from "react";
 import { useApp } from "@/components/app/app-provider";
-import { ModuleBoundary } from "@/components/app/module-boundary";
 import { ModuleCard } from "@/components/app/module-card";
+import { ModuleFace } from "@/components/app/module-face";
 import { useLocale } from "@/components/i18n/locale-provider";
 import type { Shown } from "@/modules/board";
 import { toneStyle } from "@/modules/look";
@@ -13,8 +13,9 @@ import { viewsOf } from "@/modules/views";
 
 /**
  * The place a module takes on the Today screen. It gives the module its colour and everything
- * its card may use, and it keeps the rest of the screen safe from it: a module whose stored
- * data cannot be read, or whose card throws, shows a notice in its place and nothing else stops.
+ * its card may use (drawn by `ModuleFace`, at whatever size its box is), and it keeps the rest of
+ * the screen safe from it: a module whose stored data cannot be read, or whose card throws,
+ * shows a notice in its place and nothing else stops.
  */
 export function ModuleSlot({
   entry,
@@ -37,7 +38,7 @@ export function ModuleSlot({
   /** Its box on the panel's grid, when the slot is a cell of it. */
   style?: CSSProperties;
 }) {
-  const { recordsOf, edit, version, today } = useApp();
+  const { recordsOf, edit, version, today, selectDay } = useApp();
   const { lang, dict } = useLocale();
   const ref = useRef<HTMLDivElement>(null);
   const { module, t } = entry;
@@ -54,7 +55,6 @@ export function ModuleSlot({
   }, [nonce]);
 
   if (!views) return null;
-  const Card = views.Card;
 
   return (
     <div
@@ -64,26 +64,25 @@ export function ModuleSlot({
       className={`h-full min-h-0 min-w-0 scroll-mt-24 ${className}`}
     >
       {entry.readable ? (
-        <ModuleBoundary
+        <ModuleFace
+          entry={entry}
+          size={size}
           resetKey={version}
+          onDay={selectDay}
           fallback={
             <Notice title={dict.modules.failedTitle(t.name)} body={dict.modules.failedBody} />
           }
-        >
-          <Card
-            data={entry.state}
-            t={t}
-            lang={lang}
-            day={day}
-            today={today.dayKey}
-            relation={relation}
-            now={now}
-            records={recordsOf(module.id)}
-            dispatch={edit}
-            focus={focus}
-            size={size}
-          />
-        </ModuleBoundary>
+          props={{
+            lang,
+            day,
+            today: today.dayKey,
+            relation,
+            now,
+            records: recordsOf(module.id),
+            dispatch: edit,
+            focus,
+          }}
+        />
       ) : (
         <Notice title={dict.modules.unreadableTitle(t.name)} body={dict.modules.unreadableBody} />
       )}

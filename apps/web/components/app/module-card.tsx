@@ -1,14 +1,37 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { useFullView } from "@/components/app/module-sheet";
+import { useRoom } from "@/components/app/room";
+import { useLocale } from "@/components/i18n/locale-provider";
+import type { Room } from "@/lib/room";
 import { ModuleIcon } from "@/modules/look";
+
+/** Lower than this, in pixels, a card adds from a plus in its header, not a button at its foot. */
+const ADD_AT_FOOT = 320;
+/** Narrower than this, in pixels, a card keeps a slimmer margin. */
+const ROOMY = 400;
+
+/**
+ * A card's margin, by the room it has rather than the screen it is on: slim in a compact card,
+ * a little more in a roomy one, and more again in the sheet that shows the module whole. Every
+ * card uses it, so their content lines up whatever draws it.
+ */
+export function cardPadding(room: Room): string {
+  if (!room.bounded) return room.width < ROOMY ? "p-5" : "p-6";
+  if (room.form === "compact") return "p-3";
+  return room.width < ROOMY ? "p-4" : "p-5";
+}
 
 /**
  * The chrome most module cards share: icon, title, a counter and an add button, in the
- * module's tone. A module is free to draw its card another way. The card is a size container:
- * what it holds can ask how wide its box is (`@max-[14rem]:…`), and in a narrow box the add
- * button keeps only its plus.
+ * module's tone, shaped by the room the card has (lib/room.ts): smaller in a compact card, the
+ * add button as a plus in the header when the card is low, and flat inside the sheet that shows
+ * the module whole. A module is free to draw its card another way, by the same rules.
+ *
+ * The card is a size container (`@max-[14rem]:…` asks how wide it is) and its body is a flex
+ * column: a `FitList` placed last takes exactly the room that is left.
  */
 export function ModuleCard({
   icon,
@@ -28,26 +51,93 @@ export function ModuleCard({
   className?: string;
   children: ReactNode;
 }) {
+  const room = useRoom();
+  const full = useFullView();
+  const { dict } = useLocale();
+  const compact = room.form === "compact";
+  const adds = Boolean(addLabel && onAdd);
+  // On the panel, the title opens the whole module: from any card, at any size, everything it
+  // holds and every way to change it are one tap away.
+  const opens = room.bounded && full.name !== "";
+  const heading = (
+    <>
+      <ModuleIcon
+        name={icon}
+        size={compact ? 17 : 20}
+        strokeWidth={1.75}
+        className="shrink-0 text-tone"
+      />
+      <span className="truncate">{title}</span>
+      {opens ? (
+        <ChevronRight
+          size={compact ? 14 : 16}
+          strokeWidth={2}
+          aria-hidden="true"
+          className="-ml-0.5 shrink-0 text-ink-muted transition-colors group-hover:text-ink"
+        />
+      ) : null}
+    </>
+  );
+  const addUp = adds && room.bounded && room.height < ADD_AT_FOOT;
   return (
     <section
-      className={`@container flex h-full min-h-0 flex-col overflow-hidden rounded-[14px] border border-line bg-surface p-4 sm:p-5 ${className}`}
+      className={`@container flex min-h-0 flex-col ${
+        room.bounded ? "h-full overflow-hidden rounded-[14px] border border-line bg-surface" : ""
+      } ${cardPadding(room)} ${className}`}
     >
-      <header className="mb-3 flex shrink-0 items-center justify-between gap-2">
-        <h2 className="type-heading flex min-w-0 items-center gap-2">
-          <ModuleIcon name={icon} size={20} strokeWidth={1.75} className="shrink-0 text-tone" />
-          <span className="truncate">{title}</span>
+      <header
+        className={`flex shrink-0 items-center justify-between ${compact ? "mb-2 gap-1.5" : "mb-3 gap-2"} ${
+          full.inside ? "pr-12" : ""
+        }`}
+      >
+        <h2
+          className={`flex min-w-0 ${compact ? "text-[0.9375rem] leading-tight font-bold" : "type-heading"}`}
+        >
+          {opens ? (
+            <button
+              type="button"
+              onClick={full.open}
+              aria-label={dict.modules.open(full.name)}
+              className={`group -my-1 -ml-1 flex min-w-0 items-center rounded-[8px] py-1 pl-1 text-left ${
+                compact ? "gap-1.5" : "gap-2"
+              }`}
+            >
+              {heading}
+            </button>
+          ) : (
+            <span className={`flex min-w-0 items-center ${compact ? "gap-1.5" : "gap-2"}`}>
+              {heading}
+            </span>
+          )}
         </h2>
-        {meta !== undefined ? <span className="type-numeric text-ink-muted">{meta}</span> : null}
+        <span className="flex shrink-0 items-center gap-1">
+          {meta !== undefined ? (
+            <span className={`type-numeric text-ink-muted ${compact ? "text-[0.75rem]" : ""}`}>
+              {meta}
+            </span>
+          ) : null}
+          {addUp ? (
+            <button
+              type="button"
+              onClick={onAdd}
+              aria-label={addLabel}
+              className="-my-1.5 -mr-1.5 flex size-9 items-center justify-center rounded-full text-ink-muted hover:bg-surface-raised hover:text-ink"
+            >
+              <Plus size={18} strokeWidth={2} aria-hidden="true" />
+            </button>
+          ) : null}
+        </span>
       </header>
       <CardBody>{children}</CardBody>
-      {addLabel && onAdd ? <AddButton label={addLabel} onClick={onAdd} /> : null}
+      {adds && !addUp ? <AddButton label={addLabel!} onClick={onAdd!} /> : null}
     </section>
   );
 }
 
 /**
- * What a card holds, in the room its box leaves. On the panel's grid a card is as tall as its
- * box, so content taller than that scrolls here, and the edge that hides more fades out.
+ * What a card holds, in the room its box leaves: a flex column. A card plans what it shows so
+ * that nothing overflows (lib/room.ts); should something still not fit, it scrolls here and the
+ * edge that hides more fades out, rather than being cut.
  */
 export function CardBody({
   className = "",
@@ -88,7 +178,7 @@ export function CardBody({
   return (
     <div
       ref={ref}
-      className={`pw-card-body -mx-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 ${className}`}
+      className={`pw-card-body -mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-1 ${className}`}
     >
       {children}
     </div>

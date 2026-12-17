@@ -37,17 +37,38 @@ export const DEFAULT_SIZE: Readonly<Size> = Object.freeze({ w: GRID_COLUMNS, h: 
 /** Whether two sizes are the same. */
 export const sameSize = (a: Size, b: Size) => a.w === b.w && a.h === b.h;
 
+/** The smallest and largest box any module can take: one cell, and the whole width eight rows down. */
+export const SMALLEST: Readonly<Size> = Object.freeze({ w: 1, h: 1 });
+export const LARGEST: Readonly<Size> = Object.freeze({ w: GRID_COLUMNS, h: MAX_HEIGHT });
+
 /**
- * The sizes a module may take, smallest first (by cells, then by width), each once. A module
- * that declares none can only be its default size.
+ * The sizes a module may take: every box from its `minSize` to its `maxSize` (by default, all of
+ * them, from one cell to the whole width eight rows down), smallest first (by cells, then by
+ * width). Its card must make good use of each.
  */
-export function allowedSizes(module: { size?: Size; sizes?: readonly Size[] }): Size[] {
-  const listed = module.sizes?.length ? module.sizes : [module.size ?? DEFAULT_SIZE];
-  const unique: Size[] = [];
-  for (const size of listed.map(fitSize))
-    if (!unique.some((other) => sameSize(other, size))) unique.push(size);
-  return unique.sort((a, b) => a.w * a.h - b.w * b.h || a.w - b.w);
+export function allowedSizes(module: { size?: Size; minSize?: Size; maxSize?: Size }): Size[] {
+  const min = fitSize(module.minSize ?? SMALLEST);
+  const max = fitSize(module.maxSize ?? LARGEST);
+  const sizes: Size[] = [];
+  for (let w = min.w; w <= Math.max(min.w, max.w); w += 1)
+    for (let h = min.h; h <= Math.max(min.h, max.h); h += 1) sizes.push({ w, h });
+  const own = fitSize(module.size);
+  if (!sizes.some((size) => sameSize(size, own))) sizes.push(own);
+  return sizes.sort((a, b) => a.w * a.h - b.w * b.h || a.w - b.w);
 }
+
+/**
+ * The sizes "bigger" and "smaller" step through, as a person names them: a cell, a small square,
+ * a wide strip, a large square, then taller and taller across the whole width.
+ */
+export const LADDER: readonly Size[] = Object.freeze([
+  { w: 1, h: 1 },
+  { w: 2, h: 2 },
+  { w: 4, h: 2 },
+  { w: 4, h: 4 },
+  { w: 4, h: 6 },
+  { w: 4, h: 8 },
+]);
 
 /** The allowed size closest to `want`, counting cells of difference; the smaller on a tie. */
 export function nearestSize(allowed: readonly Size[], want: Partial<Size>, from?: Size): Size {
@@ -68,21 +89,20 @@ export type SizeStep = "wider" | "narrower" | "taller" | "shorter" | "bigger" | 
 
 /**
  * The next allowed size from `current` in one direction. Wider and narrower keep the height,
- * taller and shorter the width, so the opposite key always undoes a step; bigger and smaller go
- * one step along the list. Null when there is none that way.
+ * taller and shorter the width, so the opposite key always undoes a step. Bigger and smaller go
+ * to the next step of the `LADDER` the module allows, or to the next allowed size by cells when
+ * none of the ladder fits it. Null when there is none that way.
  */
 export function stepSize(allowed: readonly Size[], current: Size, step: SizeStep): Size | null {
   if (step === "bigger" || step === "smaller") {
-    const index = allowed.findIndex((size) => sameSize(size, current));
     const area = current.w * current.h;
-    if (index < 0) {
-      const found =
-        step === "bigger"
-          ? allowed.find((size) => size.w * size.h > area)
-          : [...allowed].reverse().find((size) => size.w * size.h < area);
-      return found ?? null;
-    }
-    return allowed[index + (step === "bigger" ? 1 : -1)] ?? null;
+    const next = (pool: readonly Size[]) =>
+      step === "bigger"
+        ? pool.find((size) => size.w * size.h > area)
+        : [...pool].reverse().find((size) => size.w * size.h < area);
+    const ladder = LADDER.filter((size) => allowed.some((other) => sameSize(other, size)));
+    const found = next(ladder) ?? next(allowed);
+    return found ? { w: found.w, h: found.h } : null;
   }
   const along = step === "wider" || step === "narrower" ? "w" : "h";
   const across = along === "w" ? "h" : "w";

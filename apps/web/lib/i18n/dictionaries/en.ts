@@ -177,6 +177,11 @@ export const en: Dictionary = {
     peekHint: "Press and hold a box to see the details",
   },
   modules: {
+    open: (name: string) => `Open all of ${name}`,
+    more: (n: number) => `${n} more`,
+    whole: (name: string) => `${name}, in full`,
+    ahead: "Coming up",
+    showDay: (day: string) => `Show ${day}`,
     title: "Your modules",
     arrange: "Arrange",
     done: "Done",
