@@ -189,6 +189,7 @@ export const train = defineWeekModule<Train, TrainMessages>({
   author: "PowerWeek",
   tone: "volt",
   icon: "dumbbell",
+  size: { w: 4, h: 5 },
   messages,
   schema: TrainSchema,
   empty: () => ({ days: eachDay(() => null) }),

@@ -1,10 +1,40 @@
-import { Plus } from "lucide-react";
-import type { ReactNode } from "react";
+"use client";
+
+import { ChevronRight, Plus } from "lucide-react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { useFullView } from "@/components/app/module-sheet";
+import { useRoom } from "@/components/app/room";
+import { useLocale } from "@/components/i18n/locale-provider";
+import type { Room } from "@/lib/room";
 import { ModuleIcon } from "@/modules/look";
 
 /**
+ * Lower than this, in pixels (five rows and more have it), a card adds from a plus in its header,
+ * not a button at its foot: below it, the room a foot button takes is worth more as content.
+ */
+const ADD_AT_FOOT = 440;
+/** Narrower than this, in pixels, a card keeps a slimmer margin. */
+const ROOMY = 400;
+
+/**
+ * A card's margin, by the room it has rather than the screen it is on: slim in a compact card,
+ * a little more in a roomy one, and more again in the sheet that shows the module whole. Every
+ * card uses it, so their content lines up whatever draws it.
+ */
+export function cardPadding(room: Room): string {
+  if (!room.bounded) return room.width < ROOMY ? "p-5" : "p-6";
+  if (room.form === "compact") return "p-3";
+  return room.width < ROOMY ? "p-4" : "p-5";
+}
+
+/**
  * The chrome most module cards share: icon, title, a counter and an add button, in the
- * module's tone. A module is free to draw its card another way.
+ * module's tone, shaped by the room the card has (lib/room.ts): smaller in a compact card, the
+ * add button as a plus in the header when the card is low, and flat inside the sheet that shows
+ * the module whole. A module is free to draw its card another way, by the same rules.
+ *
+ * The card is a size container (`@max-[14rem]:…` asks how wide it is) and its body is a flex
+ * column: a `FitList` placed last takes exactly the room that is left.
  */
 export function ModuleCard({
   icon,
@@ -24,20 +54,137 @@ export function ModuleCard({
   className?: string;
   children: ReactNode;
 }) {
+  const room = useRoom();
+  const full = useFullView();
+  const { dict } = useLocale();
+  const compact = room.form === "compact";
+  const adds = Boolean(addLabel && onAdd);
+  // On the panel, the title opens the whole module: from any card, at any size, everything it
+  // holds and every way to change it are one tap away.
+  const opens = room.bounded && full.name !== "";
+  const heading = (
+    <>
+      <ModuleIcon
+        name={icon}
+        size={compact ? 17 : 20}
+        strokeWidth={1.75}
+        className="shrink-0 text-tone"
+      />
+      <span className="truncate">{title}</span>
+      {opens ? (
+        <ChevronRight
+          size={compact ? 14 : 16}
+          strokeWidth={2}
+          aria-hidden="true"
+          className="-ml-0.5 shrink-0 text-ink-muted transition-colors group-hover:text-ink"
+        />
+      ) : null}
+    </>
+  );
+  const addUp = adds && room.bounded && room.height < ADD_AT_FOOT;
   return (
     <section
-      className={`flex h-full flex-col rounded-[14px] border border-line bg-surface p-4 sm:p-5 ${className}`}
+      className={`@container flex min-h-0 flex-col ${
+        room.bounded ? "h-full overflow-hidden rounded-[14px] border border-line bg-surface" : ""
+      } ${cardPadding(room)} ${className}`}
     >
-      <header className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="type-heading flex min-w-0 items-center gap-2">
-          <ModuleIcon name={icon} size={20} strokeWidth={1.75} className="shrink-0 text-tone" />
-          <span className="truncate">{title}</span>
+      <header
+        className={`flex shrink-0 items-center justify-between ${compact ? "mb-2 gap-1.5" : "mb-3 gap-2"} ${
+          full.inside ? "pr-12" : ""
+        }`}
+      >
+        <h2
+          className={`flex min-w-0 ${compact ? "text-[0.9375rem] leading-tight font-bold" : "type-heading"}`}
+        >
+          {opens ? (
+            <button
+              type="button"
+              onClick={full.open}
+              aria-label={dict.modules.open(full.name)}
+              className={`group -my-1 -ml-1 flex min-w-0 items-center rounded-[8px] py-1 pl-1 text-left ${
+                compact ? "gap-1.5" : "gap-2"
+              }`}
+            >
+              {heading}
+            </button>
+          ) : (
+            <span className={`flex min-w-0 items-center ${compact ? "gap-1.5" : "gap-2"}`}>
+              {heading}
+            </span>
+          )}
         </h2>
-        {meta !== undefined ? <span className="type-numeric text-ink-muted">{meta}</span> : null}
+        <span className="flex shrink-0 items-center gap-1">
+          {meta !== undefined ? (
+            <span className={`type-numeric text-ink-muted ${compact ? "text-[0.75rem]" : ""}`}>
+              {meta}
+            </span>
+          ) : null}
+          {addUp ? (
+            <button
+              type="button"
+              onClick={onAdd}
+              aria-label={addLabel}
+              className="-my-1.5 -mr-1.5 flex size-9 items-center justify-center rounded-full text-ink-muted hover:bg-surface-raised hover:text-ink"
+            >
+              <Plus size={18} strokeWidth={2} aria-hidden="true" />
+            </button>
+          ) : null}
+        </span>
       </header>
-      {children}
-      {addLabel && onAdd ? <AddButton label={addLabel} onClick={onAdd} /> : null}
+      <CardBody>{children}</CardBody>
+      {adds && !addUp ? <AddButton label={addLabel!} onClick={onAdd!} /> : null}
     </section>
+  );
+}
+
+/**
+ * What a card holds, in the room its box leaves: a flex column. A card plans what it shows so
+ * that nothing overflows (lib/room.ts); should something still not fit, it scrolls here and the
+ * edge that hides more fades out, rather than being cut.
+ */
+export function CardBody({
+  className = "",
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const mark = () => {
+      const start = node.scrollTop > 1;
+      const end = node.scrollTop + node.clientHeight < node.scrollHeight - 1;
+      const more = start && end ? "both" : start ? "start" : end ? "end" : null;
+      if (more) node.dataset.more = more;
+      else delete node.dataset.more;
+    };
+    const sizes = new ResizeObserver(mark);
+    const watch = () => {
+      sizes.disconnect();
+      sizes.observe(node);
+      for (const child of node.children) sizes.observe(child);
+      mark();
+    };
+    // Content that comes or goes changes what is hidden, as does a child that grows.
+    const content = new MutationObserver(watch);
+    content.observe(node, { childList: true });
+    watch();
+    node.addEventListener("scroll", mark, { passive: true });
+    return () => {
+      sizes.disconnect();
+      content.disconnect();
+      node.removeEventListener("scroll", mark);
+    };
+  }, []);
+  return (
+    <div
+      ref={ref}
+      className={`pw-card-body -mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-1 ${className}`}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -46,10 +193,10 @@ export function AddButton({ label, onClick }: { label: string; onClick: () => vo
     <button
       type="button"
       onClick={onClick}
-      className="mt-2 inline-flex h-11 items-center gap-2 self-start rounded-full px-3 text-[0.9375rem] font-bold text-ink-muted hover:bg-surface-raised hover:text-ink"
+      className="mt-2 inline-flex h-11 shrink-0 items-center gap-2 self-start rounded-full px-3 text-[0.9375rem] font-bold text-ink-muted hover:bg-surface-raised hover:text-ink"
     >
       <Plus size={18} strokeWidth={2} aria-hidden="true" />
-      {label}
+      <span className="@max-[14rem]:sr-only">{label}</span>
     </button>
   );
 }

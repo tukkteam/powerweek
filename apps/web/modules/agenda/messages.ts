@@ -10,6 +10,8 @@ export interface AgendaMessages extends ModuleMessages {
   startsIn: (duration: string) => string;
   left: (duration: string) => string;
   untimed: string;
+  /** The glance of a day with nothing in it. */
+  free: string;
   newTitle: string;
   editTitle: string;
 }
@@ -26,6 +28,7 @@ export const messages: Record<Locale, AgendaMessages> = {
     startsIn: (duration) => `En ${duration}`,
     left: (duration) => `quedan ${duration}`,
     untimed: "Sin hora",
+    free: "Libre",
     newTitle: "Nueva actividad",
     editTitle: "Editar actividad",
   },
@@ -40,6 +43,7 @@ export const messages: Record<Locale, AgendaMessages> = {
     startsIn: (duration) => `In ${duration}`,
     left: (duration) => `${duration} left`,
     untimed: "Any time",
+    free: "Free",
     newTitle: "New activity",
     editTitle: "Edit activity",
   },

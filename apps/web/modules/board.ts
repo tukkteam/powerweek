@@ -1,4 +1,4 @@
-import type { Doc, Json, ModuleMessages } from "@tukkteam/modules";
+import { isOnScreen, type Doc, type Json, type ModuleMessages } from "@tukkteam/modules";
 import {
   assignLanes,
   type AnyWeekModule,
@@ -40,7 +40,7 @@ export function shownModules(doc: Doc, lang: string): Shown[] {
 export function hiddenModules(doc: Doc, lang: string): Shown[] {
   const broken = kernel.unreadable(doc);
   return kernel.modules
-    .filter((module) => !doc.layout.includes(module.id))
+    .filter((module) => !isOnScreen(doc, module.id))
     .map((module) => ({
       module: module as AnyWeekModule,
       state: kernel.state(doc, module),

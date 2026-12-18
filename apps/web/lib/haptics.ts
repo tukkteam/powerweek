@@ -10,7 +10,7 @@ const KEY = "pw-haptics";
 const listeners = new Set<() => void>();
 
 /** How long each buzz lasts, in milliseconds. */
-export const BUZZ = { done: 12, hold: 10 } as const;
+export const BUZZ = { done: 12, hold: 10, tick: 6 } as const;
 
 /** Whether this browser can vibrate at all. False on the server. */
 export function canVibrate(): boolean {

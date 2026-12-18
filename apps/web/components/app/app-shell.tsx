@@ -1,18 +1,25 @@
 "use client";
 
 import { Settings } from "lucide-react";
-import { MotionConfig, motion } from "motion/react";
+import { MotionConfig } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, type CSSProperties, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { AppProvider, useApp } from "@/components/app/app-provider";
 import { ChangeReceipt, NoticeToast } from "@/components/app/change-receipt";
-import { slideTo, type Screen } from "@/components/app/page-slide";
+import { SCREENS, slideTo, type Screen } from "@/components/app/page-slide";
+import { SwapSlide } from "@/components/app/swap-slide";
 import { VoiceDock } from "@/components/app/voice-dock";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import { Wordmark } from "@/components/ui/wordmark";
-import { physics } from "@/lib/motion";
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
@@ -46,6 +53,10 @@ function Chrome({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const wentBack = useWentBack();
+  const tabsRef = useTabPill(screen);
+  useFocusOnArrival(screen);
+
   const tabs = [
     { href: base, label: dict.app.navToday, screen: "today" as const },
     { href: `${base}/week`, label: dict.app.navWeek, screen: "week" as const },
@@ -75,9 +86,12 @@ function Chrome({ children }: { children: ReactNode }) {
           </Link>
           <div className="flex items-center gap-0.5 sm:gap-1">
             <nav
+              ref={tabsRef}
               aria-label={dict.app.pulseLabel}
-              className="flex gap-1 rounded-full border border-line bg-surface p-1"
+              className="relative flex gap-1 rounded-full border border-line bg-surface p-1"
             >
+              {/* One pill for the tabs, first so the labels sit on it: it slides to the active one. */}
+              <span aria-hidden="true" className="pw-tab-pill" />
               {tabs.map((tab) => {
                 const active = tab.screen === screen;
                 return (
@@ -90,15 +104,6 @@ function Chrome({ children }: { children: ReactNode }) {
                       active ? "text-bg" : "text-ink-muted hover:text-ink"
                     }`}
                   >
-                    {/* One pill, handed from tab to tab: it slides across on a spring. */}
-                    {active ? (
-                      <motion.span
-                        layoutId="pw-tab-pill"
-                        aria-hidden="true"
-                        className="absolute inset-0 rounded-full bg-ink"
-                        transition={physics("bouncy")}
-                      />
-                    ) : null}
                     <span className="relative">{tab.label}</span>
                   </Link>
                 );
@@ -123,7 +128,15 @@ function Chrome({ children }: { children: ReactNode }) {
         {/* Settings stay within reach when the plan cannot be loaded: signing out and deleting
             the account must never depend on it. */}
         {phase === "ready" || (phase !== "loading" && isSettings) ? (
-          children
+          // The links slide the screens themselves (PageSlide); this is for the browser's buttons.
+          <SwapSlide
+            at={screen ? SCREENS.indexOf(screen) : -1}
+            reach="screen"
+            when={wentBack}
+            className="pw-fade"
+          >
+            {children}
+          </SwapSlide>
         ) : phase !== "loading" ? (
           <div className="flex max-w-xl flex-col items-start gap-4 py-16">
             <p className="type-heading">
@@ -151,6 +164,92 @@ function Chrome({ children }: { children: ReactNode }) {
       </div>
     </div>
   );
+}
+
+/**
+ * Places the tabs' pill under the active tab, as a clip of a layer as wide as the tabs: no
+ * measuring against the page, so it slides straight across however far the page was scrolled
+ * (a `layoutId` measured it against the page and came in from far above or below). The CSS is
+ * `pw-tab-pill` in app/globals.css. Returns the ref for the tabs.
+ */
+function useTabPill(screen: Screen | null) {
+  const tabs = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (tabs.current) placePill(tabs.current);
+  }, [screen]);
+  // Fonts arriving or the language changing resize the tabs: the pill follows, without a slide.
+  // One observer for good: a new one reports at once, and that would stop every slide.
+  useEffect(() => {
+    const nav = tabs.current;
+    if (!nav) return;
+    const resized = new ResizeObserver(() => {
+      nav.dataset.still = "";
+      placePill(nav);
+      requestAnimationFrame(() => delete nav.dataset.still);
+    });
+    resized.observe(nav);
+    return () => resized.disconnect();
+  }, []);
+  return tabs;
+}
+
+function placePill(nav: HTMLElement) {
+  const tab = nav.querySelector<HTMLElement>('a[aria-current="page"]');
+  nav.dataset.pill = tab ? "on" : "off";
+  if (!tab) return;
+  const right = nav.clientWidth - tab.offsetLeft - tab.offsetWidth;
+  nav.style.setProperty("--pill-left", `${tab.offsetLeft}px`);
+  nav.style.setProperty("--pill-right", `${right}px`);
+}
+
+/** The part of the Navigation API's event used here; TypeScript's DOM types don't have it yet. */
+interface NavigateEvent extends Event {
+  navigationType: "push" | "replace" | "reload" | "traverse";
+  hasUAVisualTransition?: boolean;
+}
+
+/**
+ * Whether the screen is changing because of the browser's back or forward button. React skips
+ * view transitions there, so the screen slides another way. Not when the browser already moved
+ * the page itself (iOS and Android swipe back), nor when it cannot say whether it did.
+ *
+ * `popstate` is too late: the router has changed the screen by the time it gets here.
+ */
+function useWentBack(): () => boolean {
+  const back = useRef(false);
+  useEffect(() => {
+    const navigation = (window as { navigation?: EventTarget }).navigation;
+    const onNavigate = (event: Event) => {
+      const { navigationType, hasUAVisualTransition } = event as NavigateEvent;
+      back.current = navigationType === "traverse" && hasUAVisualTransition === false;
+    };
+    navigation?.addEventListener("navigate", onNavigate);
+    return () => navigation?.removeEventListener("navigate", onNavigate);
+  }, []);
+  return useCallback(() => back.current, []);
+}
+
+/**
+ * When a screen goes and takes the focus with it (a day opened from the week board, the browser's
+ * back and forward), the focus goes to the new screen's heading, so it is read out and the
+ * keyboard carries on from there. A tab that was pressed is still there, and keeps it.
+ */
+function useFocusOnArrival(screen: Screen | null) {
+  const last = useRef(screen);
+  useEffect(() => {
+    if (last.current === screen) return;
+    last.current = screen;
+    const focused = document.activeElement;
+    // Outside the screens (a tab), it is still there. Asked first: it costs no layout.
+    if (focused && focused !== document.body && !focused.closest("#main")) return;
+    if (focused?.closest("#main") && focused.getClientRects().length > 0) return;
+    // Next.js keeps the screens you leave, hidden, and what slides out is an inert copy
+    // (swap-slide.tsx): the heading is the one that shows and can take the focus.
+    const headings = document.querySelectorAll<HTMLElement>("#main h1[tabindex]");
+    [...headings]
+      .find((heading) => heading.getClientRects().length > 0 && !heading.closest("[inert]"))
+      ?.focus({ preventScroll: true });
+  }, [screen]);
 }
 
 function LoadingWeek({ label }: { label: string }) {

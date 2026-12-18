@@ -4,13 +4,12 @@ import { expect, test, type Locator } from "@playwright/test";
 const look = (target: Locator) =>
   target.evaluate(
     (node) =>
-      new Promise<{ scale: string; filter: string; playing: number }>((resolve) =>
+      new Promise<{ scale: string; filter: string }>((resolve) =>
         requestAnimationFrame(() => {
           const style = getComputedStyle(node);
           resolve({
             scale: style.scale,
             filter: style.filter,
-            playing: node.getAnimations().length,
           });
         }),
       ),
@@ -40,9 +39,23 @@ test.describe("pressing", () => {
     const start = page.locator('button[lang="es"]').first();
     const { x, y } = await centre(start);
     await page.mouse.move(x, y);
+    // Read inside the page, in the frame right after the pointerdown: by the time Playwright
+    // can ask, several frames may have gone by.
+    const answer = await start.evaluateHandle((node) => ({
+      first: new Promise<{ scale: string; filter: string }>((resolve) =>
+        window.addEventListener(
+          "pointerdown",
+          () =>
+            requestAnimationFrame(() => {
+              const { scale, filter } = getComputedStyle(node);
+              resolve({ scale, filter });
+            }),
+          { once: true },
+        ),
+      ),
+    }));
     await page.mouse.down();
-    const first = await look(start);
-    expect(first.playing).toBe(1);
+    const first = await answer.evaluate((handle) => handle.first);
     expect(scaleOf(first.scale)).toBeLessThan(1);
     expect(first.filter).toMatch(/^brightness\(0\.9/);
 

@@ -1,4 +1,4 @@
-import { sequentialIds, type Doc, type Operation } from "@tukkteam/modules";
+import { emptyDoc, sequentialIds, type Doc, type Operation } from "@tukkteam/modules";
 import type { Agenda } from "./agenda/module";
 import type { Fuel } from "./fuel/module";
 import { agenda, fuel, kernel, notes, train } from "./index";
@@ -26,8 +26,7 @@ export function week(build?: (data: WeekData) => void): Doc {
   };
   build?.(data);
   return {
-    schemaVersion: 2,
-    layout: [...SCREEN],
+    ...emptyDoc(SCREEN),
     modules: {
       agenda: { v: 1, data: data.agenda },
       train: { v: 1, data: data.train },

@@ -1,21 +1,26 @@
 import { z } from "zod";
 import { MODULE_ID_PATTERN, type ModuleId } from "./module";
+import { GRID_COLUMNS, MAX_HEIGHT, MAX_ROW, stack, type Place } from "./grid";
 
 /**
  * The document: one JSON value per person, made of modules.
  *
  *     {
- *       "schemaVersion": 2,
- *       "layout": ["agenda", "habits"],          // modules on screen, in order
+ *       "schemaVersion": 3,
+ *       "layout": [                              // modules on screen, on a grid of 4 columns
+ *         { "module": "agenda", "x": 0, "y": 0, "w": 4, "h": 3 },
+ *         { "module": "habits", "x": 0, "y": 3, "w": 2, "h": 2 }
+ *       ],
  *       "modules": {
  *         "agenda": { "v": 1, "data": { … } },   // each module's data and its version
  *         "fuel":   { "v": 1, "data": { … } }    // kept after it leaves the screen
  *       }
  *     }
  *
- * The kernel owns this envelope; what is inside each `data` belongs to its module.
+ * The kernel owns this envelope; what is inside each `data` belongs to its module. Version 2
+ * had `layout` as a plain list of ids, in order; the kernel still reads it (see `upgradeV2`).
  */
-export const DOC_VERSION = 2;
+export const DOC_VERSION = 3;
 
 /** At most this many modules on one screen. */
 export const MAX_LAYOUT = 24;
@@ -30,9 +35,37 @@ export const ModuleEntrySchema = z
   })
   .strict();
 
+/**
+ * Where a module sits: its column `x` (0 is the left) and row `y` (0 is the top), and how many
+ * columns and rows it takes. What a JSON Schema cannot say (that it fits in the width, that two
+ * never overlap, that a module is placed once) the kernel puts right when it reads a document.
+ */
+export const PlaceSchema = z
+  .object({
+    module: ModuleIdSchema,
+    x: z
+      .number()
+      .int()
+      .min(0)
+      .max(GRID_COLUMNS - 1),
+    y: z.number().int().min(0).max(MAX_ROW),
+    w: z.number().int().min(1).max(GRID_COLUMNS),
+    h: z.number().int().min(1).max(MAX_HEIGHT),
+  })
+  .strict();
+
 export const DocSchema = z
   .object({
     schemaVersion: z.literal(DOC_VERSION),
+    layout: z.array(PlaceSchema).max(MAX_LAYOUT),
+    modules: z.record(ModuleIdSchema, ModuleEntrySchema),
+  })
+  .strict();
+
+/** The envelope before the grid: `layout` was the ids on screen, in order. */
+export const DocV2Schema = z
+  .object({
+    schemaVersion: z.literal(2),
     layout: z.array(ModuleIdSchema).max(MAX_LAYOUT),
     modules: z.record(ModuleIdSchema, ModuleEntrySchema),
   })
@@ -45,8 +78,25 @@ export interface ModuleEntry {
 
 export interface Doc {
   schemaVersion: typeof DOC_VERSION;
+  layout: Place[];
+  modules: Record<ModuleId, ModuleEntry>;
+}
+
+/** A document as version 2 wrote it. */
+export interface DocV2 {
+  schemaVersion: 2;
   layout: ModuleId[];
   modules: Record<ModuleId, ModuleEntry>;
+}
+
+/** The ids of the modules on screen, in reading order: row by row, left to right. */
+export function layoutIds(doc: Pick<Doc, "layout">): ModuleId[] {
+  return [...doc.layout].sort((a, b) => a.y - b.y || a.x - b.x).map((place) => place.module);
+}
+
+/** Whether a module is on screen. */
+export function isOnScreen(doc: Pick<Doc, "layout">, id: ModuleId): boolean {
+  return doc.layout.some((place) => place.module === id);
 }
 
 /**
@@ -82,8 +132,18 @@ export function sameJson(a: unknown, b: unknown): boolean {
   );
 }
 
-export function emptyDoc(layout: readonly ModuleId[] = []): Doc {
-  return { schemaVersion: DOC_VERSION, layout: [...layout], modules: {} };
+/**
+ * A document with nothing in it. Modules named by id are stacked top to bottom, full width, at
+ * the default height; places are taken as given.
+ */
+export function emptyDoc(layout: readonly (ModuleId | Place)[] = []): Doc {
+  const given = layout.filter((item): item is Place => typeof item !== "string");
+  const ids = layout.filter((item): item is ModuleId => typeof item === "string");
+  return {
+    schemaVersion: DOC_VERSION,
+    layout: [...given.map((place) => ({ ...place })), ...stack(ids, () => undefined, given)],
+    modules: {},
+  };
 }
 
 /**

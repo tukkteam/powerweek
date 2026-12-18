@@ -1,4 +1,4 @@
-import { compact, emptyDoc, type Doc } from "@tukkteam/modules";
+import { compact, type DocV2 } from "@tukkteam/modules";
 import { z } from "zod";
 
 /**
@@ -270,7 +270,7 @@ const eachDay = <T>(make: (day: DayKey) => T) =>
  * Someone with anything planned keeps the three modules they had (plus Notes when a day has a
  * note). A blank week becomes a blank document: that person chooses their modules.
  */
-export function upgradeV1(raw: unknown): Doc | null {
+export function upgradeV1(raw: unknown): DocV2 | null {
   // Only a plan that validates whole is upgraded. Guessing at a damaged one would drop the days
   // that do not validate, and the first save afterwards would make that loss permanent.
   const strict = PlanDocSchema.safeParse(raw);
@@ -284,7 +284,8 @@ export function upgradeV1(raw: unknown): Doc | null {
       const d = plan.days[day];
       return d.agenda.length > 0 || d.workout !== null || d.meals.length > 0 || d.menu;
     });
-  const doc = emptyDoc();
+  // A version 2 envelope: the kernel lays its list out on the grid, as it does any other.
+  const doc: DocV2 = { schemaVersion: 2, layout: [], modules: {} };
   if (!used) return doc;
 
   doc.layout = ["agenda", "fuel", "train"];

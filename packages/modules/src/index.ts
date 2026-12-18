@@ -3,5 +3,6 @@ export * from "./doc";
 export * from "./kernel";
 export * from "./assistant";
 export * from "./fields";
-export { layoutOperations } from "./layout";
+export { layoutOperations, describeScreen } from "./layout";
+export * from "./grid";
 export { newId, sequentialIds } from "./ids";

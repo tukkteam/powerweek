@@ -1,4 +1,5 @@
 import type { Doc } from "./doc";
+import { DEFAULT_SIZE, GRID_COLUMNS, MAX_HEIGHT } from "./grid";
 import { createKernel, type Kernel, type KernelConfig } from "./kernel";
 import { sequentialIds } from "./ids";
 import {
@@ -41,6 +42,21 @@ export function checkModule(module: AnyModule, options: CheckOptions): string[] 
   if (!Number.isInteger(module.version) || module.version < 1) say("version must be 1 or more");
   if (!module.tone) say("tone is empty");
   if (!module.icon) say("icon is empty");
+  const checkSize = (name: string, { w, h }: { w: number; h: number }) => {
+    if (!Number.isInteger(w) || w < 1 || w > GRID_COLUMNS)
+      say(`${name}.w must be a whole number of columns from 1 to ${GRID_COLUMNS}`);
+    if (!Number.isInteger(h) || h < 1 || h > MAX_HEIGHT)
+      say(`${name}.h must be a whole number of rows from 1 to ${MAX_HEIGHT}`);
+  };
+  if (module.size) checkSize("size", module.size);
+  if (module.minSize) checkSize("minSize", module.minSize);
+  if (module.maxSize) checkSize("maxSize", module.maxSize);
+  const min = module.minSize ?? { w: 1, h: 1 };
+  const max = module.maxSize ?? { w: GRID_COLUMNS, h: MAX_HEIGHT };
+  if (min.w > max.w || min.h > max.h) say("minSize must not be larger than maxSize");
+  const own = module.size ?? DEFAULT_SIZE;
+  if (own.w < min.w || own.h < min.h || own.w > max.w || own.h > max.h)
+    say(`size (${own.w}×${own.h}) must be within minSize and maxSize`);
 
   // Strings
   const shapes = new Map<string, string>();

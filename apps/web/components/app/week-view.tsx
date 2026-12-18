@@ -22,7 +22,9 @@ import {
 } from "react";
 import { useApp } from "@/components/app/app-provider";
 import { ModuleBoundary } from "@/components/app/module-boundary";
+import { ModuleCount } from "@/components/app/module-count";
 import { ModuleDesk } from "@/components/app/module-desk";
+import { slideTo } from "@/components/app/page-slide";
 import { relationOf, useNowMinutes } from "@/components/app/use-day-clock";
 import { useDialogMotion } from "@/components/app/use-dialog-motion";
 import { useLongPress } from "@/components/app/use-long-press";
@@ -79,7 +81,7 @@ export function WeekView() {
   const open = useCallback(
     (day: DayKey) => {
       selectDay(day);
-      router.push(`/${lang}/app`);
+      router.push(`/${lang}/app`, { transitionTypes: slideTo("week", "today") });
     },
     [selectDay, router, lang],
   );
@@ -118,7 +120,7 @@ export function WeekView() {
   if (shown.length === 0)
     return (
       <ModuleDesk
-        key={doc.layout.join(" ")}
+        key={JSON.stringify(doc.layout)}
         doc={doc}
         busy={thinking}
         onDone={(order) => {
@@ -138,12 +140,16 @@ export function WeekView() {
           <p className="type-label text-ink-muted">
             {dict.app.weekEyebrow(isoWeek(today.isoDate), dateRange(dates.mon, dates.sun, lang))}
           </p>
-          <h1 className="type-display">{dict.app.weekTitle}</h1>
+          <h1 tabIndex={-1} className="type-display outline-none">
+            {dict.app.weekTitle}
+          </h1>
           <ul className="flex flex-wrap gap-x-4 gap-y-1">
             {summaries(shown, null).map((summary) => (
-              <Total key={summary.id} tone={summary.tone}>
-                {summary.text}
-              </Total>
+              <li key={summary.id}>
+                <ModuleCount module={summary.id} tone={summary.tone}>
+                  {summary.text}
+                </ModuleCount>
+              </li>
             ))}
           </ul>
           <p className="type-caption hidden text-ink-muted [@media(hover:none)]:block">
@@ -240,15 +246,6 @@ function DayPeek({ entry, dayKey, title }: { entry: Shown; dayKey: DayKey; title
   );
 }
 
-function Total({ tone, children }: { tone: string; children: ReactNode }) {
-  return (
-    <li className="type-caption flex items-center gap-1.5 text-ink-muted" style={toneStyle(tone)}>
-      <span className="size-2 rounded-full bg-tone" aria-hidden="true" />
-      {children}
-    </li>
-  );
-}
-
 function DayRow({
   dayKey,
   columns,
@@ -286,7 +283,7 @@ function DayRow({
     <li id={`day-${dayKey}`} className="scroll-mt-24">
       <article
         aria-label={name}
-        className={`grid gap-3 rounded-[20px] border p-3 sm:p-4 lg:grid-cols-[10.5rem_minmax(0,1fr)] lg:gap-4 ${
+        className={`grid grid-cols-[minmax(0,1fr)] gap-3 rounded-[20px] border p-3 sm:p-4 lg:grid-cols-[10.5rem_minmax(0,1fr)] lg:gap-4 ${
           isToday ? "border-volt-ink bg-surface-raised" : "border-line bg-surface"
         }`}
       >
@@ -309,7 +306,7 @@ function DayRow({
               {isToday ? ` · ${dict.app.navToday}` : ""}
             </span>
           </span>
-          <span className="flex w-24 shrink-0 flex-col gap-2 lg:w-full">
+          <span className="flex w-24 min-w-6 flex-col gap-2 lg:w-full">
             <span aria-hidden="true" className="block h-1.5 overflow-hidden rounded-full bg-ink/10">
               <span
                 className="pw-fill block h-full rounded-full bg-volt-ink"
@@ -334,7 +331,7 @@ function DayRow({
           </button>
         ) : (
           <div
-            className="grid gap-2.5 md:[grid-template-columns:var(--columns)]"
+            className="grid grid-cols-[minmax(0,1fr)] gap-2.5 md:[grid-template-columns:var(--columns)]"
             style={{ "--columns": template } as CSSProperties}
           >
             {columns.map((entry, index) => {
@@ -502,7 +499,10 @@ function PeekSheet({
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      onClose={(event) => {
+        // Not when a dialog opened inside this one closes (React passes that on).
+        if (event.target === event.currentTarget) onClose();
+      }}
       className="mx-auto mt-auto mb-0 max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-b-0 border-line bg-surface-raised p-0 text-ink shadow-float sm:mb-auto sm:rounded-3xl sm:border-b"
     >
       {peek && entry ? (

@@ -5,6 +5,8 @@ import type { MealSlot } from "./module";
 
 export interface FuelMessages extends ModuleMessages {
   empty: string;
+  /** A day with nothing planned, in one line. */
+  none: string;
   summary: (n: number) => string;
   slots: Record<MealSlot, string>;
   planned: (n: number, total: number) => string;
@@ -37,6 +39,7 @@ export const messages: Record<Locale, FuelMessages> = {
     description: "Desayuno, comida, cena y picoteo, con opciones para elegir cada día.",
     example: "Entre semana desayuno avena con plátano",
     empty: "Sin comidas. Prueba: «el viernes ceno salmón con verduras».",
+    none: "Sin comidas",
     summary: (n) => plural(n, "1 comida", "# comidas"),
     slots: { breakfast: "Desayuno", lunch: "Comida", snack: "Picoteo", dinner: "Cena" },
     planned: (n, total) => `${n}/${total}`,
@@ -67,6 +70,7 @@ export const messages: Record<Locale, FuelMessages> = {
     description: "Breakfast, lunch, dinner and snacks, with options to choose from each day.",
     example: "Oatmeal with banana for breakfast on weekdays",
     empty: "No meals. Try: “salmon and veggies for dinner on Friday”.",
+    none: "No meals",
     summary: (n) => plural(n, "1 meal", "# meals"),
     slots: { breakfast: "Breakfast", lunch: "Lunch", snack: "Snack", dinner: "Dinner" },
     planned: (n, total) => `${n}/${total}`,

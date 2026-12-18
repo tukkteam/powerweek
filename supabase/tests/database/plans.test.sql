@@ -2,7 +2,7 @@
 -- Run locally with `supabase test db` (needs Docker); CI runs them on every PR.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(45);
+select plan(55);
 
 -- Two users. The auth trigger must give each a profile, an empty plan and a seed revision.
 insert into auth.users (id, email, raw_user_meta_data)
@@ -43,8 +43,35 @@ select ok(
   'the envelope has no other keys'
 );
 select ok(
-  not public.plan_doc_is_valid('{"schemaVersion":3,"layout":[],"modules":{}}'::jsonb),
+  not public.plan_doc_is_valid('{"schemaVersion":4,"layout":[],"modules":{}}'::jsonb),
   'unknown schema versions are rejected'
+);
+
+-- The panel on a grid (version 3): each module with its box.
+select ok(
+  public.plan_doc_is_valid('{"schemaVersion":3,"layout":[{"module":"agenda","x":0,"y":0,"w":4,"h":3},{"module":"my-habits","x":2,"y":3,"w":2,"h":2}],"modules":{"agenda":{"v":1,"data":{"days":{}}}}}'::jsonb),
+  'a document with modules placed on the grid is valid'
+);
+select ok(public.plan_doc_is_valid('{"schemaVersion":3,"layout":[],"modules":{}}'::jsonb), 'a blank grid is valid');
+select ok(
+  not public.plan_doc_is_valid('{"schemaVersion":3,"layout":["agenda"],"modules":{}}'::jsonb),
+  'a version 3 layout is boxes, not ids'
+);
+select ok(
+  not public.plan_doc_is_valid('{"schemaVersion":3,"layout":[{"module":"agenda","x":4,"y":0,"w":1,"h":1}],"modules":{}}'::jsonb),
+  'a box starts inside the four columns'
+);
+select ok(
+  not public.plan_doc_is_valid('{"schemaVersion":3,"layout":[{"module":"agenda","x":0,"y":0,"w":5,"h":9}],"modules":{}}'::jsonb),
+  'a box is at most four columns wide and eight rows tall'
+);
+select ok(
+  not public.plan_doc_is_valid('{"schemaVersion":3,"layout":[{"module":"agenda","x":0,"y":192,"w":4,"h":1}],"modules":{}}'::jsonb),
+  'a box starts on one of the 192 rows'
+);
+select ok(
+  not public.plan_doc_is_valid('{"schemaVersion":3,"layout":[{"module":"agenda","x":0,"y":0,"w":4,"h":3,"z":1}],"modules":{}}'::jsonb),
+  'a box has no other keys'
 );
 select is(public.plan_doc_version('{"days":{}}'::jsonb), 1, 'a document without schemaVersion counts as version 1');
 
@@ -101,6 +128,16 @@ select throws_ok(
 );
 select is(public.undo_plan(4), 5, 'undo still works across the upgrade');
 select is((select public.plan_doc_version(doc) from public.plans), 1, 'undo may restore a version 1 plan');
+select is(
+  public.save_plan('{"schemaVersion":3,"layout":[{"module":"agenda","x":0,"y":0,"w":4,"h":3}],"modules":{}}'::jsonb, 5, 'manual'),
+  6,
+  'a plan can be saved on the grid'
+);
+select throws_ok(
+  $$ select public.save_plan('{"schemaVersion":2,"layout":["agenda"],"modules":{}}'::jsonb, 6, 'manual') $$,
+  'PW001', 'client_outdated', 'an app from before the grid cannot overwrite a plan on the grid'
+);
+select is((select public.plan_doc_version(doc) from public.plans), 3, 'the plan stays on the grid');
 
 select throws_ok(
   $$ update public.plans set version = 99 $$,

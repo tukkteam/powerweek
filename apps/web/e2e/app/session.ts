@@ -41,3 +41,23 @@ export function cardOrder(page: Page): Promise<string[]> {
     .locator('[id^="module-"]')
     .evaluateAll((cards) => cards.map((card) => card.id.replace("module-", "")));
 }
+
+/** Each module's box on the Today grid, as "column,row,width,height", counted from 1. */
+export function cardBoxes(page: Page): Promise<Record<string, string>> {
+  return page.locator('[id^="module-"]').evaluateAll((cards) =>
+    Object.fromEntries(
+      cards.map((card) => {
+        // While arranging, the card sits in a list item that holds its box.
+        const style = getComputedStyle(card.closest("li") ?? card);
+        const span = (end: string) => Number(end.replace("span ", ""));
+        const box = [
+          Number(style.gridColumnStart),
+          Number(style.gridRowStart),
+          span(style.gridColumnEnd),
+          span(style.gridRowEnd),
+        ];
+        return [card.id.replace("module-", ""), box.join(",")];
+      }),
+    ),
+  );
+}

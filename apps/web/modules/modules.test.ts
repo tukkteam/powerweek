@@ -1,4 +1,4 @@
-import { manifestOf, systemPrompt, userPrompt } from "@tukkteam/modules";
+import { layoutIds, manifestOf, systemPrompt, userPrompt } from "@tukkteam/modules";
 import { checkModule } from "@tukkteam/modules/testing";
 import { weekLoads } from "@tukkteam/modules/week";
 import { describe, expect, it } from "vitest";
@@ -127,8 +127,15 @@ describe("plans from before modules", () => {
 
   it("become a document made of modules, losing nothing", () => {
     const doc = open(v1);
-    expect(doc.schemaVersion).toBe(2);
-    expect(doc.layout).toEqual(["agenda", "fuel", "train", "notes"]);
+    expect(doc.schemaVersion).toBe(3);
+    expect(layoutIds(doc)).toEqual(["agenda", "fuel", "train", "notes"]);
+    // One column, full width, each module at its own height: the screen it had on a phone.
+    expect(doc.layout.map(({ x, y, w, h }) => [x, y, w, h])).toEqual([
+      [0, 0, 4, 3],
+      [0, 3, 4, 4],
+      [0, 7, 4, 5],
+      [0, 12, 4, 2],
+    ]);
     expect([...kernel.unreadable(doc)]).toEqual([]);
     const state = read(doc);
     expect(state.agenda.days.mon).toEqual(v1.days.mon.agenda);
@@ -143,14 +150,14 @@ describe("plans from before modules", () => {
   it("leave Notes off the screen when no day has a note", () => {
     const plain = structuredClone(v1);
     delete (plain.days.mon as { note?: string }).note;
-    expect(open(plain).layout).toEqual(["agenda", "fuel", "train"]);
+    expect(layoutIds(open(plain))).toEqual(["agenda", "fuel", "train"]);
   });
 
   it("start blank when nothing was planned, so the person chooses their modules", () => {
     const blank = structuredClone(v1);
     blank.days.mon = { agenda: [], workout: null, meals: [] } as never;
     delete (blank as { menu?: unknown }).menu;
-    expect(kernel.read(blank)).toEqual({ schemaVersion: 2, layout: [], modules: {} });
+    expect(kernel.read(blank)).toEqual({ schemaVersion: 3, layout: [], modules: {} });
   });
 
   it("are refused when they do not validate whole, rather than guessed at", () => {
@@ -161,7 +168,7 @@ describe("plans from before modules", () => {
     expect(upgradeV1(damaged)).toBeNull();
     expect(kernel.read(damaged)).toBeNull();
     expect(upgradeV1({ schemaVersion: 3 })).toBeNull();
-    expect(kernel.read({ schemaVersion: 3, layout: [], modules: {} })).toBeNull();
+    expect(kernel.read({ schemaVersion: 4, layout: [], modules: {} })).toBeNull();
   });
 });
 

@@ -211,6 +211,7 @@ export const habits = defineWeekModule<Habits, HabitsMessages>({
   author: "PowerWeek",
   tone: "teal",
   icon: "repeat",
+  size: { w: 2, h: 2 },
   messages,
   schema: HabitsSchema,
   empty: () => ({ items: [] }),

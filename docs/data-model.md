@@ -10,9 +10,14 @@ The document is an envelope of modules ([ADR 0010](adr/0010-modules.md)):
 
 ```jsonc
 {
-  "schemaVersion": 2,
-  // The modules on screen, in the person's order.
-  "layout": ["agenda", "fuel", "train"],
+  "schemaVersion": 3,
+  // The modules on screen, each in its box on a grid of 4 columns: column x and row y of its
+  // top left cell (from 0), and how many columns and rows it takes. See ADR 0014.
+  "layout": [
+    { "module": "agenda", "x": 0, "y": 0, "w": 4, "h": 3 },
+    { "module": "fuel", "x": 0, "y": 3, "w": 4, "h": 4 },
+    { "module": "train", "x": 0, "y": 7, "w": 4, "h": 5 },
+  ],
   // The data of every module the person has used, each with the version of its shape.
   // A module that is taken off the screen keeps its entry.
   "modules": {
@@ -69,7 +74,9 @@ The document is an envelope of modules ([ADR 0010](adr/0010-modules.md)):
 
 **Who checks what.** The envelope is defined in [`packages/modules/src/doc.ts`](../packages/modules/src/doc.ts) (zod) and exported as JSON Schema ([`packages/modules/schema/doc.schema.json`](../packages/modules/schema/doc.schema.json)). Postgres enforces it with `CHECK (plan_doc_is_valid(doc))` using `pg_jsonschema`, plus a 1 MB limit; `apps/web/modules/schema.test.ts` fails if the zod schema, the committed JSON Schema and the latest migration drift apart. What is inside each `data` is defined by its module (`apps/web/modules/<id>/module.ts`) and checked by the kernel before every save, so a new module needs no migration.
 
-**Plans from before modules** have `schemaVersion: 1` and three fixed categories per day. They stay valid in the database; the app upgrades one when it reads it ([`legacy/plan-v1.ts`](../apps/web/modules/legacy/plan-v1.ts)) and saves it as version 2 with the person's next change. `save_plan` refuses to replace a document with an older `schemaVersion`, so an app from before modules cannot overwrite a version 2 plan. A version 1 plan that does not validate whole is not upgraded piece by piece: the app reports that it cannot read it and saves nothing.
+**Plans from before modules** have `schemaVersion: 1` and three fixed categories per day. They stay valid in the database; the app upgrades one when it reads it ([`legacy/plan-v1.ts`](../apps/web/modules/legacy/plan-v1.ts)) and saves it as version 3 with the person's next change. `save_plan` refuses to replace a document with an older `schemaVersion`, so an app from before modules cannot overwrite a newer plan.
+
+**Plans from before the grid** have `schemaVersion: 2` and `layout` as a list of ids in order. The kernel reads that list as one column in the same order, each module full width at its own height, and the plan is saved as version 3 with its next change; from then on an app from before the grid cannot overwrite it and asks for a reload instead. Boxes that overlap or leave the grid are put right on reading, moving down what overlaps. A version 1 plan that does not validate whole is not upgraded piece by piece: the app reports that it cannot read it and saves nothing.
 
 **Agenda.** Up to 40 items per day, titles up to 140 characters; timed items are sorted by time, untimed ones keep their order at the end.
 

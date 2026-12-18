@@ -1,4 +1,4 @@
-import type { Json, ModuleMessages, Operation } from "@tukkteam/modules";
+import type { Json, ModuleMessages, Operation, Size } from "@tukkteam/modules";
 import type { DayKey, DayRelation } from "@tukkteam/modules/week";
 import type { ComponentType } from "react";
 import type { Locale } from "@/lib/i18n/config";
@@ -42,6 +42,12 @@ export interface CardProps<State, Msg extends ModuleMessages = ModuleMessages> e
 > {
   /** Whether `day` is before, on or after today. */
   relation: DayRelation;
+  /**
+   * The box the card has on the panel's grid, in columns and rows: any size from the module's
+   * `minSize` to its `maxSize`. Lay the card out by its room in pixels (`useRoom`), not by cells:
+   * two columns are 184 px wide on a phone and 608 on a desktop.
+   */
+  size: Size;
   /** The minute of the day when `day` is today; null otherwise. */
   now: number | null;
   /**
@@ -58,11 +64,45 @@ export interface CardProps<State, Msg extends ModuleMessages = ModuleMessages> e
   focus: { id: string; nonce: number } | null;
 }
 
+/**
+ * A module at a glance: what its card shows in one column of a phone or one row of the grid,
+ * where there is room for one fact. The host draws it the same way for every module (a small
+ * square, a strip, or a tower) and opens the whole module when it is tapped.
+ */
+export interface Glance {
+  /** The one fact, as short as it gets: "3", "16:30", "2/4". */
+  value: string;
+  /** What the value is, in a word or two: "activities", "Dentist". */
+  label: string;
+  /** How far along the day's thing is, from 0 to 1: a ring around the icon, or a bar. */
+  progress?: number;
+  /** Whether it is all done: the value takes the module's tone. */
+  done?: boolean;
+  /** A few short lines, most important first, for a strip or a tower with room: "09:00 Work". */
+  lines?: string[];
+  /** Words instead of a value (a note): shown as text, as much as fits. */
+  text?: string;
+  /**
+   * The day in one line, where the days ahead list it: "07:00 · Leg day · 6 exercises". Left out,
+   * they show its text, its lines, or its label.
+   */
+  summary?: string;
+}
+
 export interface ModuleViews<State, Msg extends ModuleMessages = ModuleMessages> {
-  /** The module on the Today screen: the whole card, with its own editors. */
+  /**
+   * The module on the Today screen: the whole card, with its own editors. It fills the box the
+   * module has on the panel's grid, whatever its size, and shows more of the module the more
+   * room it has: read the room with `useRoom` and lay lists out with `FitList` (docs/modules.md,
+   * "Every size"). In the smallest boxes the host draws `glance` instead. Opened whole, in a
+   * sheet, the card has no height limit and shows everything.
+   */
   Card: ComponentType<CardProps<State, Msg>>;
-  /** Columns the card takes on wide screens. */
-  span?: 1 | 2;
+  /**
+   * The module at a glance (see `Glance`), for the smallest boxes. Left out, the host shows the
+   * module's week summary for the day.
+   */
+  glance?(props: CardProps<State, Msg>): Glance;
   /**
    * One day of the module in the week board. Left out, the module has no column there. It is
    * drawn inside a button that opens the day, so it holds text and spans only: nothing to press.
