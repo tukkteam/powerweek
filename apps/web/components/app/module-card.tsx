@@ -156,8 +156,10 @@ export function ModuleCard({
 
 /**
  * What a card holds, in the room its box leaves: a flex column. A card plans what it shows so
- * that nothing overflows (lib/room.ts); should something still not fit, it scrolls here and the
- * edge that hides more fades out, rather than being cut.
+ * that nothing overflows (lib/room.ts); should something still not fit, the edge that hides more
+ * fades out, and the whole module, one tap away, has it all. It never scrolls by wheel or finger:
+ * over a card or beside it, the page is what moves. (Not even `overscroll-contain` without
+ * scrolling: Chrome stops the page there although there is nothing to scroll.)
  */
 export function CardBody({
   className = "",
@@ -198,7 +200,7 @@ export function CardBody({
   return (
     <div
       ref={ref}
-      className={`pw-card-body -mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-1 ${className}`}
+      className={`pw-card-body -mx-1 flex min-h-0 flex-1 flex-col overflow-y-hidden px-1 ${className}`}
     >
       {children}
     </div>

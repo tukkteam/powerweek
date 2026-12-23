@@ -273,7 +273,7 @@ The house style: prefer a bar to a number, and a number to a sentence.
 
 ## Every size
 
-A person may give a module any box from one cell to the whole width eight rows down: 32 sizes, from 86 × 88 px on a phone to 1232 × 816 px on a desktop. Its card must make good use of every one. That does not mean drawing the same thing larger or smaller: **a bigger box shows more before it shows larger**, and a smaller one keeps what matters most and leaves the rest to the whole module, one tap away. **Nothing scrolls inside a card.**
+A person may give a module any box from one cell to the whole width eight rows down: 32 sizes, from 86 × 88 px on a phone to 1232 × 816 px on a desktop. Its card must make good use of every one. That does not mean drawing the same thing larger or smaller: **a bigger box shows more before it shows larger**, and a smaller one keeps what matters most and leaves the rest to the whole module, one tap away. **Nothing scrolls inside a card:** the wheel and the finger always move the page.
 
 The rules below, and the pieces that carry them out, are the same for every module. A new module, whoever writes it, gets most of this by declaring a few densities, a glance and a summary.
 

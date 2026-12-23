@@ -118,3 +118,16 @@ test.describe("cards at every size", () => {
     await expect.poll(() => anyScrolls(page)).toBe(false);
   });
 });
+
+test("the wheel scrolls the page, also over a card", async ({ app: page, isMobile }) => {
+  test.skip(isMobile, "A phone has no wheel.");
+  await startWith(page, ["Comidas", "Agenda"]);
+  for (const id of ["fuel", "agenda"]) {
+    const card = page.locator(`#module-${id}`);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await card.hover({ position: { x: 60, y: 120 } });
+    const before = await page.evaluate(() => window.scrollY);
+    await page.mouse.wheel(0, 120);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before + 60);
+  }
+});
