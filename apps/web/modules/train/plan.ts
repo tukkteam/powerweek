@@ -6,21 +6,36 @@
  *
  * With tiles, the muscle map goes beside them or above them when there is room left. Of the column
  * counts that fit them all, the one with the largest tiles wins (the most columns, when they tie):
- * once everything shows, extra room makes them larger, up to `max`.
+ * once everything shows, extra room makes them larger, up to `max`, which keeps a tile no taller
+ * than the muscle map beside it. Tiles one under the other show less than the list they replace
+ * (no sets, no muscle map, no days ahead), so in a box the height of the card, tiles need two in a
+ * row; a workout of one exercise is the exception.
  *
  * Everything is in pixels, measured on the card: two columns of the grid are 175 px on a phone and
  * 600 px on a desktop, so cells say nothing about what fits.
  */
 
 /**
- * A tile's width: never narrower than `min`, so a figure stays legible. It grows only once every
- * tile fits, and never past `max`.
+ * The muscle map: beside the tiles it takes this width and about `tall` in height (the figures,
+ * 160 px, and a caption of two lines); above them, this height.
  */
-export const TILE = { min: 128, max: 240, gap: 10, text: 90 } as const;
+export const MAP = { side: 144, top: 112, gap: 16, sideHeight: 176, tall: 212 } as const;
+
+/** Below its figure (4:3), a tile holds the exercise's name and its sets in this height. */
+const TILE_TEXT = 90;
+
+/**
+ * A tile's width: never narrower than `min`, so a figure stays legible. It grows only once every
+ * tile fits, and never past `max`: a tile as tall as the muscle map.
+ */
+export const TILE = {
+  min: 128,
+  max: Math.floor((MAP.tall - TILE_TEXT) / 0.75),
+  gap: 10,
+  text: TILE_TEXT,
+} as const;
 /** A tile this wide reads well: the muscle map never makes tiles narrower than this. */
-const COMFORTABLE = 168;
-/** The muscle map: beside the tiles it takes this width; above them, this height. */
-export const MAP = { side: 144, top: 112, gap: 16, sideHeight: 176 } as const;
+const COMFORTABLE = 160;
 
 export interface TilePlan {
   /** Columns of tiles. */
@@ -46,7 +61,7 @@ function tiles(count: number, width: number, height: number) {
     return { columns, tile: Math.floor(Math.min(TILE.max, across(columns))) };
   }
   let best: { columns: number; tile: number } | null = null;
-  for (let columns = 1; columns <= most; columns += 1) {
+  for (let columns = Math.min(2, count); columns <= most; columns += 1) {
     const rows = Math.ceil(count / columns);
     const down = ((height - (rows - 1) * TILE.gap) / rows - TILE.text) / 0.75;
     const tile = Math.floor(Math.min(TILE.max, across(columns), down));
