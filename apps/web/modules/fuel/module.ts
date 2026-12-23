@@ -14,9 +14,13 @@ import {
   DAY_KEYS,
   DayKeySchema,
   MINUTES_PER_DAY,
+  TimeSchema,
   dayRecord,
   defineWeekModule,
   eachDay,
+  isDayKey,
+  looseTime,
+  toMinutes,
   type DayKey,
 } from "@tukkteam/modules/week";
 import { z } from "zod";
@@ -68,11 +72,26 @@ export const WeekMenuSchema = z
   })
   .strict();
 
+/** When a day's meals are eaten, by slot, for the slots someone gave a time to. */
+export const DayTimesSchema = z
+  .object({
+    breakfast: TimeSchema.optional(),
+    lunch: TimeSchema.optional(),
+    snack: TimeSchema.optional(),
+    dinner: TimeSchema.optional(),
+  })
+  .strict();
+
 export const FuelDaySchema = z
   .object({
     meals: z.array(MealSchema).max(FUEL_LIMITS.mealsPerDay),
     /** Per-day meal options. */
     menu: DayMenuSchema.optional(),
+    /**
+     * When this weekday's meals are eaten. Optional, slot by slot, and a routine rather than
+     * content: clearing or copying a day leaves it alone.
+     */
+    times: DayTimesSchema.optional(),
   })
   .strict();
 
@@ -140,28 +159,77 @@ export function optionsLabel(options: readonly Pick<MealOption, "title">[]): str
 /** The key under which the option chosen for a slot is recorded for a date. */
 export const pickKey = (slot: MealSlot) => `pick:${slot}`;
 
-/** When each meal is usually eaten, for placing meals on the timeline. */
+/** The key under which having eaten a slot's meal is recorded for a date. */
+export const eatenKey = (slot: MealSlot) => `eaten:${slot}`;
+
+/** A minute of the day for each meal. */
 export type MealTimes = Readonly<Record<MealSlot, number>>;
 
-export const MEAL_TIMES = {
+/**
+ * When meals tend to be eaten, by language. Only ever used to guess which meal comes next for
+ * someone who has not said when they eat; never shown, since a time nobody gave is not a fact.
+ */
+export const USUAL_TIMES = {
   /** Spanish timetable: late lunch and dinner. */
   es: { breakfast: 8 * 60 + 30, lunch: 14 * 60, snack: 17 * 60 + 30, dinner: 21 * 60 },
   en: { breakfast: 7 * 60 + 30, lunch: 12 * 60 + 30, snack: 16 * 60, dinner: 19 * 60 },
 } as const satisfies Record<string, MealTimes>;
 
-export function mealTimes(lang: string): MealTimes {
-  return lang === "en" ? MEAL_TIMES.en : MEAL_TIMES.es;
+/** The least time between a guessed meal and the ones beside it, in minutes. */
+const APART = 60;
+
+/**
+ * The day's times as given, with the missing ones guessed: the usual time, moved to stay after
+ * the meal before it and before the next one given (lunch at 17:00 pushes the snack to 18:00).
+ */
+export function guessTimes(state: Fuel, day: DayKey, lang: string): MealTimes {
+  const usual = lang === "en" ? USUAL_TIMES.en : USUAL_TIMES.es;
+  const given = state.days[day].times ?? {};
+  const out = {} as Record<MealSlot, number>;
+  let before = -APART;
+  MEAL_SLOTS.forEach((slot, index) => {
+    const own = given[slot];
+    if (own) out[slot] = toMinutes(own);
+    else {
+      const next = MEAL_SLOTS.slice(index + 1).find((later) => given[later]);
+      const latest = next ? toMinutes(given[next]!) - APART : MINUTES_PER_DAY;
+      out[slot] = Math.max(before + APART, Math.min(usual[slot], latest));
+    }
+    before = out[slot];
+  });
+  return out;
 }
 
-/** The slot whose time is closest ahead of "now" (or the last one late in the day). */
-export function currentMealSlot(now: number, times: MealTimes): MealSlot {
+/** The slot whose time is closest to "now", going by the midpoint between two meals. */
+export function slotAt(now: number, times: MealTimes): MealSlot {
   for (let i = 0; i < MEAL_SLOTS.length; i += 1) {
     const slot = MEAL_SLOTS[i]!;
     const next = MEAL_SLOTS[i + 1];
-    const boundary = next ? (times[slot] + times[next]) / 2 : MINUTES_PER_DAY;
+    const boundary = next ? (times[slot] + times[next]) / 2 : Infinity;
     if (now < boundary) return slot;
   }
   return "dinner";
+}
+
+/**
+ * The meal that comes next today: the one a card puts first. Someone who ticks their meals off is
+ * followed by what they ticked: the first planned meal after the last one eaten, until the one
+ * after it is due. Otherwise it goes by the clock. Slots with nothing planned are passed over,
+ * unless the whole day is empty. Null once nothing is left to eat.
+ */
+export function nextSlot(
+  slots: Record<MealSlot, SlotPlan>,
+  { now, times, eaten }: { now: number; times: MealTimes; eaten: (slot: MealSlot) => boolean },
+): MealSlot | null {
+  const planned = MEAL_SLOTS.filter((slot) => slots[slot].kind !== "empty");
+  if (planned.length === 0) return slotAt(now, times);
+  const last = MEAL_SLOTS.findLastIndex((slot) => eaten(slot));
+  if (last >= 0) {
+    const left = planned.filter((slot) => MEAL_ORDER[slot] > last);
+    return left.findLast((slot) => times[slot] <= now) ?? left[0] ?? null;
+  }
+  const from = MEAL_ORDER[slotAt(now, times)];
+  return planned.find((slot) => MEAL_ORDER[slot] >= from) ?? null;
 }
 
 function findMeal(state: Fuel, id: string): { day: DayKey; index: number } | null {
@@ -184,6 +252,14 @@ const optionsLine = (
 ): ChangeDraft => compact({ kind, day, scope, label: optionsLabel(options), data: { slot } });
 
 const note = z.string().trim().max(FUEL_LIMITS.note);
+
+/** The dish of a slot on a day, as far as the plan says: its meals, or the options it offers. */
+const planLabel = (plan: SlotPlan): string =>
+  plan.kind === "fixed"
+    ? plan.meals.map((meal) => meal.title).join(", ")
+    : plan.kind === "options"
+      ? optionsLabel(plan.options)
+      : "";
 
 /** A meal option: a plain title ("Lentejas") or { title, note }. */
 const OptionInput = z.preprocess(
@@ -358,6 +434,48 @@ export const fuel = defineWeekModule<Fuel, FuelMessages>({
         ctx.change(optionsLine(before ? "update" : "add", input.day, input.slot, options));
       },
     }),
+
+    "times.set": operation({
+      input: z.object({
+        slot: MealSlotSchema,
+        time: z.preprocess((value) => (value === "" ? null : value), looseTime.nullable()),
+        days: opt(z.array(DayKeySchema).min(1).max(7)),
+      }),
+      examples: [
+        {
+          fields: { slot: "lunch", time: "13:00", days: ["mon", "wed"] },
+          hint: "when that meal is eaten on those days (omit days = every day); time null removes it",
+        },
+      ],
+      apply(state, input, ctx) {
+        const wanted = input.days ?? DAY_KEYS;
+        const time = input.time ?? undefined;
+        const days = DAY_KEYS.filter(
+          (day) => wanted.includes(day) && state.days[day].times?.[input.slot] !== time,
+        );
+        if (days.length === 0) return "noop";
+        const before = days.map((day) => state.days[day].times?.[input.slot]);
+        for (const day of days) {
+          const times = (state.days[day].times ??= {});
+          if (time) times[input.slot] = time;
+          else delete times[input.slot];
+        }
+        ctx.change(
+          compact({
+            kind: !time ? "remove" : before.some(Boolean) ? "update" : "add",
+            day: days.length === 1 ? days[0] : undefined,
+            scope: days.length === 1 ? undefined : ("week" as const),
+            label: time ?? before.find(Boolean) ?? "",
+            data: {
+              slot: input.slot,
+              timed: true,
+              // Which days, when they are some of the week and not one: the receipt names them.
+              ...(days.length > 1 && days.length < 7 ? { days } : {}),
+            },
+          }),
+        );
+      },
+    }),
   },
 
   records: {
@@ -411,6 +529,41 @@ export const fuel = defineWeekModule<Fuel, FuelMessages>({
         );
       },
     }),
+
+    /** Having eaten a meal is a fact about a date too: a tick, by hand or by voice. */
+    eat: record({
+      input: z.object({
+        day: DayKeySchema,
+        slot: MealSlotSchema,
+        eaten: opt(z.boolean()),
+      }),
+      examples: [
+        {
+          fields: { day: "fri", slot: "lunch" },
+          hint: 'the user says they had that meal ("I\'ve had lunch"); eaten false takes it back',
+        },
+      ],
+      resolve(state, input, ctx) {
+        const plan = mealSlots(state, input.day)[input.slot];
+        if (plan.kind === "empty") return "not_found";
+        const key = eatenKey(input.slot);
+        const eaten = input.eaten ?? true;
+        if (Boolean(ctx.get(input.day, key)) === eaten) return "noop";
+        const picked =
+          plan.kind === "options"
+            ? plan.options.find((option) => option.id === ctx.get(input.day, pickKey(input.slot)))
+            : undefined;
+        ctx.write(
+          { day: input.day, key, value: eaten ? true : null },
+          {
+            kind: eaten ? "update" : "remove",
+            day: input.day,
+            label: picked?.title ?? planLabel(plan),
+            data: { slot: input.slot, eaten },
+          },
+        );
+      },
+    }),
   },
 
   normalize(state) {
@@ -418,27 +571,39 @@ export const fuel = defineWeekModule<Fuel, FuelMessages>({
       const d = state.days[day];
       d.meals = sortMeals(d.meals);
       if (d.menu && Object.keys(d.menu).length === 0) delete d.menu;
+      if (d.times && Object.keys(d.times).length === 0) delete d.times;
     }
     if (state.menu && Object.keys(state.menu).length === 0) delete state.menu;
   },
 
   describe(change, t) {
     const slot = change.data?.slot as MealSlot | undefined;
-    const what = change.data?.picked ? t.picked(change.label) : change.label;
+    const data = change.data ?? {};
+    if (slot && data.timed) {
+      const days = Array.isArray(data.days) ? data.days.filter(isDayKey) : [];
+      return t.timed(t.slots[slot], change.kind === "remove" ? null : change.label, days);
+    }
+    const what = data.picked
+      ? t.picked(change.label)
+      : typeof data.eaten === "boolean"
+        ? t.eaten(change.label, data.eaten)
+        : change.label;
     return `${slot ? `${t.slots[slot]}: ` : ""}${what}`;
   },
 
   assistant: {
     about:
-      'meals. "days": per day { meals: [{ id, slot, title, note }], menu }, with slot one of breakfast, lunch, snack or dinner (one meal per slot, except snack); the day\'s optional "menu" holds meal options for that day only, by slot: { "lunch": [{ id, title }] }. "menu": optional options shared by several days, by slot: { "dinner": { "options": [{ id, title }], "days": ["mon","tue"] } } (no "days" = every day). For each slot a fixed meal wins, then the day\'s options, then the week\'s. Each day the user picks one option.',
+      'meals. "days": per day { meals: [{ id, slot, title, note }], menu }, with slot one of breakfast, lunch, snack or dinner (one meal per slot, except snack); the day\'s optional "menu" holds meal options for that day only, by slot: { "lunch": [{ id, title }] }. "menu": optional options shared by several days, by slot: { "dinner": { "options": [{ id, title }], "days": ["mon","tue"] } } (no "days" = every day). For each slot a fixed meal wins, then the day\'s options, then the week\'s. Each day the user picks one option. A day\'s optional "times" says when its meals are eaten, by slot: { "lunch": "13:00" }; a slot without one has no set time, which is fine.',
     rules: [
       'Meal slots: breakfast = desayuno; lunch = comida or almuerzo; snack = merienda or picoteo; dinner = cena. One dish is fuel.meal.set. Alternatives ("para comer lentejas, wok o pasta") are options: the same for several days or "every day" → one fuel.menu.set with days; one specific day → fuel.options.set. "Today I\'ll have X" when X is one of the day\'s options → fuel.pick. If the user asks you to propose or vary options (for a goal such as cheap and tasty, bulking, cutting or Asian food), you may create 3–4 short, realistic, varied dishes in their language that share common ingredients. Different options for each day ("un abanico distinto para cada día"): one fuel.options.set per day and slot, varied across days with no dish repeated in the same slot; if no meal is named, do it for every slot that already has options (all four if none), then fuel.menu.clear those slots so the week options do not linger.',
+      'Meal times are optional and can differ by day; never ask for them or make them up. "On Mondays I eat at one, the rest of the week at two" → one fuel.times.set per time, with its days. A time that comes with a dish ("salmon for dinner at nine") is fuel.meal.set plus fuel.times.set for that day. "I\'ve had lunch" → fuel.eat; "I had the lentils", when they are one of the day\'s options → fuel.pick and fuel.eat.',
     ],
     view(state) {
       const days = Object.fromEntries(
-        DAY_KEYS.filter((day) => state.days[day].meals.length > 0 || state.days[day].menu).map(
-          (day) => [day, state.days[day]],
-        ),
+        DAY_KEYS.filter((day) => {
+          const d = state.days[day];
+          return d.meals.length > 0 || d.menu || d.times;
+        }).map((day) => [day, state.days[day]]),
       );
       return state.menu ? { days, menu: state.menu } : { days };
     },
@@ -459,16 +624,19 @@ export const fuel = defineWeekModule<Fuel, FuelMessages>({
       return planned > 0 ? t.summary(planned) : null;
     },
     timeline(state, day, facts) {
-      const times = mealTimes(facts.lang);
       const slots = mealSlots(state, day);
-      // Meals sit at the usual time of their slot; extra snacks step 25 minutes to the right. A
-      // slot with options shows one marker: pending until one is chosen, then like any meal.
+      // Only meals someone gave a time to: the line of the day is for what has one. Extra snacks
+      // step 25 minutes to the right. A slot with options shows one marker: pending until one is
+      // chosen, then like any meal.
       const markers = MEAL_SLOTS.flatMap((slot) => {
         const s = slots[slot];
+        const time = state.days[day].times?.[slot];
+        if (!time) return [];
+        const at = toMinutes(time);
         if (s.kind === "fixed")
           return s.meals.map((meal, index) => ({
             id: meal.id,
-            at: times[slot] + index * 25,
+            at: at + index * 25,
             title: `${facts.t.slots[slot]}: ${meal.title}`,
           }));
         if (s.kind !== "options") return [];
@@ -476,7 +644,7 @@ export const fuel = defineWeekModule<Fuel, FuelMessages>({
         return [
           {
             id: `options-${slot}`,
-            at: times[slot],
+            at,
             title: `${facts.t.slots[slot]}: ${chosen?.title ?? facts.t.options(s.options.length)}`,
             pending: !chosen,
           },

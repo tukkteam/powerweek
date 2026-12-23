@@ -16,7 +16,7 @@ describe("every module honours the contract", () => {
     const manifests = MODULES.map((module) => manifestOf(module));
     expect(new Set(manifests.map((manifest) => manifest.id)).size).toBe(MODULES.length);
     expect(JSON.parse(JSON.stringify(manifests))).toEqual(manifests);
-    expect(manifestOf(kernel.get("fuel")!).records).toEqual(["fuel.pick"]);
+    expect(manifestOf(kernel.get("fuel")!).records).toEqual(["fuel.pick", "fuel.eat"]);
   });
 });
 

@@ -78,7 +78,8 @@ export const FIXTURES: Record<string, Record<Amount, unknown>> = {
     empty: { days: everyDay({ meals: [] }) },
     light: { days: everyDay({ meals: meals.light }) },
     full: {
-      days: everyDay({ meals: meals.full }),
+      // A set time for some meals and none for the rest, as people have them.
+      days: everyDay({ meals: meals.full, times: { lunch: "14:00", dinner: "21:30" } }),
       menu: {
         dinner: {
           options: [
@@ -123,7 +124,8 @@ export const FIXTURES: Record<string, Record<Amount, unknown>> = {
 export const FIXTURE_DAY: DayKey = "thu";
 
 /**
- * Some dated facts, so cards show progress: an agenda tick, a habit half done, a dinner chosen.
+ * Some dated facts, so cards show progress: an agenda tick, a habit half done, a dinner chosen
+ * and a breakfast eaten.
  * A key is the fact's key on the day shown, or "day/key" on another day of the week.
  */
 export const FIXTURE_RECORDS: Record<string, Record<string, unknown>> = {
@@ -144,5 +146,5 @@ export const FIXTURE_RECORDS: Record<string, Record<string, unknown>> = {
     "wed/h4": 1,
     "wed/h5": 4,
   },
-  fuel: { "pick:dinner": "o2" },
+  fuel: { "pick:dinner": "o2", "eaten:breakfast": true },
 };

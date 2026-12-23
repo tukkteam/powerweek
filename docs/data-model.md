@@ -82,7 +82,7 @@ The document is an envelope of modules ([ADR 0010](adr/0010-modules.md)):
 
 **Training.** At most one workout per day with up to 30 exercises. `move` is a slug from the move library ([`modules/train/moves.ts`](../apps/web/modules/train/moves.ts), 302 exercises). The assistant writes it; when it is missing or unknown, `resolveMove` matches the exercise name (Spanish or English) instead, so older plans and manual edits get illustrations too. Renaming an exercise without restating its `move` drops the old one.
 
-**Meals.** Up to 12 meals per day: one per slot (breakfast, lunch, dinner) and any number of snacks. A slot can offer options instead of one dish: the module's `menu` holds options shared by several days (no `days` = every day) and a day's `menu` holds options for that day only. For each slot a fixed meal wins, then the day's options, then the week's (`mealSlots`). Editing options keeps the id of options whose title is unchanged, so what was chosen survives.
+**Meals.** Up to 12 meals per day: one per slot (breakfast, lunch, dinner) and any number of snacks. A slot can offer options instead of one dish: the module's `menu` holds options shared by several days (no `days` = every day) and a day's `menu` holds options for that day only. For each slot a fixed meal wins, then the day's options, then the week's (`mealSlots`). Editing options keeps the id of options whose title is unchanged, so what was chosen survives. A day's optional `times` says when a slot is eaten on that day of the week (`{ "lunch": "14:00" }`); a slot without one has no time anywhere.
 
 **Notes.** One optional text per day, up to 500 characters.
 
@@ -92,11 +92,12 @@ The document is an envelope of modules ([ADR 0010](adr/0010-modules.md)):
 
 The plan says what a week looks like. What happened on a calendar date lives in `entries`, one row per user, date, module and key ([ADR 0011](adr/0011-dated-facts.md)):
 
-| Module | Key           | Value        | Meaning                                     |
-| ------ | ------------- | ------------ | ------------------------------------------- |
-| agenda | an item id    | `true`       | An untimed item was ticked off that day     |
-| train  | `workout`     | `true`       | The day's session was done                  |
-| fuel   | `pick:<slot>` | an option id | The option chosen for that slot on that day |
+| Module | Key            | Value        | Meaning                                     |
+| ------ | -------------- | ------------ | ------------------------------------------- |
+| agenda | an item id     | `true`       | An untimed item was ticked off that day     |
+| train  | `workout`      | `true`       | The day's session was done                  |
+| fuel   | `pick:<slot>`  | an option id | The option chosen for that slot on that day |
+| fuel   | `eaten:<slot>` | `true`       | That meal was eaten that day                |
 
 Timed agenda items are not ticked: they show progress from the clock. Any module can store facts under its own id without a migration.
 
