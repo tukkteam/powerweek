@@ -37,7 +37,7 @@ The plan is a screen of **modules**. You choose which ones you see and in what o
 
 - **Agenda** (blue): timed items for each day of a recurring week, drawn as progress bars that fill as the day goes by.
 - **Training** (volt): one workout per day with sets, reps and load. Every exercise gets a drawing from an open library of 302 illustrated moves, linked by the assistant, plus a muscle map of what the session works.
-- **Meals** (orange): breakfast, lunch, snack and dinner as a four-slot gauge, with options to choose from each day.
+- **Meals** (orange): breakfast, lunch, snack and dinner, the next one large inside its bar, with options to choose from each day and times only if you want them.
 - **Notes** (sand): one free note per day.
 - **Habits** (teal): what you repeat on some or all days, ticked or counted on each date, with the week as seven small bars.
 

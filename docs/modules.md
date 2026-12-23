@@ -45,7 +45,7 @@ minSize: { w: 2, h: 1 },
 3. **Operation fields forgive shape and are strict about meaning.** A model writes them: accept `"8:00"`, `"4"`, `null` for "not given"; reject a day that does not exist. Parsing must be idempotent: parsing its own output changes nothing.
 4. **Data is JSON and stays small.** A whole plan is limited to 1 MB, and `empty()` returns new data on every call.
 5. **Leaving the screen deletes nothing.** Do not clean up when your module is removed from `layout`.
-6. **A new data shape is a new `version`** with a `migrate` that brings old data forward. What `migrate` returns must pass your schema, or the old data is kept as it was and the module is set aside.
+6. **A new data shape is a new `version`** with a `migrate` that brings old data forward. What `migrate` returns must pass your schema, or the old data is kept as it was and the module is set aside. An optional field that old data passes without is not a new shape: add it and keep the `version`, since raising it also stops every open tab of the older app from reading the module.
 7. **Every language has the same strings.** `name`, `description` and `example` (something a person can say to it) are required.
 8. **Views get the module's data through props** and use no colour names: the host sets the module's tone and classes such as `text-tone` and `bg-tone/15` pick it up. They may use the host's components and words listed under [Views](#views).
 9. **What happened on a date is a record**, not plan data. The plan says what a week looks like; records say what a date was like.
@@ -262,7 +262,8 @@ What a module may draw:
 
 From the host you may use:
 
-- **Components.** `ModuleCard` and `CellHeader` (the shared chrome), `EditorDialog` with `Field` and `fieldClass` (a form that sends one operation and starts in its first field, and opens and closes with the app's dialog motion, see [motion.md](motion.md); `form.text`, `form.orNull`, `form.orUndefined`, `form.raw` and `form.all` read it), `ModuleIcon`, `Button`, and `useTapped`.
+- **Components.** `ModuleCard` and `CellHeader` (the shared chrome), `EditorDialog` with `Field` and `fieldClass` (a form that sends one operation, or a list of them that belong together, and starts in its first field, and opens and closes with the app's dialog motion, see [motion.md](motion.md); `form.text`, `form.orNull`, `form.orUndefined`, `form.raw` and `form.all` read it; `onSubmit` returning an empty list closes it unchanged), `ModuleIcon`, `Button`, and `useTapped`.
+- **Settings.** A module with something to set once rather than every day (Meals' times) gives `ModuleCard` an `onSettings` and a `settingsLabel`: a button in the header, except in a compact card, where it is in the whole module. Whatever is set there needs an operation too, so that it can be said.
 - **Room.** `useRoom` and `useSpace`, `FitList` and `MoreRow`, `Ahead` and `useAheadHeight`, `useFullView` and `cardPadding`: see [Every size](#every-size).
 - **Words.** `useLocale().dict` for what every module says the same way: `dict.app` (add, edit, mark as done), `dict.editor` (field labels), `dict.common` and `dict.days`. Everything that is yours goes in your own `messages.ts`.
 
@@ -308,11 +309,11 @@ const DENSITIES = [
 />;
 ```
 
-It takes the first density at which every item fits, in as few columns as the width allows (more when one would be too wide to read), lets rows grow a little into spare room, and, when not even the densest fits, shows as many as fit and "+N more". A row must fit its density's height; when rows differ (a title that wraps, chips), pass `heightOf(item, density, columnWidth)`. Make each density add something real: a time and a title, then a bar, then a note and the week. For what is not a list, write the choice as a pure function from the room to a layout and test it, the way Training's `planTiles` (in `modules/train/plan.ts`) chooses tiles beside or under the muscle map, or a list. Give things a floor and a ceiling (a tile is 128 to 162 px wide, no taller than the muscle map beside it), so a bigger box gives more of them before bigger ones, and do not trade a richer layout for bigger pieces: tiles one under the other show less than the list they would replace.
+It takes the first density at which every item fits, in as few columns as the width allows (more when one would be too wide to read), lets rows grow a little into spare room, and, when not even the densest fits, shows as many as fit and "+N more". A row must fit its density's height; when rows differ (a title that wraps, chips), pass `heightOf(item, density, columnWidth)`. Make each density add something real: a time and a title, then a bar, then a note and the week. For what is not a list, write the choice as a pure function from the room to a layout and test it, the way Training's `planTiles` (in `modules/train/plan.ts`) chooses tiles beside or under the muscle map, or a list, and Meals' `planDay` (in `modules/fuel/plan.ts`) how large the next meal is and how the others follow. Give things a floor and a ceiling (a tile is 128 to 162 px wide, no taller than the muscle map beside it), so a bigger box gives more of them before bigger ones, and do not trade a richer layout for bigger pieces: tiles one under the other show less than the list they would replace.
 
 **Room left over goes to the days ahead.** Once the day shows whole, put `<Ahead />` last in the card's column, or pass it as `FitList`'s `after`: it fills what is left with the next days of the week, a line each, from your `glance` (its `summary`, `text`, `lines` or `label`), and tapping one shows that day. A card that could also draw its day larger (Notes' text) does so only beyond `useAheadHeight()`.
 
-**Wide boxes get a different layout, not a stretched one.** With enough width Meals puts its slots side by side, Habits shows the week as a table with a column per day, and Training puts the muscle map beside its tiles.
+**Wide boxes get a different layout, not a stretched one.** With enough width Meals puts its slots side by side, the next one widest, Habits shows the week as a table with a column per day, and Training puts the muscle map beside its tiles.
 
 **Padding and type follow the room, not the screen.** `ModuleCard` pads by the room (`cardPadding`: 12 px compact, 16 or 20 px full). Inside a card never use `sm:` or `md:`, which follow the screen: use the room, or a container query such as `@max-[14rem]:`. In a short card, the add button moves from the foot into the header.
 

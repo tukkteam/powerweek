@@ -20,3 +20,4 @@ Short records of decisions that shape the codebase: the context, the decision an
 | [0014](0014-panel-grid.md)                          | The panel is a grid of fixed cells, like a phone's home screen          | Revised by 0016    |
 | [0015](0015-cards-at-every-size.md)                 | A module takes any size, and its card makes good use of each            | Accepted           |
 | [0016](0016-panel-gravity.md)                       | Modules rise on the panel until they touch another, never sideways      | Accepted           |
+| [0017](0017-meals-next-first.md)                    | Meals leads with the next one; meal times are optional                  | Accepted           |

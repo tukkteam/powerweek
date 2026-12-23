@@ -47,7 +47,7 @@ Every text pair passes WCAG AA in both themes; the palette was checked with a co
 | Week Stack     | `components/app/week-stack.tsx`                     | The Week Pulse split by module: what each module on screen plans, stacked in each capsule in its tone                                                                                              |
 | Day Bar        | `components/app/day-bar.tsx`                        | The day as one progress bar (06:00–24:00): a volt rail fills with the clock; any module places blocks and markers on it                                                                            |
 | Agenda bars    | `modules/agenda/views.tsx`                          | Timed items are progress bars from start to end with a status (Ahora, En 2 h, Hecho); untimed items keep a round tick                                                                              |
-| Fuel gauge     | `modules/fuel/views.tsx`                            | Four slots that fill as meals are planned; the slot due now is ringed                                                                                                                              |
+| Meal bars      | `modules/fuel/day.tsx`                              | The next meal large, its dish inside the bar; the others under a thin bar: dashed (nothing decided), faint (decided), full (eaten)                                                                 |
 | Training board | `modules/train/views.tsx`, `exercise-sheet.tsx`     | Muscle map + one illustrated tile per exercise, sets drawn as volt pills, one "workout done" button. No per-exercise ticks                                                                         |
 | Move art       | `modules/train/move-art.tsx`                        | Exercise line drawings used as CSS masks, so they paint in the current colour. Animated: frames 1 → 2 → 3 → 2 with cross-fades                                                                     |
 | Muscle map     | `modules/train/muscle-map.tsx`                      | Low-poly front and back figures; muscles glow in four steps of volt by training volume                                                                                                             |
@@ -74,11 +74,11 @@ One pair is a known exception: by Day, Training (`volt`) and Meals (`orange`) ar
 
 ### Bars all the way down
 
-The Week Pulse is the model for the whole interface: quantities are drawn as bars that grow. The week grows by load (Week Pulse, Week Stack), the day fills with the clock (Day Bar), each appointment fills from its start to its end, meals fill a four-slot gauge and the sets of an exercise are pills. Prefer a bar to a number, and a number to a sentence.
+The Week Pulse is the model for the whole interface: quantities are drawn as bars that grow. The week grows by load (Week Pulse, Week Stack), the day fills with the clock (Day Bar), each appointment fills from its start to its end, a meal's bar goes from dashed to faint to full and the sets of an exercise are pills. Prefer a bar to a number, and a number to a sentence.
 
 ### Meal options
 
-A meal slot can hold a range of options ("abanico") instead of one dish, shared by the week or for one day. In Today they are chips: tap one to choose it for that date (orange, with a check; the others dim), tap again to undo. Until you choose, the slot's gauge shows one dim segment per option and the Day Bar marker is dashed.
+A meal slot can hold a range of options ("abanico") instead of one dish, shared by the week or for one day. While the next meal has nothing chosen, its bar is an empty dashed outline that asks ("¿Qué te apetece?") and the options hang under it as bubbles. Tapping one makes it grow into the bar, carrying its text; the others fade and the meals below close up. Tapping the bar opens them again. A meal that is not next shows a small ring per option, and the bubbles come out of those rings. Its marker on the Day Bar, if it has a time, is dashed until you choose ([ADR 0017](adr/0017-meals-next-first.md)).
 
 ### Training without ticks
 

@@ -48,7 +48,7 @@ export interface FormReader {
 
 /**
  * The dialog a module opens to add or edit something by hand. It collects the form, asks the
- * module for one operation and sends it: the same operation the assistant would write.
+ * module for the operation it stands for and sends it: the same one the assistant would write.
  */
 export function EditorDialog({
   open,
@@ -66,7 +66,8 @@ export function EditorDialog({
   formKey: string;
   title: string;
   onClose: () => void;
-  onSubmit: (form: FormReader) => Operation;
+  /** What to send: one operation, or several that belong together; none closes it unchanged. */
+  onSubmit: (form: FormReader) => Operation | Operation[];
   /** The operation that deletes what is being edited; left out for new things. */
   onDelete?: () => Operation;
   deleteLabel?: string;
@@ -128,7 +129,7 @@ function EditorForm({
 }: {
   title: string;
   close: () => void;
-  onSubmit: (form: FormReader) => Operation;
+  onSubmit: (form: FormReader) => Operation | Operation[];
   onDelete?: () => Operation;
   deleteLabel?: string;
   dispatch: (operations: Operation[]) => Promise<boolean>;
@@ -138,9 +139,11 @@ function EditorForm({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  async function run(operation: Operation) {
+  async function run(asked: Operation | Operation[]) {
+    const operations = Array.isArray(asked) ? asked : [asked];
+    if (operations.length === 0) return close();
     setBusy(true);
-    const ok = await dispatch([operation]);
+    const ok = await dispatch(operations);
     setBusy(false);
     if (ok) close();
     else setFailed(true);

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, Plus, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { useFullView } from "@/components/app/module-sheet";
 import { useRoom } from "@/components/app/room";
@@ -42,6 +42,8 @@ export function ModuleCard({
   meta,
   addLabel,
   onAdd,
+  settingsLabel,
+  onSettings,
   className = "",
   children,
 }: {
@@ -51,6 +53,9 @@ export function ModuleCard({
   meta?: ReactNode;
   addLabel?: string;
   onAdd?: () => void;
+  /** The module's own settings, if it has any: a button in the header, but not in a compact card. */
+  settingsLabel?: string;
+  onSettings?: () => void;
   className?: string;
   children: ReactNode;
 }) {
@@ -118,6 +123,18 @@ export function ModuleCard({
             <span className={`type-numeric text-ink-muted ${compact ? "text-[0.75rem]" : ""}`}>
               {meta}
             </span>
+          ) : null}
+          {settingsLabel && onSettings && !compact ? (
+            <button
+              type="button"
+              onClick={onSettings}
+              aria-label={settingsLabel}
+              className={`-my-1.5 flex size-9 items-center justify-center rounded-full text-ink-muted hover:bg-surface-raised hover:text-ink ${
+                addUp ? "" : "-mr-1.5"
+              }`}
+            >
+              <SlidersHorizontal size={16} strokeWidth={2} aria-hidden="true" />
+            </button>
           ) : null}
           {addUp ? (
             <button
