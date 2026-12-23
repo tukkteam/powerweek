@@ -77,6 +77,8 @@ interface Pull {
   top: number;
   /** The frame being pulled, in pixels: it follows the pointer, snapping is the grid's. */
   frame: { w: number; h: number };
+  /** The frame when the pull started: which way it goes, mostly down or mostly sideways. */
+  start: { w: number; h: number };
   size: Size;
   /** The card itself, inside its place in the grid: the part that stretches. */
   shell: HTMLElement;
@@ -638,6 +640,7 @@ export function PanelArranger({
       left: rect.left + window.scrollX,
       top: rect.top + window.scrollY,
       frame: { w: rect.width, h: rect.height },
+      start: { w: rect.width, h: rect.height },
       size: { w: box.w, h: box.h },
       shell,
       move: (move) => {
@@ -652,7 +655,15 @@ export function PanelArranger({
           h: rubberBand(h, smallest.h, largest.h),
         };
         placeShell(current);
-        const size = sizeForPull(current.frame, current.size, allowed, metricsNow, room);
+        const size = sizeForPull(
+          current.frame,
+          current.size,
+          allowed,
+          metricsNow,
+          room,
+          current.start,
+          { w, h },
+        );
         if (sameSize(size, current.size)) return;
         const next = resizeIn(current.origin, id, size);
         if (!withinRows(next)) return;
