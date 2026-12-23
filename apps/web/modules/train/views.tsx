@@ -777,9 +777,10 @@ function trainGlance({ data, t, day, records }: CardProps<Train, TrainMessages>)
     progress: count ? (done ? 1 : 0) : undefined,
     done,
     lines: workout.exercises.map((exercise) => exercise.name),
-    summary: [workout.time, workout.title, count ? t.exercises(count) : null]
-      .filter(Boolean)
-      .join(" · "),
+    items: [
+      { text: workout.title, time: workout.time },
+      ...(count ? [{ text: t.exercises(count) }] : []),
+    ],
   };
 }
 

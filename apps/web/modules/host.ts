@@ -83,10 +83,17 @@ export interface Glance {
   /** Words instead of a value (a note): shown as text, as much as fits. */
   text?: string;
   /**
-   * The day in one line, where the days ahead list it: "07:00 · Leg day · 6 exercises". Left out,
-   * they show its text, its lines, or its label.
+   * What the day holds, one by one and in the order it shows, where the days ahead show it as small
+   * cards: a time, if it has one, and a few words. Left out, they show its text, its lines, or its
+   * label. Empty for a day with nothing: they say the label, with no card.
    */
-  summary?: string;
+  items?: GlanceItem[];
+}
+
+/** One thing of a day, on a small card. */
+export interface GlanceItem {
+  text: string;
+  time?: string;
 }
 
 export interface ModuleViews<State, Msg extends ModuleMessages = ModuleMessages> {

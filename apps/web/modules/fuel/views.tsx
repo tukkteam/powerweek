@@ -27,7 +27,7 @@ import {
   type MealOption,
   type MealSlot,
 } from "./module";
-import { planDay } from "./plan";
+import { linesOf, planDay } from "./plan";
 import { TimesDialog } from "./times-dialog";
 
 interface MealEditing {
@@ -193,7 +193,6 @@ function FuelCard(props: CardProps<Fuel, FuelMessages>) {
               <MealsDay
                 meals={meals}
                 plan={plan}
-                hero={hero}
                 open={open}
                 width={space.width}
                 day={day}
@@ -221,7 +220,8 @@ function FuelCard(props: CardProps<Fuel, FuelMessages>) {
                   editOptions,
                 }}
               />
-              {planned === 0 && space.height - plan.used >= HINT ? (
+              {planned === 0 &&
+              space.height - plan.used >= 16 + 18 * linesOf(t.empty, 7, space.width, 9) ? (
                 <p className="type-caption shrink-0 pt-4 text-ink-muted">{t.empty}</p>
               ) : null}
               {plan.more === 0 ? <Ahead gap={14} /> : null}
@@ -411,13 +411,10 @@ function MenuFields({ editing, t }: { editing: MenuEditing; t: FuelMessages }) {
   );
 }
 
-/** Room for the hint under an empty day, in pixels. */
-const HINT = 58;
-
 /**
  * Meals at a glance. Today: the meal that is next (its time, when it has one), and how much of
  * the day is eaten; the lines are the meals after it. Another day: how many meals it has, and in
- * one line for the days ahead, just the dishes.
+ * cards for the days ahead, just the dishes.
  */
 function fuelGlance(props: CardProps<Fuel, FuelMessages>): Glance {
   const { data, t, day, relation, records } = props;
@@ -431,6 +428,10 @@ function fuelGlance(props: CardProps<Fuel, FuelMessages>): Glance {
     );
   };
   const line = (slot: MealSlot) => `${t.slots[slot]} · ${dish(slot)}`;
+  // A dish says which meal it is well enough; "3 options" does not.
+  const items = planned.map((slot) => ({
+    text: meals[slot].facts.titles.length > 0 ? dish(slot) : line(slot),
+  }));
   const progress = planned.length > 0 ? eaten / planned.length : 0;
   const next = upNext(props, meals);
   if (next) {
@@ -442,6 +443,7 @@ function fuelGlance(props: CardProps<Fuel, FuelMessages>): Glance {
       lines: planned
         .filter((slot) => MEAL_SLOTS.indexOf(slot) > MEAL_SLOTS.indexOf(next))
         .map(line),
+      items,
     };
   }
   const done = planned.length > 0 && eaten === planned.length;
@@ -451,7 +453,7 @@ function fuelGlance(props: CardProps<Fuel, FuelMessages>): Glance {
     ...(relation === "future" ? {} : { progress }),
     done,
     lines: planned.map(line),
-    summary: planned.length === 0 ? t.none : planned.map(dish).join(" · "),
+    items,
   };
 }
 

@@ -5,14 +5,14 @@ import { durations, easings, reducedMotion, springEasing, springs } from "@/lib/
 
 /**
  * How the Meals card moves from one state of the day to the next. Everything goes from where it
- * was to where it is: the option chosen grows until it is the bar, carrying its text; the ones
- * not chosen fade; options come out of the dots that counted them; and the meals around make
- * room. Each change is told apart by looking (which options were there, which is chosen now), so
+ * was to where it is. The meal that is next is lit by one light: eating it sends the light on to
+ * the one after, and an option chosen grows until it is the light, carrying its text. The options
+ * not chosen fade; they come out of the dots that counted them; and the meals around make room. Each change is told apart by looking (which options were there, which is chosen now), so
  * a choice made by voice or on another device moves the same way as a tap.
  *
  * The markup says what is what: `data-slot` on each meal (with `data-chosen`, the id of its
- * chosen option), and inside it `data-part` = `fill`, `label` or `title`, `data-dot` and
- * `data-bubble`; `data-late` = `bar` or `options` on what waits for the rest. An empty element with `data-fx` takes the copies of what leaves.
+ * chosen option), and inside it `data-part` = `light` (in the lit one), `label` or `title`, `data-dot` and
+ * `data-bubble`; `data-late` = `light` or `options` on what waits for the rest. An empty element with `data-fx` takes the copies of what leaves.
  */
 
 interface Box {
@@ -24,7 +24,7 @@ interface Box {
 
 interface MealShot {
   box: Box;
-  fill: Box | null;
+  light: Box | null;
   label: Box | null;
   title: { box: Box; text: string; size: number; color: string } | null;
   dots: Box[];
@@ -35,6 +35,8 @@ interface Shot {
   width: number;
   /** Where what follows the meals starts (the days ahead), if anything does. */
   after: number | null;
+  /** The light, wherever it is, and how it looks (full, or a dashed outline that asks). */
+  light: { box: Box; look: string } | null;
   meals: Map<string, MealShot>;
 }
 
@@ -51,7 +53,7 @@ function shoot(root: HTMLElement): Shot {
     const style = title ? getComputedStyle(title) : null;
     meals.set(node.dataset.slot!, {
       box: boxOf(node)!,
-      fill: boxOf(node.querySelector("[data-part=fill]")),
+      light: boxOf(node.querySelector("[data-part=light]")),
       label: boxOf(node.querySelector("[data-part=label]")),
       title:
         title && style
@@ -71,7 +73,13 @@ function shoot(root: HTMLElement): Shot {
     });
   }
   const after = boxOf(root.nextElementSibling);
-  return { width: origin.width, after: after && after.y, meals };
+  const light = root.querySelector<HTMLElement>("[data-part=light]");
+  return {
+    width: origin.width,
+    after: after && after.y,
+    light: light && { box: boxOf(light)!, look: light.className },
+    meals,
+  };
 }
 
 const middle = (box: Box) => ({ x: box.x + box.w / 2, y: box.y + box.h / 2 });
@@ -170,40 +178,39 @@ function play(root: HTMLElement, before: Shot, next: Shot): Animation[] {
       ? from.bubbles.find((bubble) => bubble.id === node.dataset.chosen)
       : undefined;
 
-    // The bar's tick and arrow come once the bar has grown under them; the options' own buttons,
+    // The meal's tick and arrow come once the light has grown under them; the options' own buttons,
     // once the meals below have moved out of their way.
     if (grown)
-      for (const late of node.querySelectorAll("[data-late=bar]"))
+      for (const late of node.querySelectorAll("[data-late=light]"))
         run(late, [{ opacity: 0 }, { opacity: 1 }], { ...quick, delay: durations.quick });
     if (from.bubbles.length === 0 && to.bubbles.length > 0)
       for (const late of node.querySelectorAll("[data-late=options]"))
         run(late, [{ opacity: 0 }, { opacity: 1 }], { ...quick, delay: durations.base });
 
-    const fill = part("fill");
-    const fillFrom = grown?.box ?? from.fill;
-    if (fill && fillFrom && to.fill) {
-      const d = shift(fillFrom, to.fill);
+    const light = part("light");
+    const lightFrom = grown?.box ?? before.light?.box;
+    if (light && to.light && lightFrom) {
+      const d = shift(lightFrom, to.light);
       if (
         !near(d.x, 0) ||
         !near(d.y, 0) ||
-        !near(fillFrom.w, to.fill.w) ||
-        !near(fillFrom.h, to.fill.h)
+        !near(lightFrom.w, to.light.w) ||
+        !near(lightFrom.h, to.light.h)
       )
         run(
-          fill,
+          light,
           [
             {
               left: `${d.x}px`,
               top: `${d.y}px`,
-              width: `${fillFrom.w}px`,
-              height: `${fillFrom.h}px`,
-              ...(grown ? { opacity: 1 } : {}),
+              width: `${lightFrom.w}px`,
+              height: `${lightFrom.h}px`,
             },
-            { left: "0px", top: "0px", width: `${to.fill.w}px`, height: `${to.fill.h}px` },
+            { left: "0px", top: "0px", width: `${to.light.w}px`, height: `${to.light.h}px` },
           ],
           grown ? bouncy : smooth,
         );
-    }
+    } else if (light) run(light, [{ opacity: 0 }, { opacity: 1 }], quick);
 
     const title = part("title");
     if (title && to.title) {
@@ -281,14 +288,14 @@ function play(root: HTMLElement, before: Shot, next: Shot): Animation[] {
         // It grows about its middle: as wide as it starts, its left edge lines up with the bar's.
         const start =
           dot ??
-          (chosen && from.fill
-            ? { ...from.fill, w: bubble.box.w * scale }
-            : to.fill
-              ? { ...to.fill, x: to.fill.x + INSET.x, w: bubble.box.w * scale }
+          (chosen && from.light
+            ? { ...from.light, w: bubble.box.w * scale }
+            : to.light
+              ? { ...to.light, x: to.light.x + INSET.x, w: bubble.box.w * scale }
               : bubble.box);
         const b = middle(start);
-        const x = b.x - a.x - (dot || (chosen && from.fill) ? dx : 0);
-        const y = b.y - a.y - (dot || (chosen && from.fill) ? dy : 0);
+        const x = b.x - a.x - (dot || (chosen && from.light) ? dx : 0);
+        const y = b.y - a.y - (dot || (chosen && from.light) ? dy : 0);
         run(
           bubble.node,
           [
@@ -302,6 +309,22 @@ function play(root: HTMLElement, before: Shot, next: Shot): Animation[] {
           { ...bouncy, delay: index * durations.stagger },
         );
       });
+  }
+  // The last meal eaten: the light goes out where it was.
+  if (before.light && !next.light && fx) {
+    const ghost = document.createElement("span");
+    ghost.className = before.light.look;
+    const { x, y, w, h } = before.light.box;
+    Object.assign(ghost.style, {
+      inset: "auto",
+      left: `${x}px`,
+      top: `${y}px`,
+      width: `${w}px`,
+      height: `${h}px`,
+    });
+    fx.append(ghost);
+    run(ghost, [{ opacity: 1 }, { opacity: 0 }], { ...quick, fill: "both" }).onfinish = () =>
+      ghost.remove();
   }
   return all;
 }

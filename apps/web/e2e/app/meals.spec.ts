@@ -57,6 +57,40 @@ test("the next meal asks, its options open, and choosing one makes it the meal",
   await expect(card.getByRole("checkbox", { name: /Lentejas/ })).toBeChecked();
 });
 
+test("every meal's tick is the same size and in the same column, the next one's too", async ({
+  app: page,
+}) => {
+  await startWith(page, ["Comidas"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enlarge(page);
+  const card = page.locator("#module-fuel");
+  const dialog = page.getByRole("dialog");
+  for (const [slot, dish] of [
+    ["breakfast", "Avena con plátano"],
+    ["lunch", "Lentejas con verduras"],
+    ["dinner", "Salmón al horno con patatas y ensalada"],
+  ] as const) {
+    await card.getByRole("button", { name: "Añadir a Comidas" }).click();
+    await dialog.getByLabel("Momento").selectOption(slot);
+    await dialog.getByLabel("Qué comes").fill(dish);
+    await dialog.getByRole("button", { name: "Guardar" }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  const ticks = card.getByRole("checkbox");
+  await expect(ticks).toHaveCount(3);
+  await expect
+    .poll(async () => {
+      const boxes = await ticks.evaluateAll((all) =>
+        all.map((one) => {
+          const { x, width, height } = one.getBoundingClientRect();
+          return [x, width, height].map(Math.round).join(" ");
+        }),
+      );
+      return new Set(boxes).size;
+    })
+    .toBe(1);
+});
+
 test("a meal has a time only if someone sets it, and it can differ by day", async ({
   app: page,
 }) => {
