@@ -266,6 +266,42 @@ describe("resizing", () => {
     });
   });
 
+  it("changes only the height when pulled down, and only the width when pulled sideways", () => {
+    const every = [1, 2, 3, 4].flatMap((w) => [1, 2, 3, 4, 5, 6].map((h) => ({ w, h })));
+    const start = pixelsOf({ w: 2, h: 2 }, grid);
+    // Down by two rows with the finger drifting 40 px right: still two columns.
+    expect(sizeForPull({ w: 222, h: 388 }, { w: 2, h: 2 }, every, grid, room, start)).toEqual({
+      w: 2,
+      h: 4,
+    });
+    // Sideways by a column with the finger drifting 40 px down: still two rows.
+    expect(sizeForPull({ w: 279, h: 228 }, { w: 2, h: 2 }, every, grid, room, start)).toEqual({
+      w: 3,
+      h: 2,
+    });
+  });
+
+  it("does not widen a card in the right half that is pulled down past the grid's edge", () => {
+    const every = [1, 2, 3, 4].flatMap((w) => [1, 2, 3, 4, 5, 6].map((h) => ({ w, h })));
+    const start = pixelsOf({ w: 2, h: 2 }, grid);
+    // From column 3 there are only 182 px of room to the right; the finger ends 10 px past it.
+    expect(sizeForPull({ w: 192, h: 388 }, { w: 2, h: 2 }, every, grid, 182, start)).toEqual({
+      w: 2,
+      h: 4,
+    });
+    // Pulled mostly sideways, it takes the full width.
+    expect(sizeForPull({ w: 192, h: 190 }, { w: 2, h: 2 }, every, grid, 182, start)).toEqual({
+      w: 4,
+      h: 2,
+    });
+    // The card gives way at the edge (the frame stops near 182 px) but the pointer goes on: the
+    // direction is the pointer's.
+    const reached = { w: 382, h: 203 };
+    expect(
+      sizeForPull({ w: 200, h: 203 }, { w: 2, h: 2 }, every, grid, 182, start, reached),
+    ).toEqual({ w: 4, h: 2 });
+  });
+
   it("gives way past a limit, less and less, and never stops following", () => {
     expect(rubberBand(200, 100, 300)).toBe(200);
     const a = rubberBand(320, 100, 300);
