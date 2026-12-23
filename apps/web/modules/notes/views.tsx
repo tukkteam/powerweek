@@ -164,7 +164,12 @@ function NotesPeek({ data, day }: ViewProps<Notes, NotesMessages>) {
 /** The day's note at a glance: its words, as many as fit. */
 function notesGlance({ data, t, day }: CardProps<Notes, NotesMessages>): Glance {
   const note = data.days[day];
-  return { value: "", label: t.name, text: note ?? t.none };
+  return {
+    value: "",
+    label: note ? t.name : t.none,
+    text: note ?? t.none,
+    items: note ? [{ text: note }] : [],
+  };
 }
 
 export const views: ModuleViews<Notes, NotesMessages> = {

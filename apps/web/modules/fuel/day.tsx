@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, Check, Pencil, Plus } from "lucide-react";
-import { useCallback, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, type ReactNode } from "react";
 import { MoreRow } from "@/components/app/fit-list";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { buzz } from "@/lib/haptics";
@@ -12,11 +12,14 @@ import { INSET, useMealMotion } from "./motion";
 import {
   BOARD_GAP,
   BUBBLE_GAP,
-  boardColumns,
-  gapAfter,
+  BUBBLES_TOP,
+  CAPSULE,
+  GAP,
+  GAP_LOW,
   HERO,
-  LABEL,
+  LOW,
   STACK_BELOW,
+  STACKED,
   type DayPlan,
   type SlotFacts,
   type SlotForm,
@@ -45,15 +48,15 @@ export interface DayActions {
 }
 
 /**
- * The day's meals. The one that is next is large, its dish inside the bar; while it has options
- * and none is chosen, the bar is an empty outline that asks, and the options hang under it as
- * bubbles. Choosing one makes it the bar. Every other meal is a quiet row under a thin bar:
- * dashed with nothing decided, faint once decided, full once eaten.
+ * The day's meals, each in a capsule of its own: its name, its dish and its tick, in the same
+ * three columns all the way down. The one that is next is the one lit up, a little taller; eat
+ * it and the light goes on to the one after. While it has options and none is chosen, the light
+ * is an empty outline that asks, and the options hang under it as bubbles: choosing one makes it
+ * the light. A meal with nothing planned is a faint outline to fill in.
  */
 export function MealsDay({
   meals,
   plan,
-  hero,
   open,
   width,
   day,
@@ -63,7 +66,6 @@ export function MealsDay({
 }: {
   meals: readonly MealState[];
   plan: DayPlan;
-  hero: MealSlot | null;
   open: MealSlot | null;
   /** The room it was planned for, in pixels. */
   width: number;
@@ -104,53 +106,43 @@ export function MealsDay({
     [capture],
   );
 
-  const columns = plan.layout === "board" ? boardColumns(width, hero) : null;
+  const board = plan.layout === "board";
+  const low = plan.shown.some(({ form }) => form === "line");
   const shown = plan.shown.map(({ slot, form }) => ({
     form,
     meal: meals.find((meal) => meal.slot === slot)!,
   }));
-  const parts = { t, ticks, plan, actions, act };
   return (
     <div ref={root} className="relative shrink-0">
       <ol
         aria-label={t.name}
-        className={columns ? "grid items-start" : "flex flex-col"}
-        style={
-          columns
-            ? {
-                columnGap: BOARD_GAP,
-                gridTemplateColumns: shown.map(({ meal }) => `${columns[meal.slot]}px`).join(" "),
-              }
-            : undefined
-        }
+        className={board ? "grid auto-cols-fr grid-flow-col items-start" : "flex flex-col"}
+        style={{ gap: board ? BOARD_GAP : low ? GAP_LOW : GAP }}
       >
-        {shown.map(({ meal, form }, index) => (
+        {shown.map(({ meal, form }) => (
           <li
             key={meal.slot}
             data-slot={meal.slot}
             data-chosen={meal.option?.id}
-            className="relative min-w-0"
-            style={
-              !columns && index > 0
-                ? { marginTop: gapAfter(shown[index - 1]!.form, form) }
-                : undefined
-            }
+            // The lit one is under the others: on its way the light passes behind their words.
+            className={`relative min-w-0 ${form === "hero" ? "" : "z-[1]"}`}
           >
-            {form === "hero" ? (
-              <Hero {...parts} meal={meal} open={plan.inPlace && open === meal.slot} />
-            ) : (
-              <Quiet
-                {...parts}
-                meal={meal}
-                form={form}
-                stacked={Boolean(columns) || width < STACK_BELOW}
-                narrow={width < TICKLESS}
-              />
-            )}
+            <Capsule
+              meal={meal}
+              form={form}
+              open={form === "hero" && plan.inPlace && open === meal.slot}
+              stacked={board || width < STACK_BELOW}
+              low={low}
+              t={t}
+              ticks={ticks && !(low && width < TICKLESS)}
+              plan={plan}
+              actions={actions}
+              act={act}
+            />
           </li>
         ))}
         {plan.more > 0 && plan.tells ? (
-          <li style={{ height: 36, marginTop: shown.at(-1)?.form === "hero" ? BUBBLE_GAP : 0 }}>
+          <li style={{ height: 36, marginTop: -(low ? GAP_LOW : GAP) }}>
             <MoreRow count={plan.more} />
           </li>
         ) : null}
@@ -176,103 +168,206 @@ const CLAMP = {
   5: "line-clamp-5",
 } as const;
 
-/** The meal that is next (or open): its name, the bar with its dish in it, and its options. */
-function Hero({ meal, open, t, ticks, plan, actions, act }: Parts & { open: boolean }) {
+/** Narrower than this, in pixels, a low capsule has no room for its tick: the dish matters more. */
+const TICKLESS = 230;
+
+/** How each state looks when it is not lit. */
+const QUIET = {
+  empty: "border-[1.5px] border-dashed border-tone/20",
+  choose: "bg-tone/10",
+  set: "bg-tone/10",
+  eaten: "bg-tone/5",
+} as const;
+
+/** One meal: its name, its dish (or what it asks) and its tick; and its options, while open. */
+function Capsule({
+  meal,
+  form,
+  open,
+  stacked,
+  low,
+  t,
+  ticks,
+  plan,
+  actions,
+  act,
+}: Parts & {
+  form: SlotForm;
+  open: boolean;
+  /** Its name above the dish instead of beside it. */
+  stacked: boolean;
+  /** Among low capsules: less room above and below, and no times. */
+  low: boolean;
+}) {
   const { dict } = useLocale();
-  const { slot, facts } = meal;
-  const full = facts.state === "set" && !open;
-  const size = HERO[plan.size];
-  const dish =
-    plan.size === "large" ? "text-[1.5625rem] leading-[28px]" : "text-[1.125rem] leading-[22px]";
-  const title = `[font-stretch:112%] font-extrabold tracking-[-0.01em] ${dish}`;
+  const { slot, facts, eaten } = meal;
+  const lit = form === "hero";
+  const line = form === "line";
+  /** The light at full, with a dish in it, rather than an outline that asks. */
+  const full = lit && facts.state === "set" && !open;
+  const above = stacked && !line;
+  const size = HERO[above ? "small" : "large"];
+  const clamp = lit
+    ? CLAMP[plan.lines]
+    : line
+      ? "line-clamp-1"
+      : plan.layout === "board"
+        ? "line-clamp-3"
+        : "line-clamp-2";
+  const type = lit
+    ? `font-bold [font-stretch:106%] ${above ? "text-[1.03rem] leading-[20px]" : "text-[1.125rem] leading-[22px]"}`
+    : `leading-[20px] ${line ? "text-[0.875rem]" : "text-[0.9375rem]"} ${eaten ? "text-ink-muted" : ""}`;
   const text = (words: string, main: boolean) => (
     <span
       data-part={main ? "title" : undefined}
-      className={`w-fit origin-top-left ${CLAMP[plan.lines]} ${title}`}
+      className={`w-fit max-w-full origin-top-left ${clamp} ${type}`}
     >
       {words}
     </span>
   );
+  const note =
+    full && facts.note && plan.note ? (
+      <span className="type-caption block truncate leading-[20px] opacity-80">{facts.note}</span>
+    ) : null;
+  /** Everything beside the tick answers to a tap. */
+  const press = `flex min-w-0 flex-1 items-center gap-2 self-stretch text-left ${
+    lit ? "" : "transition-colors hover:text-tone"
+  }`;
+
+  let body: ReactNode;
+  if (facts.state === "empty")
+    body = (
+      <button
+        type="button"
+        data-focus="title"
+        onClick={() => actions.add(slot)}
+        aria-label={t.addSlot(t.slots[slot])}
+        className={`${press} text-ink-muted`}
+      >
+        {lit ? <span className="min-w-0 flex-1">{text(facts.asks, true)}</span> : null}
+        <Plus
+          size={lit ? 20 : 16}
+          strokeWidth={2.2}
+          aria-hidden="true"
+          className={lit ? "mr-1 shrink-0" : "shrink-0"}
+        />
+      </button>
+    );
+  else if (facts.state === "choose" && !lit)
+    body = (
+      <button
+        type="button"
+        data-focus="title"
+        onClick={() => act(slot, "title", () => actions.toggle(slot))}
+        aria-label={`${t.slots[slot]}: ${t.options(facts.options.length)}`}
+        className={press}
+      >
+        <span className="flex shrink-0 gap-[5px]" aria-hidden="true">
+          {facts.options.map((option, index) => (
+            <span
+              key={index}
+              data-dot=""
+              className="size-2.5 rounded-full border-[1.5px] border-tone"
+            />
+          ))}
+        </span>
+        <span className="truncate text-[0.875rem] text-ink-muted">{t.toChoose}</span>
+      </button>
+    );
+  else if (meal.plan.kind === "fixed")
+    body = (
+      <span
+        className={`flex min-w-0 flex-1 self-stretch ${line ? "gap-2" : `flex-col justify-center ${lit ? "gap-1.5" : "gap-1"}`}`}
+      >
+        {meal.plan.meals.map((one, index) => (
+          <button
+            key={one.id}
+            type="button"
+            data-focus={index === 0 ? "title" : undefined}
+            onClick={() => actions.edit(one)}
+            aria-label={dict.app.editItem(one.title)}
+            className={`min-w-0 text-left ${lit ? "" : "transition-colors hover:text-tone"} ${
+              meal.facts.titles.length === 1 ? "flex flex-1 flex-col justify-center" : ""
+            }`}
+          >
+            {text(one.title, index === 0)}
+            {index === 0 ? note : null}
+          </button>
+        ))}
+      </span>
+    );
+  else
+    body = (
+      <button
+        type="button"
+        data-focus="title"
+        aria-expanded={lit && plan.inPlace ? open : undefined}
+        onClick={() => act(slot, "title", () => actions.toggle(slot))}
+        aria-label={`${t.slots[slot]}: ${
+          facts.state === "set" && !open ? facts.titles.join(", ") : t.options(facts.options.length)
+        }`}
+        className={`${press} ${lit && !full ? "text-ink-muted" : ""}`}
+      >
+        <span className="min-w-0 flex-1">
+          {text(!lit || full ? facts.titles.join(", ") : facts.asks, true)}
+          {note}
+        </span>
+        {lit ? (
+          <ChevronDown
+            data-late="light"
+            size={16}
+            strokeWidth={2.6}
+            aria-hidden="true"
+            className={`shrink-0 transition-transform duration-(--duration-quick) ${
+              open ? "rotate-180" : ""
+            }`}
+          />
+        ) : null}
+      </button>
+    );
+
+  const name = <MealLabel meal={meal} t={t} lit={lit} full={full} beside={!above} short={low} />;
+  const edges = above ? STACKED : CAPSULE;
+  const tight = line && stacked;
   return (
     <>
-      <MealLabel meal={meal} t={t} tone className="flex items-start" style={{ height: LABEL }} />
       <div
-        className="relative flex items-center gap-1 rounded-[26px]"
-        style={{ minHeight: size.least, paddingLeft: size.side - 10 }}
+        className={`relative isolate flex items-center rounded-[22px] ${full ? "text-bg" : ""} ${
+          lit ? "" : QUIET[eaten ? "eaten" : facts.state]
+        }`}
+        style={{
+          gap: CAPSULE.gap,
+          paddingLeft: tight ? 11 : edges.start,
+          paddingRight: edges.end,
+          paddingBlock: line ? 0 : lit ? size.pad : edges.pad,
+          minHeight: plan.tile ?? (line ? LOW : lit ? (low ? undefined : size.least) : edges.least),
+          height: line ? LOW : undefined,
+        }}
       >
-        <span
-          data-part="fill"
-          aria-hidden="true"
-          className={`absolute inset-0 rounded-[26px] ${
-            full ? "bg-tone" : "border-[1.5px] border-dashed border-tone/60 bg-tone/5"
-          }`}
-        />
-        {facts.state === "set" && meal.plan.kind === "fixed" ? (
+        {lit ? (
           <span
-            className="relative flex min-w-0 flex-1 flex-col gap-1.5 text-bg"
-            style={{ paddingBlock: size.pad }}
-          >
-            {meal.plan.meals.map((one, index) => (
-              <button
-                key={one.id}
-                type="button"
-                data-focus={index === 0 ? "title" : undefined}
-                onClick={() => actions.edit(one)}
-                aria-label={dict.app.editItem(one.title)}
-                className="min-w-0 text-left"
-              >
-                {text(one.title, index === 0)}
-                {index === 0 && facts.note && plan.note ? (
-                  <span className="type-caption block truncate leading-[20px] opacity-80">
-                    {facts.note}
-                  </span>
-                ) : null}
-              </button>
-            ))}
+            data-part="light"
+            aria-hidden="true"
+            className={`absolute inset-0 -z-10 rounded-[22px] ${
+              full ? "bg-tone" : "border-[1.5px] border-dashed border-tone/60 bg-tone/5"
+            }`}
+          />
+        ) : null}
+        {above ? (
+          <span className="flex min-w-0 flex-1 flex-col" style={{ gap: STACKED.under }}>
+            {name}
+            <span className="flex min-h-5 min-w-0">{body}</span>
           </span>
         ) : (
-          <button
-            type="button"
-            data-focus="title"
-            aria-expanded={facts.options.length > 0 && plan.inPlace ? open : undefined}
-            onClick={() =>
-              facts.state === "empty"
-                ? actions.add(slot)
-                : act(slot, "title", () => actions.toggle(slot))
-            }
-            aria-label={
-              facts.state === "empty"
-                ? t.addSlot(t.slots[slot])
-                : `${t.slots[slot]}: ${full ? facts.titles.join(", ") : t.options(facts.options.length)}`
-            }
-            className={`relative flex min-w-0 flex-1 items-center gap-2 text-left ${full ? "text-bg" : "text-ink-muted"}`}
-            style={{ paddingBlock: size.pad, minHeight: size.least }}
-          >
-            <span className="min-w-0 flex-1">
-              {text(full ? facts.titles.join(", ") : facts.asks, true)}
-              {full && facts.note && plan.note ? (
-                <span className="type-caption block truncate leading-[20px] opacity-80">
-                  {facts.note}
-                </span>
-              ) : null}
+          <>
+            <span className="shrink-0" style={{ width: tight ? 62 : CAPSULE.name }}>
+              {name}
             </span>
-            {facts.state === "empty" ? (
-              <Plus size={20} strokeWidth={2.4} className="mr-3 shrink-0" aria-hidden="true" />
-            ) : (
-              <ChevronDown
-                data-late="bar"
-                size={16}
-                strokeWidth={2.6}
-                aria-hidden="true"
-                className={`shrink-0 transition-transform duration-(--duration-quick) ${
-                  open ? "rotate-180" : ""
-                } ${full && ticks ? "" : "mr-4"}`}
-              />
-            )}
-          </button>
+            {body}
+          </>
         )}
-        {full && ticks ? (
-          <Tick meal={meal} act={act} actions={actions} onTone small={plan.size === "small"} />
+        {facts.state === "set" && !open && ticks ? (
+          <Tick meal={meal} act={act} actions={actions} lit={lit} low={low} />
         ) : null}
       </div>
       {open ? <Bubbles meal={meal} t={t} plan={plan} actions={actions} act={act} /> : null}
@@ -287,7 +382,7 @@ function Bubbles({ meal, t, plan, actions, act }: Omit<Parts, "ticks">) {
   const tool =
     "inline-flex h-10 items-center gap-1.5 rounded-full px-2.5 text-[0.8125rem] font-semibold text-ink-muted transition-colors hover:bg-surface-raised hover:text-ink";
   return (
-    <div className="pt-3">
+    <div style={{ paddingTop: BUBBLES_TOP }}>
       <div
         role="radiogroup"
         aria-label={t.slots[slot]}
@@ -341,194 +436,47 @@ function Bubbles({ meal, t, plan, actions, act }: Omit<Parts, "ticks">) {
   );
 }
 
-/** Narrower than this, in pixels, a line has no room for its tick: the dish matters more. */
-const TICKLESS = 230;
-
-/** Any other meal: a thin bar that says how far it has got, its name, its dish and its tick. */
-function Quiet({
-  meal,
-  form,
-  stacked,
-  narrow,
-  t,
-  ticks,
-  plan,
-  actions,
-  act,
-}: Parts & { form: SlotForm; stacked: boolean; narrow: boolean }) {
-  const { dict } = useLocale();
-  const { slot, facts, eaten } = meal;
-  const line = form === "line";
-  const clamp = line ? "truncate" : plan.layout === "board" ? "line-clamp-3" : "line-clamp-2";
-  const words = `w-fit max-w-full origin-top-left text-[0.9375rem] leading-[21px] ${clamp} ${
-    eaten ? "text-ink-muted" : ""
-  }`;
-  const press = "min-w-0 rounded-[8px] text-left hover:text-tone transition-colors";
-  let body: ReactNode;
-  if (facts.state === "empty")
-    body = (
-      <button
-        type="button"
-        onClick={() => actions.add(slot)}
-        aria-label={t.addSlot(t.slots[slot])}
-        className={`${press} flex h-[30px] items-center text-ink-muted ${line ? "flex-1" : ""}`}
-      >
-        <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
-      </button>
-    );
-  else if (facts.state === "choose")
-    body = (
-      <button
-        type="button"
-        data-focus="title"
-        onClick={() => act(slot, "title", () => actions.toggle(slot))}
-        aria-label={`${t.slots[slot]}: ${t.options(facts.options.length)}`}
-        className={`${press} flex h-[30px] flex-1 items-center gap-2`}
-      >
-        <span className="flex shrink-0 gap-[5px]" aria-hidden="true">
-          {facts.options.map((option, index) => (
-            <span
-              key={index}
-              data-dot=""
-              className="size-2.5 rounded-full border-[1.5px] border-tone"
-            />
-          ))}
-        </span>
-        <span className="truncate text-[0.875rem] text-ink-muted">{t.toChoose}</span>
-      </button>
-    );
-  else if (meal.plan.kind === "fixed")
-    body = (
-      <span className={`flex min-w-0 flex-1 ${line ? "gap-2" : "flex-col gap-1"}`}>
-        {meal.plan.meals.map((one, index) => (
-          <button
-            key={one.id}
-            type="button"
-            data-focus={index === 0 ? "title" : undefined}
-            onClick={() => actions.edit(one)}
-            aria-label={dict.app.editItem(one.title)}
-            className={press}
-          >
-            <span data-part={index === 0 ? "title" : undefined} className={`${words} block`}>
-              {one.title}
-            </span>
-          </button>
-        ))}
-      </span>
-    );
-  else
-    body = (
-      <button
-        type="button"
-        data-focus="title"
-        onClick={() => act(slot, "title", () => actions.toggle(slot))}
-        aria-label={`${t.slots[slot]}: ${facts.titles.join(", ")}`}
-        className={`${press} flex-1`}
-      >
-        <span data-part="title" className={`${words} block`}>
-          {facts.titles.join(", ")}
-        </span>
-      </button>
-    );
-  const tick =
-    facts.state === "set" && ticks ? <Tick meal={meal} act={act} actions={actions} small /> : null;
-  const fill = (
-    <span
-      data-part="fill"
-      aria-hidden="true"
-      className={`absolute inset-0 rounded-full ${
-        facts.state === "set"
-          ? eaten
-            ? "bg-tone"
-            : "bg-tone/45"
-          : line
-            ? "bg-tone/20"
-            : `bg-[repeating-linear-gradient(90deg,var(--tone)_0_5px,transparent_5px_10px)] ${
-                facts.state === "choose" ? "opacity-50" : "opacity-25"
-              }`
-      }`}
-    />
-  );
-  if (line)
-    return (
-      <div className="flex h-9 items-center gap-2.5">
-        <span className="relative block h-4 w-[3px] shrink-0">{fill}</span>
-        <MealLabel
-          meal={meal}
-          t={t}
-          className={`shrink-0 truncate ${narrow ? "w-16" : "w-[76px]"}`}
-          short
-        />
-        {body}
-        {narrow ? null : tick}
-      </div>
-    );
-  return (
-    <>
-      <span className="relative mb-[9px] block h-1">{fill}</span>
-      {stacked ? (
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1">
-          <MealLabel meal={meal} t={t} className="flex h-[18px] items-start" />
-          <span className="row-span-2 -mt-2 -mr-2 min-w-0">{tick}</span>
-          <span className="col-start-1 flex min-w-0">{body}</span>
-        </div>
-      ) : (
-        <div className="flex min-h-[30px] items-center gap-2">
-          <MealLabel meal={meal} t={t} className="w-[104px] shrink-0" under />
-          {body}
-          <span className="-my-1.5 -mr-1.5 shrink-0">{tick}</span>
-        </div>
-      )}
-    </>
-  );
-}
-
 /** A meal's name, and its time only when someone gave it one. */
 function MealLabel({
   meal,
   t,
-  tone = false,
-  under = false,
-  short = false,
-  className = "",
-  style,
+  lit,
+  full,
+  beside,
+  short,
 }: {
   meal: MealState;
   t: FuelMessages;
-  /** In the module's colour: the meal that is next. */
-  tone?: boolean;
-  /** The time below the name rather than after it. */
-  under?: boolean;
+  lit: boolean;
+  full: boolean;
+  /** In its own column: the time goes under the name rather than after it. */
+  beside: boolean;
   /** No room for the time. */
-  short?: boolean;
-  className?: string;
-  style?: CSSProperties;
+  short: boolean;
 }) {
   return (
-    <div className={className} style={style}>
-      <span
-        data-part="label"
-        className={`type-label max-w-full gap-x-1.5 truncate ${under ? "flex flex-col gap-y-1" : "flex"} ${
-          tone ? "text-tone" : "text-ink-muted"
-        }`}
-      >
-        <span className="truncate">{t.slots[meal.slot]}</span>
-        {meal.time && !short ? (
-          <span className="tracking-normal tabular-nums opacity-80">{meal.time}</span>
-        ) : null}
-      </span>
-    </div>
+    <span
+      data-part="label"
+      className={`type-label flex min-w-0 ${beside ? "flex-col gap-y-0.5" : "h-4 items-center gap-x-1.5"} ${
+        full ? "text-bg/80" : lit ? "text-tone" : "text-ink-muted"
+      }`}
+    >
+      <span className="truncate">{t.slots[meal.slot]}</span>
+      {meal.time && !short ? (
+        <span className="tracking-normal tabular-nums opacity-80">{meal.time}</span>
+      ) : null}
+    </span>
   );
 }
 
-/** Eaten, or not yet. */
+/** Eaten, or not yet. The same size and the same column in every capsule. */
 function Tick({
   meal,
   actions,
   act,
-  onTone = false,
-  small,
-}: Pick<Parts, "meal" | "actions" | "act"> & { onTone?: boolean; small: boolean }) {
+  lit,
+  low,
+}: Pick<Parts, "meal" | "actions" | "act"> & { lit: boolean; low: boolean }) {
   const { dict } = useLocale();
   const { slot, eaten, facts } = meal;
   const just = useJustDone(eaten);
@@ -538,31 +486,35 @@ function Tick({
       type="button"
       role="checkbox"
       data-focus="tick"
-      data-late="bar"
+      data-late="light"
       aria-checked={eaten}
       aria-label={eaten ? dict.app.markUndone(name) : dict.app.markDone(name)}
       onClick={() => {
         if (!eaten) buzz("done");
         act(slot, "tick", () => actions.eat(slot, !eaten));
       }}
-      className={`relative flex shrink-0 items-center justify-center ${small ? "size-10" : "mr-1 size-11"}`}
+      // A finger's worth of button around a small circle.
+      className={`relative flex shrink-0 items-center justify-center self-center before:absolute before:-inset-x-2 before:content-[''] ${
+        low ? "h-[30px] before:inset-y-0" : "h-8 before:-inset-y-1.5"
+      }`}
+      style={{ width: CAPSULE.tick }}
     >
       <span
         className={`flex items-center justify-center rounded-full border-2 transition-colors ${
-          onTone ? (small ? "size-6" : "size-7") : "size-[22px]"
+          low ? "size-5" : "size-6"
         } ${
-          onTone
+          lit
             ? eaten
               ? "border-bg bg-bg text-tone"
-              : "border-bg/70 text-bg"
+              : "border-bg/65 text-bg"
             : eaten
               ? "border-tone bg-tone text-bg"
-              : "border-tone/50"
+              : "border-tone/55"
         }`}
       >
         {eaten ? (
           <Check
-            size={onTone && !small ? 16 : 13}
+            size={low ? 12 : 14}
             strokeWidth={3}
             aria-hidden="true"
             className={just ? "pw-pop" : undefined}

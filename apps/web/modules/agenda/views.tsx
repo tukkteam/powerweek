@@ -604,7 +604,12 @@ function agendaGlance({
   if (items.length === 0) return { value: "0", label: t.free };
   const line = (item: AgendaItem) => (item.time ? `${item.time} ${item.title}` : item.title);
   if (relation !== "today" || now === null)
-    return { value: String(items.length), label: t.summary(items.length), lines: items.map(line) };
+    return {
+      value: String(items.length),
+      label: t.summary(items.length),
+      lines: items.map(line),
+      items: items.map(({ title, time }) => ({ text: title, time })),
+    };
   const states = items.map((item) => {
     const span = spanOf(item);
     return span ? spanProgress(span, now, relation).state : null;

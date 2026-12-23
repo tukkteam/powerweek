@@ -383,7 +383,7 @@ describe("the card's plan", () => {
     const at = (width: number) =>
       planDay(facts(), { width, height: 330 }, { hero: "lunch", open: null });
     expect(at(1190).layout).toBe("board");
-    expect(at(340)).toMatchObject({ layout: "list", more: 0, size: "large" });
+    expect(at(340)).toMatchObject({ layout: "list", more: 0 });
     expect(at(340).shown.map((one) => one.form)).toEqual(["row", "hero", "row", "row"]);
   });
 
@@ -399,6 +399,15 @@ describe("the card's plan", () => {
           }
   });
 
+  it("gives every capsule of a board the same height, so their ticks line up", () => {
+    const long = facts({ dinner: { titles: ["Tofu salteado con arroz, brócoli y anacardos"] } });
+    const plan = planDay(long, { width: 860, height: 330 }, { hero: "lunch", open: null });
+    expect(plan).toMatchObject({ layout: "board", used: plan.tile });
+    expect(plan.tile).toBeGreaterThan(
+      planDay(facts(), { width: 860, height: 330 }, { hero: "lunch", open: null }).tile!,
+    );
+  });
+
   it("opens the options in place where they fit, and only there", () => {
     const at = (height: number) =>
       planDay(choosing, { width: 340, height }, { hero: "lunch", open: "lunch" });
@@ -408,7 +417,7 @@ describe("the card's plan", () => {
   });
 
   it("leaves out what is behind before what is ahead", () => {
-    const plan = planDay(facts(), { width: 340, height: 180 }, { hero: "lunch", open: null });
+    const plan = planDay(facts(), { width: 340, height: 130 }, { hero: "lunch", open: null });
     expect(plan.more).toBeGreaterThan(0);
     expect(plan.shown.map((one) => one.slot)).not.toContain("breakfast");
   });

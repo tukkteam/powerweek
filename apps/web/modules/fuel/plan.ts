@@ -1,4 +1,4 @@
-import { MEAL_SLOTS, type MealSlot } from "./module";
+import type { MealSlot } from "./module";
 
 /**
  * How the Meals card lays out a day in the room it has: which meals show, how, and whether the
@@ -23,7 +23,7 @@ export interface SlotFacts {
   chosen: boolean;
 }
 
-/** `hero`: inside the big bar. `row`: under its thin bar. `line`: one line, no bar over it. */
+/** Every meal is a capsule. `hero`: the one lit up. `row`: a quiet one. `line`: a low quiet one. */
 export type SlotForm = "hero" | "row" | "line";
 
 export interface DayPlan {
@@ -42,38 +42,61 @@ export interface DayPlan {
   inPlace: boolean;
   /** Options one under the other, or side by side where there is less height. */
   bubbles: "stack" | "flow";
-  /** Dishes at full size, or smaller in a narrow card. */
-  size: "large" | "small";
+  /** On a board, how tall every capsule is, in pixels, so that they are all the same. */
+  tile?: number;
   /** How tall it all is, in pixels. */
   used: number;
 }
 
 /** As wide as this, in pixels, the four meals go side by side. */
-export const BOARD_FROM = 700;
+export const BOARD_FROM = 760;
 /** Narrower than this, a meal's name goes above its dish instead of beside it. */
 export const STACK_BELOW = 300;
-export const BOARD_GAP = 18;
-/** The open or next meal's column on a board, relative to the others. */
-export const BOARD_HERO = 1.9;
+export const BOARD_GAP = 10;
 
-export const LABEL = 22;
-const ROW_GAP = 14;
-const LINE_HEIGHT = 36;
+/** Between two capsules, and between two low ones. */
+export const GAP = 7;
+export const GAP_LOW = 4;
+/** A low capsule, one line of text. */
+export const LOW = 34;
 const MORE = 36;
-/** The bar over a row, with the room under it. */
-const BAR = 13;
 const BUBBLE = 42;
 export const BUBBLE_GAP = 8;
-const BUBBLES_TOP = 12;
+export const BUBBLES_TOP = 10;
 /** The quiet buttons under the options: edit them, take the choice back. */
 const TOOLS = 40;
 
-export const HERO = {
-  large: { char: 15.6, line: 28, pad: 13, least: 54, side: 29, check: 44 },
-  small: { char: 11.3, line: 22, pad: 9, least: 44, side: 22, check: 38 },
+/** What a capsule keeps around its text, in pixels: every meal's name, dish and tick line up. */
+export const CAPSULE = {
+  /** Its edges to the name and to the tick. */
+  start: 17,
+  end: 11,
+  name: 86,
+  gap: 8,
+  tick: 28,
+  pad: 8,
+  least: 46,
 } as const;
+/** The same with the name above the dish. */
+export const STACKED = { start: 14, end: 9, pad: 9, name: 16, under: 3, least: 48 } as const;
+
+/** The lit capsule: its dish is a little larger than the others'. */
+export const HERO = {
+  large: { char: 10.6, line: 22, pad: 10, least: 60 },
+  small: { char: 9.8, line: 20, pad: 9, least: 60 },
+} as const;
+/** The lit capsule among low ones. */
+const HERO_LOW = 46;
+/** A dish in a quiet capsule. */
+const DISH = { char: 7.9, line: 20 } as const;
 /** The chevron beside a dish chosen among options. */
 const CHEVRON = 24;
+
+/** The room a capsule leaves its text. */
+const textRoom = (width: number, stacked: boolean): number =>
+  stacked
+    ? width - STACKED.start - STACKED.end - CAPSULE.gap - CAPSULE.tick
+    : width - CAPSULE.start - CAPSULE.end - CAPSULE.name - CAPSULE.gap * 2 - CAPSULE.tick;
 
 /** How many lines a text takes, wrapping whole words, at most `most`. */
 export function linesOf(text: string, char: number, room: number, most: number): number {
@@ -110,16 +133,16 @@ type Depth = (typeof DEPTHS)[number];
 function heroHeight(
   facts: SlotFacts,
   width: number,
-  size: DayPlan["size"],
-  open: boolean,
+  { stacked, open, low = false }: { stacked: boolean; open: boolean; low?: boolean },
   depth: Depth = DEPTHS[0],
 ): number {
-  const h = HERO[size];
-  const inner = width - h.side - h.check - (facts.options.length > 0 ? CHEVRON : 0);
+  const h = HERO[stacked ? "small" : "large"];
+  const inner = textRoom(width, stacked) - (facts.options.length > 0 ? CHEVRON : 0);
   const texts = open || facts.state !== "set" ? [facts.asks] : facts.titles;
   const lines = texts.map((text) => linesOf(text, h.char, inner, depth.lines) * h.line);
   const note = !open && facts.note && depth.note ? 20 : 0;
-  return LABEL + Math.max(h.least, h.pad * 2 + sum(lines, 6) + note);
+  const name = stacked ? STACKED.name + STACKED.under : 0;
+  return Math.max(low ? HERO_LOW : h.least, h.pad * 2 + name + sum(lines, 6) + note);
 }
 
 function bubblesHeight(facts: SlotFacts, width: number, how: DayPlan["bubbles"]): number {
@@ -143,30 +166,16 @@ function bubblesHeight(facts: SlotFacts, width: number, how: DayPlan["bubbles"])
   return BUBBLES_TOP + height + row + BUBBLE_GAP * rows + TOOLS;
 }
 
-/** A row under its bar: beside its name in a list, under it in a narrow card or on a board. */
-function rowHeight(facts: SlotFacts, width: number, stacked: boolean): number {
-  const room = width - (stacked ? 0 : 112) - 40;
+/** A quiet capsule: its dish takes up to `most` lines. */
+function rowHeight(facts: SlotFacts, width: number, stacked: boolean, most = 2): number {
+  const room = textRoom(width, stacked);
   const text =
-    facts.state === "set" ? facts.titles.map((title) => linesOf(title, 7.9, room, 2) * 21) : [30];
-  const body = stacked ? 18 + sum(text, 4) : sum(text, 4);
-  return BAR + Math.max(stacked ? 40 : 30, body);
-}
-
-/** The columns of the board, in pixels. */
-export function boardColumns(width: number, hero: MealSlot | null): Record<MealSlot, number> {
-  const parts = MEAL_SLOTS.map((slot) => (slot === hero ? BOARD_HERO : 1));
-  const one = (width - BOARD_GAP * (MEAL_SLOTS.length - 1)) / sum(parts);
-  return Object.fromEntries(MEAL_SLOTS.map((slot, index) => [slot, one * parts[index]!])) as Record<
-    MealSlot,
-    number
-  >;
-}
-
-/** On a board a thin column's text may take a third line. */
-function columnHeight(facts: SlotFacts, width: number): number {
-  const text =
-    facts.state === "set" ? facts.titles.map((title) => linesOf(title, 7.9, width, 3) * 21) : [21];
-  return BAR + 28 + sum(text, 4);
+    facts.state === "set"
+      ? facts.titles.map((title) => linesOf(title, DISH.char, room, most) * DISH.line)
+      : [DISH.line];
+  return stacked
+    ? Math.max(STACKED.least, STACKED.pad * 2 + STACKED.name + STACKED.under + sum(text, 4))
+    : Math.max(CAPSULE.least, CAPSULE.pad * 2 + sum(text, 4));
 }
 
 /**
@@ -184,20 +193,23 @@ export function planDay(
   { hero, open }: { hero: MealSlot | null; open: MealSlot | null },
 ): DayPlan {
   const { width, height } = space;
-  const size = width < STACK_BELOW ? "small" : "large";
   const heroIndex = slots.findIndex((one) => one.slot === hero);
 
   if (width >= BOARD_FROM) {
-    const columns = boardColumns(width, hero);
+    const column = (width - BOARD_GAP * (slots.length - 1)) / slots.length;
     for (const bubbles of open ? (["stack", "flow", null] as const) : ([null] as const)) {
-      const used = Math.max(
+      const tile = Math.max(
         ...slots.map((one) =>
           one.slot === hero
-            ? heroHeight(one, columns[one.slot], "large", bubbles !== null && one.slot === open) +
-              (bubbles && one.slot === open ? bubblesHeight(one, columns[one.slot], bubbles) : 0)
-            : columnHeight(one, columns[one.slot]),
+            ? heroHeight(one, column, {
+                stacked: true,
+                open: bubbles !== null && one.slot === open,
+              })
+            : rowHeight(one, column, true, 3),
         ),
       );
+      const options = slots.find((one) => one.slot === open);
+      const used = tile + (bubbles && options ? bubblesHeight(options, column, bubbles) : 0);
       if (used <= height)
         return {
           layout: "board",
@@ -208,7 +220,7 @@ export function planDay(
           note: true,
           inPlace: !open || bubbles !== null,
           bubbles: bubbles ?? "stack",
-          size: "large",
+          tile,
           used,
         };
     }
@@ -236,17 +248,19 @@ export function planDay(
     let used = 0;
     shown.forEach((one, index) => {
       const isHero = one.slot === hero;
-      if (index > 0)
-        used += form === "row" || isHero || shown[index - 1]!.slot === hero ? ROW_GAP : 0;
+      if (index > 0) used += form === "row" ? GAP : GAP_LOW;
       used += isHero
-        ? heroHeight(one, width, size, bubbles !== null && one.slot === open, depth) +
-          (bubbles && one.slot === open ? bubblesHeight(one, width, bubbles) : 0)
+        ? heroHeight(
+            one,
+            width,
+            { stacked, open: bubbles !== null && one.slot === open, low: form === "line" },
+            depth,
+          ) + (bubbles && one.slot === open ? bubblesHeight(one, width, bubbles) : 0)
         : form === "row"
           ? rowHeight(one, width, stacked)
-          : LINE_HEIGHT;
+          : LOW;
     });
-    if (more > 0 && tells)
-      used += MORE + (shown.length > 0 && shown.at(-1)!.slot === hero ? BUBBLE_GAP : 0);
+    if (more > 0 && tells) used += MORE;
     if (used > height) return null;
     return {
       layout: "list",
@@ -256,7 +270,6 @@ export function planDay(
       ...depth,
       inPlace: !open || bubbles !== null,
       bubbles: bubbles ?? "stack",
-      size,
       used,
     };
   };
@@ -290,11 +303,6 @@ export function planDay(
     note: false,
     inPlace: false,
     bubbles: "stack",
-    size,
     used: 0,
   };
 }
-
-/** The gap between two neighbours of a list, by their forms. */
-export const gapAfter = (form: SlotForm, next: SlotForm): number =>
-  form === "line" && next === "line" ? 0 : ROW_GAP;
