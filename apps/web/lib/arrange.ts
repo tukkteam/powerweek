@@ -5,7 +5,6 @@ import {
   putAt,
   resizeIn,
   samePlaces,
-  sameSize,
   stepSize,
   type Place,
   type Size,
@@ -55,6 +54,24 @@ export function moveOnGrid(origin: readonly Place[], id: string, x: number, y: n
   const box = boxOf(origin, id);
   if (!box) return [...origin];
   return putAt(origin, { ...box, x, y });
+}
+
+/**
+ * `places` with `id` one row up (`by` -1) or down (1), or null when it cannot go that way. Up,
+ * it takes the place of what is over it. Down, gravity would lift it straight back out of a hole,
+ * so it goes on down until it lands somewhere lower: under the next module in its columns.
+ */
+export function stepOnGrid(places: readonly Place[], id: string, by: -1 | 1): Place[] | null {
+  const box = boxOf(places, id);
+  if (!box) return null;
+  const lowest = Math.min(MAX_ROW, lowestRow(places, id));
+  for (let y = box.y + by; y >= 0 && y <= lowest; y += by) {
+    const next = moveOnGrid(places, id, box.x, y);
+    if (samePlaces(next, places)) continue;
+    if (by > 0 && boxOf(next, id)!.y <= box.y) continue;
+    return next;
+  }
+  return null;
 }
 
 /** Modules whose box differs between two screens, in reading order of the second one. */
@@ -136,7 +153,17 @@ export function pressKey(
     (target.x === box.x && target.y === box.y)
   )
     return { state, event: null };
-  const places = moveOnGrid(held.origin, id, target.x, target.y);
+  let places = moveOnGrid(held.origin, id, target.x, target.y);
+  // Gravity lifts a card moved down into a hole straight back up: go on down until it lands
+  // somewhere new, under the next module, or stay at the bottom edge.
+  if (key === "ArrowDown") {
+    const lowest = Math.min(MAX_ROW, bottomOf(others));
+    while (boxOf(places, id)!.y <= box.y && target.y < lowest) {
+      target.y += 1;
+      places = moveOnGrid(held.origin, id, target.x, target.y);
+    }
+  }
+  if (samePlaces(places, state.places)) return { state, event: null };
   return {
     state: { places, held },
     event: report("moved", id, places, pushedBy(held.origin, places, id)),

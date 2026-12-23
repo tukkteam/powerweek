@@ -73,10 +73,9 @@ test.describe("arranging the panel in place", () => {
 
     const up = page.getByRole("button", { name: "Subir Notas una fila" });
     await up.click();
+    // Up into the agenda, Notas takes its place on the top row, so its "up" button is off: the
+    // focus moves to its handle.
     expect(await cardOrder(page)).toEqual(["notes", "agenda"]);
-    await up.click();
-    await up.click();
-    // Notas is on the top row now, so its "up" button is off: the focus moves to its handle.
     await expect(up).toBeDisabled();
     await expect(page.getByRole("button", { name: "Mover Notas", exact: true })).toBeFocused();
     await page.getByRole("button", { name: "Cancelar" }).click();
@@ -96,8 +95,8 @@ test.describe("arranging the panel in place", () => {
     await page.getByRole("button", { name: "Quitar Agenda" }).click();
     expect(await cardOrder(page)).toEqual(["fuel"]);
     await page.getByRole("button", { name: "Listo" }).click();
-    // The room Agenda took stays free: nothing moves up to fill it.
-    expect(await cardBoxes(page)).toEqual({ fuel: "1,4,4,4" });
+    // Comidas rises into the room Agenda took.
+    expect(await cardBoxes(page)).toEqual({ fuel: "1,1,4,4" });
 
     // Taking every module off brings back the welcome.
     await page.getByRole("button", { name: "Organizar" }).click();

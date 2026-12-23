@@ -191,10 +191,11 @@ export function samePlaces(a: readonly Place[], b: readonly Place[]): boolean {
 }
 
 /**
- * Make room. The `anchors`, when given, keep their boxes (they must not overlap each other);
- * every other module that overlaps something placed before it moves down just enough, in
- * reading order, so the ones it lands on move down in turn. Nothing ever moves up: a gap a
- * person left stays where it is. Returns the places in reading order.
+ * Make room, then let everything rise. The `anchors`, when given, keep their boxes while room is
+ * made (they must not overlap each other); every other module that overlaps something placed
+ * before it moves down just enough, in reading order, so the ones it lands on move down in turn.
+ * Then gravity (`rise`): no gap stays that a module above could not fill. Returns the places in
+ * reading order.
  */
 export function settle(
   places: readonly Place[],
@@ -214,7 +215,26 @@ export function settle(
     }
     placed.push(place);
   }
-  return placed.sort(byReading);
+  return rise(placed);
+}
+
+/**
+ * Gravity: in reading order, each module moves up until it touches another or the top, and never
+ * sideways, so its columns stay the ones a person gave it. A gap stays only where nothing above
+ * can fall into it (beside a tall module, a wider one cannot rise past it). Like the panels of
+ * Grafana and most dashboard grids; unlike Windows' tiles, nothing changes column or order to
+ * fill a hole, so resizing one module never sends another somewhere unexpected.
+ */
+export function rise(places: readonly Place[]): Place[] {
+  const risen: Place[] = [];
+  for (const original of [...places].sort(byReading)) {
+    const place = { ...original };
+    while (place.y > 0 && !risen.some((other) => overlaps({ ...place, y: place.y - 1 }, other))) {
+      place.y -= 1;
+    }
+    risen.push(place);
+  }
+  return risen.sort(byReading);
 }
 
 /**
@@ -229,11 +249,14 @@ export function resizeIn(places: readonly Place[], id: ModuleId, size: Size): Pl
 
 /**
  * Put one module in a box (on screen already or not) and make room for it there: what it lands
- * on moves down.
+ * on moves down, then everything rises. The others rise first without it, so the screen is read
+ * as it would be without the module: put just under another module, it goes under it, rather
+ * than rising straight back to where it came from.
  */
 export function putAt(places: readonly Place[], place: Place): Place[] {
   const box = fit(place);
-  return settle([...places.filter((other) => other.module !== box.module), box], box.module);
+  const others = rise(places.filter((other) => other.module !== box.module));
+  return settle([...others, box], box.module);
 }
 
 /**

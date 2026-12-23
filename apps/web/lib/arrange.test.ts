@@ -88,16 +88,29 @@ describe("pressKey", () => {
 
   it("moves the held module one cell per arrow, then drops it", () => {
     const { state, events } = press(idle, "notes", [" ", "ArrowLeft", "ArrowUp", "Enter"]);
-    expect(cell(state, "notes")).toEqual([1, 2]);
+    // Up into the agenda, it goes above it, and rises to the top: nothing is over it there.
+    expect(cell(state, "notes")).toEqual([1, 0]);
     expect(events[1]).toMatchObject({
       kind: "moved",
       column: 2,
       row: 4,
       pushed: ["habits", "train"],
     });
-    expect(events[2]).toMatchObject({ kind: "moved", column: 2, row: 3 });
-    expect(events[3]).toMatchObject({ kind: "dropped", column: 2, row: 3 });
+    expect(events[2]).toMatchObject({ kind: "moved", column: 2, row: 1 });
+    expect(events[3]).toMatchObject({ kind: "dropped", column: 2, row: 1 });
     expect(state.held).toBeNull();
+  });
+
+  it("moves a held module down past the next one, not into a hole it rises out of", () => {
+    // Notes sits beside habits; one row down it would rise straight back, so it goes under
+    // the next module down in its columns: training.
+    const { state, events } = press(idle, "notes", [" ", "ArrowDown"]);
+    expect(cell(state, "notes")[1]).toBeGreaterThan(3);
+    expect(events[1]).toMatchObject({ kind: "moved" });
+    expect(boxOf(state.places, "train")!.y).toBeLessThan(boxOf(state.places, "notes")!.y);
+    // At the bottom, the arrow does nothing more.
+    const bottom = press(state, "notes", [" ", "ArrowDown", "ArrowDown"]);
+    expect(bottom.events.at(-1)).toBeNull();
   });
 
   it("makes room from the screen as it was picked up, so moving on gives back what it took", () => {
