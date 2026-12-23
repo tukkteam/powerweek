@@ -275,10 +275,15 @@ const PAST_EDGE = 2;
 const HOLD = 10;
 
 /**
- * The allowed size whose frame is closest, in pixels, to the frame being pulled: it changes
- * halfway between two sizes, and the current one holds a few pixels longer so the card never
- * flickers between two. A card that cannot grow right far enough (it sits in the right half)
- * takes the full width once its corner is pulled past the grid's right edge: it grows to the left.
+ * The size a pull asks for. Each axis snaps on its own: the width to the allowed width closest to
+ * the pulled frame's, the height to the closest height, so pulling down never changes the width
+ * and pulling sideways never changes the height. A size changes halfway between two, and the
+ * current one holds a few pixels longer so the card never flickers between two. A card that
+ * cannot grow right far enough (it sits in the right half) takes the full width once its corner is
+ * pulled past the grid's right edge, but only by a pull more sideways than down: `start` is the
+ * frame the pull started from, and `reached` the frame the pointer asks for before the card gives
+ * way at its limits (the pulled frame stops near the edge; the pointer does not). A finger
+ * drifting right while pulling down does not widen it.
  */
 export function sizeForPull(
   pulled: { w: number; h: number },
@@ -286,22 +291,29 @@ export function sizeForPull(
   allowed: readonly Size[],
   grid: GridMetrics,
   room: number,
+  start: { w: number; h: number } = pixelsOf(current, grid),
+  reached: { w: number; h: number } = pulled,
 ): Size {
-  // Past the right edge, the pull asks for the widest frame: there is no more screen to pull.
-  const past = pulled.w >= room + PAST_EDGE;
-  const target = past
-    ? { w: Math.max(...allowed.map((size) => pixelsOf(size, grid).w)), h: pulled.h }
-    : pulled;
-  let best = current;
-  let distance = Infinity;
-  for (const size of allowed) {
-    const frame = pixelsOf(size, grid);
-    const hold = sameSize(size, current) && !past ? HOLD : 0;
-    const d = Math.hypot(frame.w - target.w, frame.h - target.h) - hold;
-    if (d < distance) {
-      best = size;
-      distance = d;
+  const sideways = Math.abs(reached.w - start.w) >= Math.abs(reached.h - start.h);
+  const past = sideways && pulled.w >= room + PAST_EDGE;
+  const nearest = (values: number[], at: number, now: number, measure: (v: number) => number) => {
+    let best = now;
+    let distance = Infinity;
+    for (const value of values) {
+      const d = Math.abs(measure(value) - at) - (value === now ? HOLD : 0);
+      if (d < distance) {
+        best = value;
+        distance = d;
+      }
     }
-  }
-  return best;
+    return best;
+  };
+  const widths = [...new Set(allowed.map((size) => size.w))];
+  const w = past
+    ? Math.max(...widths)
+    : nearest(widths, pulled.w, current.w, (v) => pixelsOf({ w: v, h: 1 }, grid).w);
+  const heights = [...new Set(allowed.filter((size) => size.w === w).map((size) => size.h))];
+  if (heights.length === 0) return current;
+  const h = nearest(heights, pulled.h, current.h, (v) => pixelsOf({ w: 1, h: v }, grid).h);
+  return { w, h };
 }
