@@ -30,9 +30,28 @@ export async function startWith(page: Page, names: string[]) {
   await expect(page.getByRole("heading", { name: "¿Qué quieres organizar?" })).toBeVisible();
   for (const name of names) await page.getByRole("button", { name: `Añadir ${name}` }).click();
   await page.getByRole("button", { name: "Empezar" }).click();
-  await expect(page.getByRole("button", { name: "Organizar" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "En tu pantalla" })).toBeVisible();
   // The receipt comes once the plan is saved.
-  await expect(page.getByText(/^\d+ cambios? en tu semana$/)).toBeVisible();
+  await expect(page.locator('[data-receipt="panel"]')).toBeVisible();
+}
+
+/** A card's frame: what the keyboard holds it by. */
+export const frameOf = (page: Page, name: string) =>
+  page.getByRole("button", { name: `Mover ${name}`, exact: true });
+
+/** Resize a module's card with the keyboard: so many cells wider and taller. */
+export async function resizeCard(page: Page, name: string, wider: number, taller: number) {
+  const frame = frameOf(page, name);
+  await frame.focus();
+  await page.keyboard.press("Enter");
+  await expect(frame).toHaveAttribute("aria-pressed", "true");
+  const press = async (key: string, times: number) => {
+    for (let i = 0; i < times; i += 1) await page.keyboard.press(`Shift+${key}`);
+  };
+  await press(wider < 0 ? "ArrowLeft" : "ArrowRight", Math.abs(wider));
+  await press(taller < 0 ? "ArrowUp" : "ArrowDown", Math.abs(taller));
+  await page.keyboard.press("Enter");
+  await expect(frame).toHaveAttribute("aria-pressed", "false");
 }
 
 /** The modules on the Today screen, in the order their cards are drawn. */
@@ -47,7 +66,7 @@ export function cardBoxes(page: Page): Promise<Record<string, string>> {
   return page.locator('[id^="module-"]').evaluateAll((cards) =>
     Object.fromEntries(
       cards.map((card) => {
-        // While arranging, the card sits in a list item that holds its box.
+        // The card sits in a list item that holds its box.
         const style = getComputedStyle(card.closest("li") ?? card);
         const span = (end: string) => Number(end.replace("span ", ""));
         const box = [

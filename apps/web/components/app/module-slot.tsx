@@ -23,6 +23,7 @@ export function ModuleSlot({
   relation,
   now,
   focus,
+  opening,
   size,
   className = "",
   style,
@@ -32,6 +33,8 @@ export function ModuleSlot({
   relation: DayRelation;
   now: number | null;
   focus: { id: string; nonce: number } | null;
+  /** One more opens the whole module. */
+  opening?: number;
   /** The size of its box on the panel's grid. */
   size: Size;
   className?: string;
@@ -68,6 +71,7 @@ export function ModuleSlot({
           entry={entry}
           size={size}
           resetKey={version}
+          opening={opening}
           onDay={selectDay}
           fallback={
             <Notice title={dict.modules.failedTitle(t.name)} body={dict.modules.failedBody} />

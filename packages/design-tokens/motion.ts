@@ -11,7 +11,7 @@ export const easings = {
   "emphasized": "cubic-bezier(0.34, 1.56, 0.64, 1)",
   /** Things leaving: a sheet closing, a card dismissed. Starts slow and gets out of the way. */
   "exit": "cubic-bezier(0.3, 0, 1, 1)",
-  /** Loops that go back and forth: listening bars, a breathing dot, the tremble while arranging. */
+  /** Loops that go back and forth: listening bars, a breathing dot, the wobble of the welcome desk's tiles. */
   "sway": "cubic-bezier(0.42, 0, 0.58, 1)",
 } as const;
 
@@ -23,7 +23,7 @@ export const bezier = {
   "emphasized": [0.34, 1.56, 0.64, 1],
   /** Things leaving: a sheet closing, a card dismissed. Starts slow and gets out of the way. */
   "exit": [0.3, 0, 1, 1],
-  /** Loops that go back and forth: listening bars, a breathing dot, the tremble while arranging. */
+  /** Loops that go back and forth: listening bars, a breathing dot, the wobble of the welcome desk's tiles. */
   "sway": [0.42, 0, 0.58, 1],
 } as const satisfies Record<keyof typeof easings, readonly [number, number, number, number]>;
 
@@ -39,7 +39,7 @@ export const durations = {
   "slow": 440,
   /** Progress: fills and numbers moving to a new value slowly enough to follow. */
   "glide": 700,
-  /** The step between things arriving one after another: the rows of a dialog, the controls of a card in edit mode. */
+  /** The step between things arriving one after another: the rows of a dialog. */
   "stagger": 40,
 } as const;
 

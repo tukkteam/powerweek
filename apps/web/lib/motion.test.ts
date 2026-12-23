@@ -10,7 +10,6 @@ import {
   subscribeReducedMotion,
   press,
   pressScale,
-  trembleAngle,
 } from "./motion";
 
 const pointsOf = (easing: string) => easing.slice("linear(".length, -1).split(",").map(Number);
@@ -128,27 +127,6 @@ describe("reduced motion", () => {
     win.flip(true);
     expect(seen).toEqual([true, false]);
     expect(win.listeners.size).toBe(0);
-  });
-});
-
-describe("trembleAngle", () => {
-  it("turns narrow cards more than wide ones, so their edges move the same", () => {
-    const phone = trembleAngle(358);
-    const half = trembleAngle(600);
-    const wide = trembleAngle(1216);
-    expect(phone).toBeGreaterThan(half);
-    expect(half).toBeGreaterThan(wide);
-    // The edge of each moves the same distance: half the width times the tangent.
-    for (const [width, angle] of [
-      [358, phone],
-      [1216, wide],
-    ])
-      expect((width / 2) * Math.tan((angle * Math.PI) / 180)).toBeCloseTo(1.6, 5);
-  });
-
-  it("does not turn a card it cannot measure", () => {
-    expect(trembleAngle(0)).toBe(0);
-    expect(trembleAngle(Number.NaN)).toBe(0);
   });
 });
 

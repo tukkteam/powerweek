@@ -109,17 +109,6 @@ export function useReducedMotion(): boolean {
   return useSyncExternalStore(subscribeReducedMotion, reducedMotion, () => false);
 }
 
-// ── Arranging ───────────────────────────────────────────────────────────────────────────────
-
-/**
- * How far a card of this width turns while it trembles, in degrees, so that its edges move the
- * same `reach` in pixels whatever its size: a narrow card turns more, a wide one less.
- */
-export function trembleAngle(width: number, reach = 1.6): number {
-  if (!(width > 0)) return 0;
-  return (Math.atan(reach / (width / 2)) * 180) / Math.PI;
-}
-
 // ── Pressing ────────────────────────────────────────────────────────────────────────────────
 
 /**

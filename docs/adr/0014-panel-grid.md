@@ -1,6 +1,6 @@
 # 0014 · The panel is a grid of fixed cells, like a phone's home screen
 
-Date: 2026-12-02 · Status: Accepted · Sizes and scrolling inside a card revised by [0015](0015-cards-at-every-size.md) · Gaps revised by [0016](0016-panel-gravity.md)
+Date: 2026-12-02 · Status: Accepted · Sizes and scrolling inside a card revised by [0015](0015-cards-at-every-size.md) · Gaps revised by [0016](0016-panel-gravity.md) · The editor replaced by [0018](0018-select-in-place.md)
 
 ## Context
 

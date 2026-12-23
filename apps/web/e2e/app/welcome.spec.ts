@@ -8,7 +8,7 @@ test.describe("a new account", () => {
     expect(await cardOrder(page)).toEqual(["notes", "agenda"]);
 
     await page.reload();
-    await expect(page.getByRole("button", { name: "Organizar" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "En tu pantalla" })).toBeVisible();
     expect(await cardOrder(page)).toEqual(["notes", "agenda"]);
   });
 });

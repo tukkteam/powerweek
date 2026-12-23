@@ -543,36 +543,30 @@ nav[data-still] > .pw-tab-pill {
 .pw-jiggle {
   animation: pw-jiggle 380ms var(--easing-sway) infinite;
 }
-/* Arranging the panel: each card turns by --pw-tremble, set from its width so wide and narrow
-   cards move their edges the same; the duration and phase differ per card. */
-@keyframes pw-tremble {
-  0%,
-  100% {
-    rotate: calc(var(--pw-tremble, 0.3deg) * -1);
-  }
-  50% {
-    rotate: var(--pw-tremble, 0.3deg);
-  }
+/*
+ * The edge of a card on the panel (components/app/panel.tsx): nothing at rest, a hint of its tone
+ * under the mouse, and lit once it is selected.
+ */
+.pw-panel-frame {
+  border: 2px solid transparent;
+  transition:
+    border-color var(--duration-quick) var(--easing-standard),
+    box-shadow var(--duration-quick) var(--easing-standard);
 }
-.pw-tremble {
-  animation: pw-tremble 300ms var(--easing-sway) infinite;
-}
-/* The dashed edge of a card being arranged: dashes march slowly round it. */
-@keyframes pw-march {
-  to {
-    stroke-dashoffset: -14;
+@media (hover: hover) {
+  li:hover > * > .pw-panel-frame {
+    border-color: color-mix(in oklab, var(--tone) 40%, transparent);
   }
 }
-.pw-outline rect {
-  stroke-dasharray: 8 6;
-  animation: pw-march 1.4s linear infinite;
+.pw-panel-frame:focus-visible {
+  outline: none;
 }
-.pw-outline[data-lifted] rect {
-  stroke-dasharray: none;
-  animation: none;
+li > * > .pw-panel-frame:focus-visible,
+li > * > .pw-panel-frame[aria-pressed="true"] {
+  border-color: var(--tone);
 }
-.pw-outline[data-lifted] {
-  filter: drop-shadow(0 0 6px color-mix(in oklab, currentColor 55%, transparent));
+li > * > .pw-panel-frame[aria-pressed="true"] {
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--tone) 18%, transparent);
 }
 
 /*
@@ -604,7 +598,7 @@ nav[data-still] > .pw-tab-pill {
     transparent
   );
 }
-/* The faint cells of the grid while it is being arranged. */
+/* The faint cells of the grid while a card is in hand. */
 .pw-cell {
   border-radius: 14px;
   border: 1px dashed var(--color-line);
@@ -748,9 +742,7 @@ dialog[data-handoff]::backdrop {
   }
   .pw-reveal,
   .pw-pop,
-  .pw-jiggle,
-  .pw-tremble,
-  .pw-outline rect {
+  .pw-jiggle {
     animation: none;
   }
   .pw-press {

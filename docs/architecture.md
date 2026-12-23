@@ -37,7 +37,7 @@ PowerWeek is a **web-first** product. The web app is the only implementation of 
         ▼
  packages/modules           the kernel: read · apply · receipts · prompt · parse
         │
-        ├── components/app   screens that host modules: Today, the week board, the Day Bar, the panel arranger, the desk
+        ├── components/app   screens that host modules: Today, the week board, the Day Bar, the panel, the desk
         ├── api/assistant    sentence → operations → kernel → save
         └── lib/plan-api     my_plan · save_plan · undo_plan · entries
 ```
@@ -62,7 +62,7 @@ a module's editor → Operation → kernel.apply (optimistic UI) → rpc save_pl
                                                              ↳ PW001 client_outdated → "reload the page"
 ```
 
-Edits are queued on the client so two saves never race each other's version. Rearranging the screen is the same flow: the panel arranger sends one `layout.arrange`, the whole grid, when the person taps Done.
+Edits are queued on the client so two saves never race each other's version. Rearranging the screen is the same flow: the panel sends one `layout.arrange`, the whole grid, each time a card is let go in another place or size. While a request to the assistant is on its way it waits, so it never puts back what that request took away.
 
 ### An assistant command
 

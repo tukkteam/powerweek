@@ -30,15 +30,15 @@ El plan es una pantalla de **módulos**. Tú eliges cuáles ves y en qué orden,
 
 - **Agenda** (azul): actividades con hora para cada día de una semana que se repite, dibujadas como barras de progreso que se llenan según avanza el día.
 - **Entreno** (pistacho): un entrenamiento por día con series, repeticiones y carga. Cada ejercicio lleva un dibujo de una librería abierta de 302 movimientos, que enlaza el asistente, y un mapa de los músculos que trabaja la sesión.
-- **Comidas** (naranja): desayuno, comida, picoteo y cena como un indicador de cuatro huecos, con opciones para elegir cada día.
+- **Comidas** (naranja): desayuno, comida, picoteo y cena, con la siguiente encendida, opciones para elegir cada día y horas solo si las quieres.
 - **Notas** (arena): una nota libre por día.
 - **Hábitos** (turquesa): lo que repites algunos días o todos, marcado o contado en cada fecha, con la semana en siete barras pequeñas.
 
 Un módulo es una carpeta: qué guarda, qué cambios admite y cómo se dibuja. Con eso ya se puede usar con la voz, con recibo y deshacer. [docs/modules.md](docs/modules.md) (en inglés) es el contrato y la guía para escribir uno.
 
-| Un plan en blanco te pregunta qué quieres organizar                     | Organizar la pantalla: arrastrar, quitar, añadir             |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------ |
-| ![Elegir módulos en un plan en blanco](docs/images/modules-welcome.png) | ![El escritorio de módulos](docs/images/modules-arrange.png) |
+| Un plan en blanco te pregunta qué quieres organizar                     | Organizar la pantalla: arrastra una tarjeta                                       |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| ![Elegir módulos en un plan en blanco](docs/images/modules-welcome.png) | ![Una tarjeta arrastrada a otro sitio del panel](docs/images/modules-arrange.png) |
 
 Cada cambio llega con un **recibo** (qué se añade, cambia, mueve o quita) y un botón de **deshacer**. El **pulso de la semana** (siete barras tan altas como cargado está cada día) te enseña la semana entera de un vistazo, y la **barra del día** se va llenando de la mañana a la medianoche.
 

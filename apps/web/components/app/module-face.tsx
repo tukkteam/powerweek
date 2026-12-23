@@ -31,10 +31,13 @@ export function ModuleFace({
   resetKey,
   fallback,
   onDay,
+  opening = 0,
 }: {
   entry: Shown;
   props: FaceProps;
   size: Size;
+  /** One more opens the whole module, from outside the card (the panel's bar). */
+  opening?: number;
   /** Show another day on the panel (a day ahead was tapped). */
   onDay?: (day: DayKey) => void;
   /** A new value gives a card that threw another go (the plan's version). */
@@ -57,6 +60,12 @@ export function ModuleFace({
       setHanded(props.focus);
       setFull(true);
     }
+  }
+  const [opened, setOpened] = useState(opening);
+  if (opening !== opened) {
+    setOpened(opening);
+    setHanded(null);
+    setFull(true);
   }
   if (!views) return null;
   const Card = views.Card;
