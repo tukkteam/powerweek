@@ -56,7 +56,8 @@ test.describe("training", () => {
     await resizeCard(page, "Entreno", info.project.name === "mobile" ? -2 : -3, -3);
     const more = card.getByRole("button", { name: /^\d+ más\. Abrir Entreno entero$/ });
     await expect(more).toBeVisible();
-    expect(await seen()).toBeLessThan(4);
+    // The card glides to its new size and lays out again on the way: what counts is where it rests.
+    await expect.poll(seen).toBeLessThan(4);
     await expect.poll(scrolls).toBe(false);
 
     // The count opens the whole module, where every exercise shows.
