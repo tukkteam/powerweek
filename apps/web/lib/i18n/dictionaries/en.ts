@@ -183,30 +183,23 @@ export const en: Dictionary = {
     ahead: "Coming up",
     showDay: (day: string) => `Show ${day}`,
     title: "Your modules",
-    arrange: "Arrange",
-    done: "Done",
     add: "Add a module",
     onScreen: "On your screen",
     available: "More modules",
     allOnScreen: "Every module is already on your screen.",
-    noneOnScreen: "None yet. Add the first one below.",
     addOne: (name: string) => `Add ${name}`,
     removeOne: (name: string) => `Remove ${name}`,
     moveEarlier: (name: string) => `Move ${name} earlier`,
     moveLater: (name: string) => `Move ${name} later`,
-    moveUp: (name: string) => `Move ${name} up a row`,
-    moveDown: (name: string) => `Move ${name} down a row`,
-    arranging: "Arranging your screen",
-    hint: "Drag a card by its handle, or press and hold it, and drop it in any free space: whatever is in the way moves down to make room, and the rest moves up to fill the gaps. Pull its corner to change its size. What you remove is not deleted: it comes back as it was if you add it again.",
+    openShort: "Open",
+    removeShort: "Remove",
+    hintMouse: "Drag a card to move it, or pull its corner to resize it.",
+    hintTouch: "Press and hold a card to move or resize it.",
     keysHint:
-      "On a handle: Space or Enter to pick the card up, the arrow keys to move it one cell at a time, Home to take it to the top, End to take it to the bottom, Space or Enter to drop it, Escape to cancel.",
+      "Space or Enter to select the card. Once selected, the arrow keys move it and, with Shift, resize it; Home takes it to the top and End to the bottom. Space or Enter to let it go, Escape to go back.",
     grab: (name: string) => `Move ${name}`,
     cell: (column: number, row: number) => `column ${column}, row ${row}`,
     resize: (name: string) => `Resize ${name}`,
-    resizeKeys:
-      "The arrow keys change the size: right and left the width, down and up the height. On the handle, the same with Shift.",
-    size: (columns: number, rows: number) =>
-      `${columns} ${columns === 1 ? "column" : "columns"} by ${rows} ${rows === 1 ? "row" : "rows"}`,
     announce: {
       picked: (name: string, cell: string) => `Picked up ${name}. It is at ${cell}.`,
       moved: (name: string, cell: string, pushed: string) =>
@@ -214,12 +207,16 @@ export const en: Dictionary = {
       dropped: (name: string, cell: string) => `Dropped ${name} at ${cell}.`,
       cancelled: (name: string, cell: string) =>
         `Cancelled. Everything is back, and ${name} is at ${cell}.`,
-      added: (name: string, cell: string) => `${name} added at ${cell}.`,
       removed: (name: string) => `${name} taken off your screen. What was under it moves up.`,
-      resized: (name: string, size: string, pushed: string) =>
-        `${name}, ${size}.${pushed ? ` Moving down to make room: ${pushed}.` : ""}`,
-      sizeLimit: (name: string, size: string) =>
-        `${name} has no further size that way: it stays ${size}.`,
+      /** `wider` and `taller`: 1 for more, -1 for less, 0 for the same. */
+      resized: (name: string, wider: number, taller: number, pushed: string) => {
+        const said = [
+          wider ? (wider > 0 ? "wider" : "narrower") : null,
+          taller ? (taller > 0 ? "taller" : "shorter") : null,
+        ].filter(Boolean);
+        return `${name}, ${said.join(" and ") || "as it was"}.${pushed ? ` Moving down to make room: ${pushed}.` : ""}`;
+      },
+      sizeLimit: (name: string) => `${name} has no further size that way.`,
     },
     by: (author: string) => `By ${author}`,
     say: (text: string) => `Say: “${text}”`,
@@ -235,15 +232,13 @@ export const en: Dictionary = {
     receipt: {
       screen: "SCREEN",
       added: (name: string) => `${name} module on screen`,
+      addedMany: (n: number) => plural(n, "1 module on screen", "# modules on screen"),
       removed: (name: string) => `${name} module off screen`,
       moved: (name: string, position: number) => `${name}, to place ${position}`,
       order: (names: string) => `New order: ${names}`,
-      placed: (name: string, column: number, row: number) =>
-        `${name}, to column ${column}, row ${row}`,
-      addedAt: (name: string, column: number, row: number) =>
-        `${name} module on screen, at column ${column}, row ${row}`,
-      resized: (name: string, columns: number, rows: number) =>
-        `${name}, to ${columns} × ${rows} cells`,
+      placed: (name: string) => `${name}, moved`,
+      rearranged: "Module moved",
+      resized: (name: string) => `${name}, new size`,
     },
   },
   dock: {

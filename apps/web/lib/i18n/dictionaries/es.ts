@@ -200,30 +200,23 @@ export const es = {
     ahead: "Próximos días",
     showDay: (day: string) => `Ver el ${day.toLowerCase()}`,
     title: "Tus módulos",
-    arrange: "Organizar",
-    done: "Listo",
     add: "Añadir módulo",
     onScreen: "En tu pantalla",
     available: "Más módulos",
     allOnScreen: "Ya tienes todos los módulos en pantalla.",
-    noneOnScreen: "Aún no hay ninguno. Añade el primero aquí abajo.",
     addOne: (name: string) => `Añadir ${name}`,
     removeOne: (name: string) => `Quitar ${name}`,
     moveEarlier: (name: string) => `Mover ${name} antes`,
     moveLater: (name: string) => `Mover ${name} después`,
-    moveUp: (name: string) => `Subir ${name} una fila`,
-    moveDown: (name: string) => `Bajar ${name} una fila`,
-    arranging: "Organizando tu pantalla",
-    hint: "Arrastra una tarjeta por su asa, o mantenla pulsada, y suéltala en cualquier hueco: lo que estorbe baja para hacerle sitio y lo demás sube a ocupar los huecos. Tira de su esquina para cambiar su tamaño. Lo que quites no se borra: vuelve tal cual si lo añades otra vez.",
+    openShort: "Abrir",
+    removeShort: "Quitar",
+    hintMouse: "Arrastra una tarjeta para moverla, o tira de su esquina para cambiar su tamaño.",
+    hintTouch: "Mantén pulsada una tarjeta para moverla o cambiar su tamaño.",
     keysHint:
-      "En el asa: Espacio o Intro para coger la tarjeta, las flechas para moverla de celda en celda, Inicio para llevarla arriba del todo, Fin para llevarla al final, Espacio o Intro para dejarla, Escape para cancelar.",
+      "Espacio o Intro para seleccionar la tarjeta. Seleccionada, las flechas la mueven y, con Mayúsculas, cambian su tamaño; Inicio la lleva arriba del todo y Fin, al final. Espacio o Intro para dejarla, Escape para volver atrás.",
     grab: (name: string) => `Mover ${name}`,
     cell: (column: number, row: number) => `columna ${column}, fila ${row}`,
     resize: (name: string) => `Cambiar el tamaño de ${name}`,
-    resizeKeys:
-      "Las flechas cambian el tamaño: derecha e izquierda a lo ancho, abajo y arriba a lo alto. En el asa, lo mismo con Mayúsculas.",
-    size: (columns: number, rows: number) =>
-      `${columns} ${columns === 1 ? "columna" : "columnas"} por ${rows} ${rows === 1 ? "fila" : "filas"}`,
     announce: {
       picked: (name: string, cell: string) => `Has cogido ${name}. Está en la ${cell}.`,
       moved: (name: string, cell: string, pushed: string) =>
@@ -231,13 +224,17 @@ export const es = {
       dropped: (name: string, cell: string) => `Has dejado ${name} en la ${cell}.`,
       cancelled: (name: string, cell: string) =>
         `Cancelado: todo vuelve a su sitio y ${name} a la ${cell}.`,
-      added: (name: string, cell: string) => `${name} entra en la ${cell}.`,
       removed: (name: string) =>
         `${name} sale de tu pantalla. Lo de debajo sube a ocupar su sitio.`,
-      resized: (name: string, size: string, pushed: string) =>
-        `${name}, ${size}.${pushed ? ` Bajan para hacerle sitio: ${pushed}.` : ""}`,
-      sizeLimit: (name: string, size: string) =>
-        `${name} no tiene un tamaño más en esa dirección: sigue en ${size}.`,
+      /** `wider` and `taller`: 1 for more, -1 for less, 0 for the same. */
+      resized: (name: string, wider: number, taller: number, pushed: string) => {
+        const said = [
+          wider ? (wider > 0 ? "más anchura" : "menos anchura") : null,
+          taller ? (taller > 0 ? "más altura" : "menos altura") : null,
+        ].filter(Boolean);
+        return `${name}, ${said.join(" y ") || "como estaba"}.${pushed ? ` Bajan para hacerle sitio: ${pushed}.` : ""}`;
+      },
+      sizeLimit: (name: string) => `${name} no tiene más tamaños en esa dirección.`,
     },
     by: (author: string) => `De ${author}`,
     say: (text: string) => `Di: «${text}»`,
@@ -253,15 +250,13 @@ export const es = {
     receipt: {
       screen: "PANTALLA",
       added: (name: string) => `Módulo ${name} en pantalla`,
+      addedMany: (n: number) => plural(n, "1 módulo en pantalla", "# módulos en pantalla"),
       removed: (name: string) => `Módulo ${name} fuera de pantalla`,
       moved: (name: string, position: number) => `${name}, al puesto ${position}`,
       order: (names: string) => `Nuevo orden: ${names}`,
-      placed: (name: string, column: number, row: number) =>
-        `${name}, a la columna ${column}, fila ${row}`,
-      addedAt: (name: string, column: number, row: number) =>
-        `Módulo ${name} en pantalla, en la columna ${column}, fila ${row}`,
-      resized: (name: string, columns: number, rows: number) =>
-        `${name}, a ${columns} × ${rows} celdas`,
+      placed: (name: string) => `${name}, en otro sitio`,
+      rearranged: "Módulo movido",
+      resized: (name: string) => `${name}, nuevo tamaño`,
     },
   },
   dock: {

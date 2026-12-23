@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, startWith, test } from "./session";
+import { expect, resizeCard, startWith, test } from "./session";
 
 /**
  * Whether anything scrolls inside a card on the panel: nothing ever should, once it has settled.
@@ -10,18 +10,6 @@ const anyScrolls = (page: Page) =>
   page
     .locator("main .pw-card-body")
     .evaluateAll((bodies) => bodies.some((body) => body.scrollHeight > body.clientHeight + 1));
-
-/** Resize a module's card by its corner, from the keyboard: so many cells wider and taller. */
-async function resize(page: Page, name: string, wider: number, taller: number) {
-  await page.getByRole("button", { name: "Organizar" }).click();
-  await page.getByRole("button", { name: new RegExp(`^Cambiar el tamaño de ${name}`) }).focus();
-  const press = async (key: string, times: number) => {
-    for (let i = 0; i < times; i += 1) await page.keyboard.press(key);
-  };
-  await press(wider < 0 ? "ArrowLeft" : "ArrowRight", Math.abs(wider));
-  await press(taller < 0 ? "ArrowUp" : "ArrowDown", Math.abs(taller));
-  await page.getByRole("button", { name: "Listo" }).click();
-}
 
 test.describe("cards at every size", () => {
   test("a card's title opens the whole module, and so does a glance", async ({ app: page }) => {
@@ -44,7 +32,7 @@ test.describe("cards at every size", () => {
     await expect.poll(() => anyScrolls(page)).toBe(false);
 
     // One cell: a glance, one button, which opens the whole module too.
-    await resize(page, "Hábitos", -1, -1);
+    await resizeCard(page, "Hábitos", -1, -1);
     const glance = card.getByRole("button", { name: /^Hábitos: .*\. Abrir Hábitos entero$/ });
     await expect(glance).toBeVisible();
     await glance.click();
@@ -64,7 +52,7 @@ test.describe("cards at every size", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     // One cell: a glance, with no editors of its own.
-    await resize(page, "Agenda", -3, -2);
+    await resizeCard(page, "Agenda", -3, -2);
     const card = page.locator("#module-agenda");
     await expect(
       card.getByRole("button", { name: /^Agenda: .*Abrir Agenda entero$/ }),
@@ -100,19 +88,19 @@ test.describe("cards at every size", () => {
     // Two rows high, and narrow (two columns of a phone, one of a desktop): room for three
     // lines, so the first ones and a count of the rest.
     const narrower = info.project.name === "mobile" ? 2 : 3;
-    await resize(page, "Agenda", -narrower, -1);
+    await resizeCard(page, "Agenda", -narrower, -1);
     await expect(more).toBeVisible();
     const few = await shown.count();
     expect(few).toBeLessThan(titles.length);
     await expect.poll(() => anyScrolls(page)).toBe(false);
 
     // Taller, it shows more rather than larger.
-    await resize(page, "Agenda", 0, 3);
+    await resizeCard(page, "Agenda", 0, 3);
     await expect.poll(() => shown.count()).toBeGreaterThan(few);
     await expect.poll(() => anyScrolls(page)).toBe(false);
 
     // As large as it goes: every one of them, and no count.
-    await resize(page, "Agenda", narrower, 3);
+    await resizeCard(page, "Agenda", narrower, 3);
     await expect(more).toHaveCount(0);
     await expect(shown).toHaveCount(titles.length);
     await expect.poll(() => anyScrolls(page)).toBe(false);

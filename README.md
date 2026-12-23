@@ -37,15 +37,15 @@ The plan is a screen of **modules**. You choose which ones you see and in what o
 
 - **Agenda** (blue): timed items for each day of a recurring week, drawn as progress bars that fill as the day goes by.
 - **Training** (volt): one workout per day with sets, reps and load. Every exercise gets a drawing from an open library of 302 illustrated moves, linked by the assistant, plus a muscle map of what the session works.
-- **Meals** (orange): breakfast, lunch, snack and dinner, the next one large inside its bar, with options to choose from each day and times only if you want them.
+- **Meals** (orange): breakfast, lunch, snack and dinner, the next one lit up, with options to choose from each day and times only if you want them.
 - **Notes** (sand): one free note per day.
 - **Habits** (teal): what you repeat on some or all days, ticked or counted on each date, with the week as seven small bars.
 
 A module is one folder: what it stores, which changes it accepts and how it draws itself. That is enough for it to be used by voice, with receipts and undo. [docs/modules.md](docs/modules.md) is the contract and the guide to writing one.
 
-| A blank plan asks what you want to organise                          | Arranging the screen: drag, remove, add                            |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| ![Choosing modules on a blank plan](docs/images/modules-welcome.png) | ![The module desk: tiles to drag](docs/images/modules-arrange.png) |
+| A blank plan asks what you want to organise                          | Arranging the screen: drag a card anywhere                                       |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| ![Choosing modules on a blank plan](docs/images/modules-welcome.png) | ![A card dragged to another place on the panel](docs/images/modules-arrange.png) |
 
 Every change arrives with a **Change Receipt** (what was added, changed, moved or removed) and one-tap **Undo**. The **Week Pulse**, seven bars as tall as each day is busy, keeps the whole week in view, and the **Day Bar** shows the day itself filling up from morning to midnight.
 

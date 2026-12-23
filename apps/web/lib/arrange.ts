@@ -56,24 +56,6 @@ export function moveOnGrid(origin: readonly Place[], id: string, x: number, y: n
   return putAt(origin, { ...box, x, y });
 }
 
-/**
- * `places` with `id` one row up (`by` -1) or down (1), or null when it cannot go that way. Up,
- * it takes the place of what is over it. Down, gravity would lift it straight back out of a hole,
- * so it goes on down until it lands somewhere lower: under the next module in its columns.
- */
-export function stepOnGrid(places: readonly Place[], id: string, by: -1 | 1): Place[] | null {
-  const box = boxOf(places, id);
-  if (!box) return null;
-  const lowest = Math.min(MAX_ROW, lowestRow(places, id));
-  for (let y = box.y + by; y >= 0 && y <= lowest; y += by) {
-    const next = moveOnGrid(places, id, box.x, y);
-    if (samePlaces(next, places)) continue;
-    if (by > 0 && boxOf(next, id)!.y <= box.y) continue;
-    return next;
-  }
-  return null;
-}
-
 /** Modules whose box differs between two screens, in reading order of the second one. */
 export function pushedBy(before: readonly Place[], after: readonly Place[], id: string): string[] {
   return after
@@ -96,7 +78,7 @@ const report = (
 };
 
 /**
- * One key pressed on a module's handle. Space or Enter picks it up and drops it; while held,
+ * One key pressed on a module's frame. Space or Enter picks it up and drops it; while held,
  * each arrow key moves it one cell, Home to the top left and End below everything, and Escape
  * puts the screen back as it was when it was picked up. Returns null for a key that does nothing
  * here, so the browser keeps its default.

@@ -1,10 +1,12 @@
 "use client";
 
+import type { Change } from "@tukkteam/modules";
 import { Undo2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useApp } from "@/components/app/app-provider";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
+import type { Dictionary, Locale } from "@/lib/i18n";
 import { describeChange, OP_CLASS, OP_SYMBOL, whereChanged } from "@/lib/format";
 import { kernel } from "@/modules";
 import { toneStyle } from "@/modules/look";
@@ -26,6 +28,33 @@ export function ChangeReceipt() {
 
   if (!receipt) return null;
   const count = receipt.changes.length;
+  // A card moved or resized by hand is its own proof: only the way back is worth saying.
+  if (receipt.source === "manual" && count > 0 && receipt.changes.every((c) => c.module === "app"))
+    return (
+      <div
+        key={receipt.id}
+        role="status"
+        aria-live="polite"
+        data-receipt="panel"
+        onPointerEnter={() => setHold(true)}
+        onPointerLeave={() => setHold(false)}
+        onFocusCapture={() => setHold(true)}
+        onBlurCapture={() => setHold(false)}
+        className="pw-rise flex w-max max-w-full items-center gap-3 self-center rounded-full border border-line bg-surface-raised py-1 pr-1 pl-4 shadow-float"
+      >
+        <span className="type-caption truncate">{panelChange(receipt.changes, dict, lang)}</span>
+        {receipt.version ? (
+          <button
+            type="button"
+            onClick={() => void undo()}
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[0.875rem] font-bold hover:bg-surface"
+          >
+            <Undo2 size={16} strokeWidth={2} aria-hidden="true" />
+            {dict.common.undo}
+          </button>
+        ) : null}
+      </div>
+    );
   /** Why nothing changed, when the assistant did ask for something. */
   const unmet = count === 0 ? receipt.problem : null;
   const shown = receipt.changes.slice(0, VISIBLE);
@@ -103,6 +132,18 @@ export function ChangeReceipt() {
       </div>
     </div>
   );
+}
+
+/**
+ * What was done to the panel, in a few words. A card that changes size moves others, and one that
+ * moves changes the order of all: what the person did comes first.
+ */
+function panelChange(changes: readonly Change[], dict: Dictionary, lang: Locale): string {
+  const added = changes.filter((change) => change.kind === "add").length;
+  if (added > 1) return dict.modules.receipt.addedMany(added);
+  const own = changes.find((change) => change.kind !== "move");
+  if (own) return describeChange(own, dict, lang);
+  return dict.modules.receipt.rearranged;
 }
 
 /** Errors and confirmations that are not a plan change. */

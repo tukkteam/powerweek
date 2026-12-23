@@ -85,15 +85,15 @@ describe("format", () => {
     );
     // Put in a cell of the grid, by voice.
     expect(describeChange(screen({ kind: "move", data: { column: 3, row: 1 } }), dict, "es")).toBe(
-      "Comidas, a la columna 3, fila 1",
+      "Comidas, en otro sitio",
     );
     expect(describeChange(screen({ data: { column: 1, row: 4 } }), dict, "es")).toBe(
-      "Módulo Comidas en pantalla, en la columna 1, fila 4",
+      "Módulo Comidas en pantalla",
     );
     // Another size, by voice or in the editor.
     expect(
       describeChange(screen({ kind: "update", data: { columns: 2, rows: 3 } }), dict, "es"),
-    ).toBe("Comidas, a 2 × 3 celdas");
+    ).toBe("Comidas, nuevo tamaño");
     expect(
       describeChange(
         screen({ kind: "move", label: "", data: { order: ["train", "agenda"] } }),

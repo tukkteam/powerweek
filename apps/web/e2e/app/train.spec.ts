@@ -1,4 +1,4 @@
-import { expect, startWith, test } from "./session";
+import { expect, resizeCard, startWith, test } from "./session";
 
 test.describe("training", () => {
   test("an exercise's drawing stays inside its box on the tile", async ({ app: page }) => {
@@ -51,18 +51,13 @@ test.describe("training", () => {
 
     // Two rows, and narrow (two columns of a phone, one of a desktop): the first ones, and a
     // count of the rest, with nothing to scroll.
-    await page.getByRole("button", { name: "Organizar" }).click();
-    const corner = page.getByRole("button", { name: /^Cambiar el tamaño de Entreno/ });
-    await corner.focus();
-    // Each arrow is one cell, and keeps the other side: from 4×5, three rows shorter, then
+    // Each step is one cell, and keeps the other side: from 4×5, three rows shorter, then
     // narrower.
-    const narrower = info.project.name === "mobile" ? 2 : 3;
-    for (let i = 0; i < 3; i += 1) await page.keyboard.press("ArrowUp");
-    for (let i = 0; i < narrower; i += 1) await page.keyboard.press("ArrowLeft");
-    await page.getByRole("button", { name: "Listo" }).click();
+    await resizeCard(page, "Entreno", info.project.name === "mobile" ? -2 : -3, -3);
     const more = card.getByRole("button", { name: /^\d+ más\. Abrir Entreno entero$/ });
     await expect(more).toBeVisible();
-    expect(await seen()).toBeLessThan(4);
+    // The card glides to its new size and lays out again on the way: what counts is where it rests.
+    await expect.poll(seen).toBeLessThan(4);
     await expect.poll(scrolls).toBe(false);
 
     // The count opens the whole module, where every exercise shows.
@@ -73,11 +68,7 @@ test.describe("training", () => {
     await expect(sheet).toBeHidden();
 
     // Larger again (three columns by five rows on a phone, two on a desktop): all of them.
-    await page.getByRole("button", { name: "Organizar" }).click();
-    await corner.focus();
-    await page.keyboard.press("ArrowRight");
-    for (let i = 0; i < 3; i += 1) await page.keyboard.press("ArrowDown");
-    await page.getByRole("button", { name: "Listo" }).click();
+    await resizeCard(page, "Entreno", 1, 3);
     await expect.poll(seen).toBe(4);
     await expect.poll(scrolls).toBe(false);
   });

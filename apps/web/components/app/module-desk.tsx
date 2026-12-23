@@ -24,7 +24,7 @@ const DRAG_SLOP = 6;
  * The welcome for a screen that is still empty: the modules laid out like a desk of tiles. Tap
  * a module to bring it on, drag a tile to move it, tap its minus to take it off. Nothing is
  * saved until "Start", which sends one operation: one line in the receipt and one undo. Once
- * there are cards, they are arranged in place instead (`PanelArranger`).
+ * there are cards, they are arranged in place instead (`Panel`).
  */
 export function ModuleDesk({
   doc,

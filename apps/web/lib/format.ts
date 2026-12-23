@@ -89,11 +89,10 @@ export function describeChange(change: Change, dict: Dictionary, lang: Locale): 
     const name = moduleName(change.label, lang);
     const position = change.data?.position;
     if (change.kind === "move" && typeof position === "number") return t.moved(name, position);
-    const { column, row, columns, rows } = change.data ?? {};
-    if (typeof columns === "number" && typeof rows === "number")
-      return t.resized(name, columns, rows);
-    if (typeof column === "number" && typeof row === "number")
-      return change.kind === "add" ? t.addedAt(name, column, row) : t.placed(name, column, row);
+    // Where on the grid and how many cells is how the screen is stored, not how anyone thinks of
+    // it: the card itself shows both.
+    if (change.kind === "update") return t.resized(name);
+    if (change.kind === "move") return t.placed(name);
     return change.kind === "remove" ? t.removed(name) : t.added(name);
   }
   const moved =

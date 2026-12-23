@@ -110,7 +110,7 @@ test.describe("days", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Tu semana" })).toBeVisible();
     // It doesn't fly in: it is there from the first frame.
     await page.evaluate(() => history.back());
-    await expect(page.getByRole("button", { name: "Organizar" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "En tu pantalla" })).toBeVisible();
     expect(await off()).toBe(0);
   });
 
@@ -171,7 +171,7 @@ test.describe("the browser's back and forward", () => {
       history.back();
     });
     await expect(page).toHaveURL(/\/app$/);
-    await expect(page.getByRole("button", { name: "Organizar" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "En tu pantalla" })).toBeVisible();
     await page.waitForTimeout(300);
     expect(
       await page.evaluate(() => (window as unknown as { seen: { ghosts: number } }).seen.ghosts),

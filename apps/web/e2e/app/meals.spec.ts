@@ -1,14 +1,8 @@
 import type { Page } from "@playwright/test";
-import { expect, startWith, test } from "./session";
+import { expect, resizeCard, startWith, test } from "./session";
 
-/** Four columns by six rows: room for the day whole, with its options open. */
-async function enlarge(page: Page) {
-  await page.getByRole("button", { name: "Organizar" }).click();
-  await page.getByRole("button", { name: /^Cambiar el tamaño de Comidas/ }).focus();
-  for (const key of ["ArrowRight", "ArrowRight", "ArrowDown", "ArrowDown", "ArrowDown"])
-    await page.keyboard.press(key);
-  await page.getByRole("button", { name: "Listo" }).click();
-}
+/** Room for the day whole, with its options open. */
+const enlarge = (page: Page) => resizeCard(page, "Comidas", 0, 3);
 
 /**
  * Whatever time it is, somewhere it is just past noon: these run there, so that lunch is next.
