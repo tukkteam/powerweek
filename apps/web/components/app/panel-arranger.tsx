@@ -4,6 +4,7 @@ import {
   bottomOf,
   GRID_COLUMNS,
   resizeIn,
+  rise,
   sameSize,
   withinRows,
   type Doc,
@@ -42,6 +43,7 @@ import {
   rubberBand,
   sizeForPull,
   sizeStepOf,
+  stepOnGrid,
   type Held,
   type Moved,
 } from "@/lib/arrange";
@@ -112,7 +114,7 @@ interface Drag {
  * so what you arrange is what you get. The grid's cells show faintly, and only here. The cards'
  * content stops responding; drag a card (press and hold on a touch screen, or grab its handle at
  * once) to any cell: an outline shows where it lands, and whatever is in the way moves down to
- * make room. Take a card off with its minus (its space stays free), or bring one on from the list
+ * make room. Take a card off with its minus (what was under it rises), or bring one on from the list
  * below. A handle also works from the keyboard, one cell per arrow. Nothing is saved until
  * "Done", which sends one operation: one line in the receipt and one undo.
  */
@@ -737,25 +739,25 @@ export function PanelArranger({
     if (pull.current || drag.current?.active) return;
     letGo();
     const list = placesRef.current;
-    const box = boxOf(list, id);
-    if (!box || box.y + by < 0) return;
-    const next = moveOnGrid(list, id, box.x, box.y + by);
+    const next = stepOnGrid(list, id, by);
+    const box = next && boxOf(next, id);
+    if (!next || !box) return;
     focusNext.current = { id, step: by };
     change(next);
     announce({
       kind: "moved",
       id,
       column: box.x + 1,
-      row: box.y + by + 1,
+      row: box.y + 1,
       pushed: pushedBy(list, next, id),
     });
   };
 
-  /** Off the screen. Its space stays free: nothing moves up to fill it. */
+  /** Off the screen. What was under it rises into the room it leaves. */
   const remove = (id: string) => {
     if (pull.current || drag.current?.active) return;
     const index = order.indexOf(id);
-    const next = placesRef.current.filter((place) => place.module !== id);
+    const next = rise(placesRef.current.filter((place) => place.module !== id));
     const rest = order.filter((other) => other !== id);
     if (heldRef.current) keepHeld(null);
     const neighbour = rest[index] ?? rest[index - 1];
@@ -980,7 +982,7 @@ export function PanelArranger({
                       <StepButton
                         step={-1}
                         label={t.moveUp(name)}
-                        disabled={box.y === 0}
+                        disabled={stepOnGrid(places, id, -1) === null}
                         onClick={() => step(id, -1)}
                       >
                         <ChevronUp size={18} strokeWidth={2} aria-hidden="true" />
@@ -1006,7 +1008,7 @@ export function PanelArranger({
                       <StepButton
                         step={1}
                         label={t.moveDown(name)}
-                        disabled={box.y >= lowestRow(places, id)}
+                        disabled={stepOnGrid(places, id, 1) === null}
                         onClick={() => step(id, 1)}
                       >
                         <ChevronDown size={18} strokeWidth={2} aria-hidden="true" />

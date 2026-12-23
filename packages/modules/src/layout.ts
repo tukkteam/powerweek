@@ -12,6 +12,7 @@ import {
   samePlaces,
   nearestSize,
   resizeIn,
+  rise,
   sameSize,
   settle,
   stepSize,
@@ -118,8 +119,8 @@ function report<M extends AnyModule>(
 /**
  * The screen is part of the document: which modules a person sees and where, on a grid of four
  * columns. These operations change it, so the screen can be arranged by voice and undone like
- * anything else. Taking a module off the screen never deletes its data, and the room it took
- * stays free: nothing moves up to fill it.
+ * anything else. Taking a module off the screen never deletes its data, and what was under it
+ * rises into the room it took (ADR 0016).
  */
 export function layoutOperations<M extends AnyModule>(): Record<
   string,
@@ -157,7 +158,7 @@ export function layoutOperations<M extends AnyModule>(): Record<
       const module = ctx.find(input.module);
       if (!module) return "not_found";
       if (!isOnScreen(doc, module.id)) return "noop";
-      doc.layout = doc.layout.filter((place) => place.module !== module.id);
+      doc.layout = rise(doc.layout.filter((place) => place.module !== module.id));
       ctx.change({ kind: "remove", module: "app", scope: "app", label: module.id });
     },
   };

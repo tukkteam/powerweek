@@ -214,7 +214,7 @@ export const es = {
     moveUp: (name: string) => `Subir ${name} una fila`,
     moveDown: (name: string) => `Bajar ${name} una fila`,
     arranging: "Organizando tu pantalla",
-    hint: "Arrastra una tarjeta por su asa, o mantenla pulsada, y suéltala en cualquier hueco: lo que estorbe baja para hacerle sitio. Tira de su esquina para cambiar su tamaño. Lo que quites no se borra: vuelve tal cual si lo añades otra vez.",
+    hint: "Arrastra una tarjeta por su asa, o mantenla pulsada, y suéltala en cualquier hueco: lo que estorbe baja para hacerle sitio y lo demás sube a ocupar los huecos. Tira de su esquina para cambiar su tamaño. Lo que quites no se borra: vuelve tal cual si lo añades otra vez.",
     keysHint:
       "En el asa: Espacio o Intro para coger la tarjeta, las flechas para moverla de celda en celda, Inicio para llevarla arriba del todo, Fin para llevarla al final, Espacio o Intro para dejarla, Escape para cancelar.",
     grab: (name: string) => `Mover ${name}`,
@@ -232,7 +232,8 @@ export const es = {
       cancelled: (name: string, cell: string) =>
         `Cancelado: todo vuelve a su sitio y ${name} a la ${cell}.`,
       added: (name: string, cell: string) => `${name} entra en la ${cell}.`,
-      removed: (name: string) => `${name} sale de tu pantalla. Su hueco queda libre.`,
+      removed: (name: string) =>
+        `${name} sale de tu pantalla. Lo de debajo sube a ocupar su sitio.`,
       resized: (name: string, size: string, pushed: string) =>
         `${name}, ${size}.${pushed ? ` Bajan para hacerle sitio: ${pushed}.` : ""}`,
       sizeLimit: (name: string, size: string) =>

@@ -197,7 +197,7 @@ export const en: Dictionary = {
     moveUp: (name: string) => `Move ${name} up a row`,
     moveDown: (name: string) => `Move ${name} down a row`,
     arranging: "Arranging your screen",
-    hint: "Drag a card by its handle, or press and hold it, and drop it in any free space: whatever is in the way moves down to make room. Pull its corner to change its size. What you remove is not deleted: it comes back as it was if you add it again.",
+    hint: "Drag a card by its handle, or press and hold it, and drop it in any free space: whatever is in the way moves down to make room, and the rest moves up to fill the gaps. Pull its corner to change its size. What you remove is not deleted: it comes back as it was if you add it again.",
     keysHint:
       "On a handle: Space or Enter to pick the card up, the arrow keys to move it one cell at a time, Home to take it to the top, End to take it to the bottom, Space or Enter to drop it, Escape to cancel.",
     grab: (name: string) => `Move ${name}`,
@@ -215,7 +215,7 @@ export const en: Dictionary = {
       cancelled: (name: string, cell: string) =>
         `Cancelled. Everything is back, and ${name} is at ${cell}.`,
       added: (name: string, cell: string) => `${name} added at ${cell}.`,
-      removed: (name: string) => `${name} taken off your screen. Its space stays free.`,
+      removed: (name: string) => `${name} taken off your screen. What was under it moves up.`,
       resized: (name: string, size: string, pushed: string) =>
         `${name}, ${size}.${pushed ? ` Moving down to make room: ${pushed}.` : ""}`,
       sizeLimit: (name: string, size: string) =>

@@ -7,6 +7,7 @@ import {
   nearestSize,
   overlaps,
   putAt,
+  rise,
   settle,
   stack,
   stepSize,
@@ -36,7 +37,7 @@ describe("the grid", () => {
     expect(fit(box("a", 1.6, 2.2, 2, 20))).toEqual(box("a", 2, 2, 2, 8));
   });
 
-  it("pushes what is in the way down just enough, and never moves anything up", () => {
+  it("pushes what is in the way down just enough", () => {
     const start = [box("a", 0, 0, 2, 2), box("b", 2, 0, 2, 2), box("c", 0, 5, 4, 1)];
     // "c" dropped on the top left lands on "a", which moves down under it.
     const next = putAt(start, box("c", 0, 0, 4, 1));
@@ -44,10 +45,19 @@ describe("the grid", () => {
     expect(at(next, "a")).toEqual([0, 1, 2, 2]);
     expect(at(next, "b")).toEqual([2, 1, 2, 2]);
     expect(noOverlaps(next)).toBe(true);
+  });
 
-    // A gap left on purpose stays: nothing rises to fill it.
+  it("lets every module rise until it touches another, never sideways", () => {
+    // A gap a module above could fill closes.
     const gap = settle([box("a", 0, 0, 4, 1), box("b", 0, 4, 4, 1)]);
-    expect(at(gap, "b")).toEqual([0, 4, 4, 1]);
+    expect(at(gap, "b")).toEqual([0, 1, 4, 1]);
+    // A narrow module rises into the free columns beside another, in its own columns.
+    const beside = settle([box("agenda", 0, 0, 2, 3), box("fuel", 2, 3, 2, 4)]);
+    expect(at(beside, "fuel")).toEqual([2, 0, 2, 4]);
+    // A full-width module cannot rise past a half-width one: the gap beside it stays.
+    const stays = settle([box("agenda", 0, 0, 2, 4), box("train", 0, 4, 4, 5)]);
+    expect(at(stays, "train")).toEqual([0, 4, 4, 5]);
+    expect(rise(stays)).toEqual(stays);
   });
 
   it("moves the ones a pushed module lands on in turn", () => {
@@ -182,14 +192,16 @@ describe("the screen on the grid", () => {
     expect(three.rejected[0]?.reason).toBe("not_found");
     const last = kernel.apply(start, [{ op: "layout.move", module: "tasks", position: 2 }]);
     expect(layoutIds(last.doc)).toEqual(["note", "tasks"]);
-    expect(at(last.doc.layout, "tasks")).toEqual([0, 5, 2, 2]);
+    // Note rises into the room tasks left.
+    expect(at(last.doc.layout, "note")).toEqual([0, 0, 4, 3]);
+    expect(at(last.doc.layout, "tasks")).toEqual([0, 3, 2, 2]);
     expect(last.changes[0]?.data).toEqual({ position: 2 });
   });
 
-  it("leaves the room a module took when it goes", () => {
+  it("closes the room a module took when it goes", () => {
     const start = kernel.empty(["note", "tasks"]);
     const result = kernel.apply(start, [{ op: "layout.remove", module: "note" }]);
-    expect(result.doc.layout).toEqual([box("tasks", 0, 3, 2, 2)]);
+    expect(result.doc.layout).toEqual([box("tasks", 0, 0, 2, 2)]);
   });
 
   it("takes the whole screen from the editor in one operation", () => {
@@ -206,7 +218,7 @@ describe("the screen on the grid", () => {
     ]);
     // Moving a box without changing the order still counts.
     const lower = kernel.apply(result.doc, [
-      { op: "layout.arrange", places: [box("tasks", 2, 1, 2, 2), box("note", 0, 3, 4, 3)] },
+      { op: "layout.arrange", places: [box("tasks", 0, 0, 2, 2), box("note", 0, 2, 4, 3)] },
     ]);
     expect(lower.changes.map((change) => change.kind)).toEqual(["move"]);
     // The same screen again is not a change.
@@ -244,9 +256,9 @@ describe("the screen on the grid", () => {
     const moved = kernel.apply(start, [{ op: "layout.move", module: "note", position: 2 }]);
     expect(layoutIds(moved.doc)).toEqual(["tasks", "note"]);
     expect(moved.changes[0]?.data).toEqual({ position: 2 });
-    // Under everything; the rows it left stay free.
-    expect(at(moved.doc.layout, "tasks")).toEqual([0, 3, 2, 2]);
-    expect(at(moved.doc.layout, "note")).toEqual([0, 5, 4, 3]);
+    // Under everything; tasks rises into the rows it left.
+    expect(at(moved.doc.layout, "tasks")).toEqual([0, 0, 2, 2]);
+    expect(at(moved.doc.layout, "note")).toEqual([0, 2, 4, 3]);
   });
 
   it("never pushes a module past the last row", () => {
@@ -322,11 +334,11 @@ describe("the screen on the grid", () => {
       { op: "layout.arrange", places: [box("tasks", 0, 3, 4, 2), box("note", 0, 0, 4, 3)] },
     ]);
     expect(both.changes.map((change) => change.kind)).toEqual(["update", "move"]);
-    // A size, and another module moved further than the size pushed it: a line for each.
+    // Another module sent further down than the size pushed it rises back: only the size.
     const moved = kernel.apply(start, [
       { op: "layout.arrange", places: [box("tasks", 0, 0, 2, 3), box("note", 0, 6, 4, 3)] },
     ]);
-    expect(moved.changes.map((change) => change.kind)).toEqual(["update", "move"]);
+    expect(moved.changes.map((change) => change.kind)).toEqual(["update"]);
     // Only pushed by the size: no move line.
     const pushed = kernel.apply(start, [
       { op: "layout.arrange", places: [box("tasks", 0, 0, 2, 3), box("note", 0, 3, 4, 3)] },
@@ -337,14 +349,15 @@ describe("the screen on the grid", () => {
       layout: [box("tasks", 1, 0, 1, 1), box("note", 0, 4, 1, 8)],
       modules: {},
     });
-    // A size this build does not offer is kept as read: a newer build may offer it.
+    // A size this build does not offer is kept as read: a newer build may offer it. A stored
+    // gap closes on reading (note rises), the size stays.
     expect(at(stored!.layout, "tasks")).toEqual([1, 0, 1, 1]);
-    expect(at(stored!.layout, "note")).toEqual([0, 4, 1, 8]);
-    // An unrelated change leaves it alone too.
+    expect(at(stored!.layout, "note")).toEqual([0, 0, 1, 8]);
+    // An unrelated change leaves the size alone too.
     const ticked = kernel.apply(stored!, [
       { op: "layout.place", module: "tasks", column: 3, row: 1 },
     ]);
-    expect(at(ticked.doc.layout, "note")).toEqual([0, 4, 1, 8]);
+    expect(at(ticked.doc.layout, "note")).toEqual([0, 0, 1, 8]);
   });
 
   it("tells the model the sizes a module on screen allows", () => {
