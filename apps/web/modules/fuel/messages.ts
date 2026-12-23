@@ -1,5 +1,5 @@
 import type { ModuleMessages } from "@tukkteam/modules";
-import type { DayKey } from "@tukkteam/modules/week";
+import { DAY_KEYS, type DayKey } from "@tukkteam/modules/week";
 import type { Locale } from "@/lib/i18n/config";
 import { plural } from "@/lib/i18n/plural";
 import type { MealSlot } from "./module";
@@ -57,8 +57,19 @@ const SHORT: Record<Locale, Record<DayKey, string>> = {
   en: { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" },
 };
 
-const listed = (days: DayKey[], names: Record<DayKey, string>) =>
-  days.length > 0 ? ` · ${days.map((day) => names[day]).join(", ")}` : "";
+/** The days a time is for, three or more in a row as a range: "lun–vie", "lun, mié". */
+const listed = (days: DayKey[], names: Record<DayKey, string>) => {
+  const runs: DayKey[][] = [];
+  for (const day of DAY_KEYS.filter((key) => days.includes(key))) {
+    const run = runs.at(-1);
+    if (run && DAY_KEYS.indexOf(run.at(-1)!) === DAY_KEYS.indexOf(day) - 1) run.push(day);
+    else runs.push([day]);
+  }
+  const words = runs.flatMap((run) =>
+    run.length > 2 ? [`${names[run[0]!]}–${names[run.at(-1)!]}`] : run.map((day) => names[day]),
+  );
+  return words.length > 0 ? ` · ${words.join(", ")}` : "";
+};
 
 export const messages: Record<Locale, FuelMessages> = {
   es: {

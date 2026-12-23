@@ -215,6 +215,18 @@ describe("meal times", () => {
     expect(changes[0]!.scope).toBe("week");
   });
 
+  it("name three days in a row or more as a range in the receipt", () => {
+    const said = (days: string[]) => {
+      const { changes } = run(week(), [
+        { op: "fuel.times.set", slot: "dinner", time: "21:00", days },
+      ]);
+      return kernel.describe(changes[0]!, "es");
+    };
+    expect(said(["fri", "mon", "tue", "wed", "thu"])).toBe("Cena: a las 21:00 · lun–vie");
+    expect(said(["sat", "sun"])).toBe("Cena: a las 21:00 · sáb, dom");
+    expect(said(["mon", "wed", "thu", "fri", "sun"])).toBe("Cena: a las 21:00 · lun, mié–vie, dom");
+  });
+
   it("are removed with null and leave nothing behind", () => {
     const { doc } = run(week(), [{ op: "fuel.times.set", slot: "lunch", time: "14:00" }]);
     const none = run(doc, [{ op: "fuel.times.set", slot: "lunch", time: null }]);
