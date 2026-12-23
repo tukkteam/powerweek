@@ -232,6 +232,7 @@ export const en: Dictionary = {
     receipt: {
       screen: "SCREEN",
       added: (name: string) => `${name} module on screen`,
+      addedMany: (n: number) => plural(n, "1 module on screen", "# modules on screen"),
       removed: (name: string) => `${name} module off screen`,
       moved: (name: string, position: number) => `${name}, to place ${position}`,
       order: (names: string) => `New order: ${names}`,

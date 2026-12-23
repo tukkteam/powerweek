@@ -250,6 +250,7 @@ export const es = {
     receipt: {
       screen: "PANTALLA",
       added: (name: string) => `Módulo ${name} en pantalla`,
+      addedMany: (n: number) => plural(n, "1 módulo en pantalla", "# módulos en pantalla"),
       removed: (name: string) => `Módulo ${name} fuera de pantalla`,
       moved: (name: string, position: number) => `${name}, al puesto ${position}`,
       order: (names: string) => `Nuevo orden: ${names}`,

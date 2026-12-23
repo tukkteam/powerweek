@@ -139,6 +139,8 @@ export function ChangeReceipt() {
  * moves changes the order of all: what the person did comes first.
  */
 function panelChange(changes: readonly Change[], dict: Dictionary, lang: Locale): string {
+  const added = changes.filter((change) => change.kind === "add").length;
+  if (added > 1) return dict.modules.receipt.addedMany(added);
   const own = changes.find((change) => change.kind !== "move");
   if (own) return describeChange(own, dict, lang);
   return dict.modules.receipt.rearranged;

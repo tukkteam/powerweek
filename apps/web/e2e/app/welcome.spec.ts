@@ -6,6 +6,7 @@ test.describe("a new account", () => {
   }) => {
     await startWith(page, ["Notas", "Agenda"]);
     expect(await cardOrder(page)).toEqual(["notes", "agenda"]);
+    await expect(page.locator('[data-receipt="panel"]')).toHaveText(/^2 módulos en pantalla/);
 
     await page.reload();
     await expect(page.getByRole("list", { name: "En tu pantalla" })).toBeVisible();
