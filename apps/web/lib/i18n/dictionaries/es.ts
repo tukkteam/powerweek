@@ -244,7 +244,7 @@ export const es = {
       tone: "Color",
       icon: "Icono",
       restore: "Restaurar",
-      taken: "Ya tienes otro módulo con ese nombre.",
+      taken: "Ese nombre ya es de otro módulo.",
       tones: {
         rose: "Rosa",
         orange: "Naranja",

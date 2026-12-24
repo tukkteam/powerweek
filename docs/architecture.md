@@ -58,8 +58,9 @@ Screens never read a module's data directly. They ask [`modules/board.ts`](../ap
 
 ```
 a module's editor → Operation → kernel.apply (optimistic UI) → rpc save_plan(doc, expected_version, 'manual', ops, changes)
-                                                             ↳ 40001 version_conflict → reload + notice
-                                                             ↳ PW001 client_outdated → "reload the page"
+                                                             ↳ 40001 version_conflict, PW001 client_outdated
+                                                               → read the plan again + notice, or "reload the
+                                                                 page" when this build cannot read it
 ```
 
 Edits are queued on the client so two saves never race each other's version. Rearranging the screen is the same flow: the panel sends one `layout.arrange`, the whole grid, each time a card is let go in another place or size. While a request to the assistant is on its way it waits, so it never puts back what that request took away.

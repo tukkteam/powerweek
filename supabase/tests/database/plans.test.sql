@@ -2,7 +2,7 @@
 -- Run locally with `supabase test db` (needs Docker); CI runs them on every PR.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(61);
+select plan(65);
 
 -- Two users. The auth trigger must give each a profile, an empty plan and a seed revision.
 insert into auth.users (id, email, raw_user_meta_data)
@@ -166,6 +166,24 @@ select throws_ok(
   'PW001', 'client_outdated', 'an app from before the grid cannot overwrite a plan on the grid'
 );
 select is((select public.plan_doc_version(doc) from public.plans), 3, 'the plan stays on the grid');
+select is(
+  public.save_plan('{"schemaVersion":3,"layout":[],"modules":{},"looks":{"train":{"name":"Gym"}}}'::jsonb, 6, 'manual'),
+  7,
+  'a plan can be saved with the looks of its modules'
+);
+select throws_ok(
+  $$ select public.save_plan('{"schemaVersion":3,"layout":[],"modules":{}}'::jsonb, 6, 'manual') $$,
+  'PW001', 'client_outdated', 'an old copy without looks may come from an app that does not know them'
+);
+select throws_ok(
+  $$ select public.save_plan('{"schemaVersion":3,"layout":[],"modules":{},"looks":{"train":{"tone":"rose"}}}'::jsonb, 6, 'manual') $$,
+  '40001', 'version_conflict', 'an old copy with looks is only a stale version'
+);
+select is(
+  public.save_plan('{"schemaVersion":3,"layout":[],"modules":{}}'::jsonb, 7, 'manual'),
+  8,
+  'an app that read the looks can take the last one away'
+);
 
 select throws_ok(
   $$ update public.plans set version = 99 $$,

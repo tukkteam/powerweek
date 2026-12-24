@@ -128,21 +128,50 @@ describe("how a person sees a module", () => {
   });
 
   it("never leaves two modules with one name", () => {
+    // The id of this one is none of its names.
+    const memo = createWeekKernel({ modules: [tasks, { ...note, id: "memo" }], locales, palette });
+    const blank = memo.empty(["tasks", "memo"]);
+    const ask = (doc: Doc, ...operations: Operation[]) =>
+      memo.apply(doc, operations, { lang: "es" });
     const set = (doc: Doc, module: string, name: string) =>
-      refused(doc, { op: "look.set", module, name });
+      ask(doc, { op: "look.set", module, name }).rejected[0]?.reason;
     // Another module's name, in any language and however it is written, or its id.
-    expect(set(start, "tasks", "Nota")).toBe("conflict");
-    expect(set(start, "tasks", "NOTE")).toBe("conflict");
-    expect(set(start, "tasks", "note")).toBe("conflict");
-    // Once the other one is called something else, its name is free…
-    const freed = run(start, { op: "look.set", module: "note", name: "Diario" }).doc;
-    expect(set(freed, "tasks", "diario")).toBe("conflict");
-    const swapped = run(freed, { op: "look.set", module: "tasks", name: "Nota" });
-    expect(swapped.rejected).toEqual([]);
-    // …and the other one cannot have it back until it is free again.
-    expect(refused(swapped.doc, { op: "look.reset", module: "note" })).toBe("conflict");
-    expect(refused(swapped.doc, { op: "look.set", module: "note", name: null })).toBe("conflict");
-    expect(refused(swapped.doc, { op: "look.set", module: "note", tone: "rose" })).toBeUndefined();
+    for (const name of ["Nota", "NOTE", "memo"])
+      expect(set(blank, "tasks", name), name).toBe("conflict");
+    // All of them stay its own while it goes by another one, which is its own as well…
+    const renamed = ask(blank, { op: "look.set", module: "memo", name: "Diario" }).doc;
+    for (const name of ["diario", "Nota", "NOTE", "memo"])
+      expect(set(renamed, "tasks", name), name).toBe("conflict");
+    // …so it can always go back, whatever the others are called by then.
+    const back = ask(
+      renamed,
+      { op: "look.set", module: "tasks", name: "Casa" },
+      { op: "look.set", module: "memo", name: null },
+      { op: "look.reset", module: "tasks" },
+    );
+    expect(back.rejected).toEqual([]);
+    expect(back.doc).toEqual(blank);
+    // Nor is a name free that a newer build's module has.
+    const newer: Doc = { ...blank, looks: { later: { name: "Gym" }, sooner: { tone: "rose" } } };
+    expect(set(newer, "tasks", "gym")).toBe("conflict");
+    expect(set(newer, "tasks", "Sooner")).toBe("conflict");
+  });
+
+  it("is no change when nobody would see one", () => {
+    // Given in English the name it comes with in Spanish.
+    const { doc } = kernel.apply(
+      start,
+      [{ op: "look.set", module: "tasks", name: "Tareas", tone: "rose" }],
+      { lang: "en" },
+    );
+    expect(doc.looks).toEqual({ tasks: { name: "Tareas", tone: "rose" } });
+    const same = run(doc, { op: "look.set", module: "tasks", name: "Tareas" });
+    expect(same.rejected[0]?.reason).toBe("noop");
+    expect(same.doc).toBe(doc);
+    // Asked together with something that does show, the line says only that.
+    const { changes } = run(doc, { op: "look.set", module: "tasks", name: "Tareas", tone: "sand" });
+    expect(changes[0]!.data).toMatchObject({ look: { tone: "sand" }, was: { tone: "rose" } });
+    expect(changes[0]!.data!.look).not.toHaveProperty("name");
   });
 
   it("does not put a module on screen, nor take its look away when it leaves", () => {
@@ -174,9 +203,9 @@ describe("a module's own name, by voice", () => {
     expect(layoutIds(both.doc)).toEqual(["tasks"]);
   });
 
-  it("means the module they gave the name to, whoever had it before", () => {
-    const { doc: swapped } = run(doc, { op: "look.set", module: "tasks", name: "Nota" });
-    expect(kernel.find("Nota", swapped)?.id).toBe("tasks");
+  it("means the module they gave the name to, also once a later build has another called so", () => {
+    const stored: Doc = { ...start, looks: { tasks: { name: "Nota" } } };
+    expect(kernel.find("Nota", stored)?.id).toBe("tasks");
   });
 
   it("is what the model is told, with what the module came as", () => {

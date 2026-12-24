@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_NAME, sameJson, type Doc } from "./doc";
+import { MAX_NAME, type Doc } from "./doc";
 import { sameText } from "./fields";
 import type { SystemContext, SystemOperationSpec } from "./kernel";
 import type { AnyInput, AnyModule, ModuleId, ModuleMessages, PromptExample } from "./module";
@@ -35,31 +35,28 @@ export function ownLook(doc: Pick<Doc, "looks"> | undefined, id: ModuleId): OwnL
 }
 
 /**
- * The names a module answers to, for keeping two modules from sharing one: the one the person
- * gave it or, without one, its name in every language.
+ * Whether a name is another module's. What a module comes with (its id, its name in every
+ * language) stays its own while it goes by another one: it can always go back, and a name never
+ * means two modules. One the person gave is not free either, even to a module this build does
+ * not have.
  */
-function namesOf(doc: Doc, module: AnyModule): string[] {
-  const own = ownLook(doc, module.id).name;
-  return own === undefined ? defaultNames(module) : [own];
-}
-
-const defaultNames = (module: AnyModule): string[] =>
-  Object.values(module.messages as Record<string, ModuleMessages>).map((t) => t.name);
-
-/** Whether another module already answers to one of these names, or has it as its id. */
-const taken = <M extends AnyModule>(
+function taken<M extends AnyModule>(
   doc: Doc,
-  module: M,
-  names: readonly string[],
+  id: ModuleId,
+  name: string,
   ctx: SystemContext<M>,
-): boolean =>
-  ctx.modules.some(
-    (other) =>
-      other.id !== module.id &&
-      [other.id, ...namesOf(doc, other)].some((theirs) =>
-        names.some((name) => sameText(name, theirs)),
-      ),
-  );
+): boolean {
+  const come = ctx.modules
+    .filter((other) => other.id !== id)
+    .flatMap((other) => [
+      other.id,
+      ...Object.values(other.messages as Record<string, ModuleMessages>).map((t) => t.name),
+    ]);
+  const given = Object.entries(doc.looks ?? {})
+    .filter(([other]) => other !== id)
+    .flatMap(([other, look]) => [other, look.name ?? other]);
+  return [...come, ...given].some((theirs) => sameText(name, theirs));
+}
 
 const reference = z.string().trim().min(1).max(64);
 
@@ -90,12 +87,9 @@ export function lookOperations<M extends AnyModule>(
 ): Record<string, SystemOperationSpec<M, AnyInput>> {
   /** Leave a module with this look, if it is another one, and say so in the receipt. */
   const wear = (doc: Doc, module: M, next: OwnLook, ctx: SystemContext<M>) => {
-    const own = ownLook(doc, module.id);
-    if (sameJson(own, next)) return "noop";
-    if (own.name !== next.name) {
-      const names = next.name === undefined ? defaultNames(module) : [next.name];
-      if (taken(doc, module, names, ctx)) return "conflict";
-    }
+    const { name } = next;
+    if (name !== undefined && name !== ownLook(doc, module.id).name)
+      if (taken(doc, module.id, name, ctx)) return "conflict";
     const was = ctx.look(module.id);
     const looks = { ...doc.looks };
     if (Object.keys(next).length > 0) looks[module.id] = next;
@@ -104,6 +98,9 @@ export function lookOperations<M extends AnyModule>(
     else delete doc.looks;
     const is = ctx.look(module.id);
     const changed = PARTS.filter((part) => was[part] !== is[part]);
+    // Nothing anyone would see is no change: the name it comes with in this language, which it
+    // had been given in another.
+    if (changed.length === 0) return "noop";
     const only = (look: Look) => Object.fromEntries(changed.map((part) => [part, look[part]]));
     ctx.change({
       kind: "update",

@@ -4,6 +4,7 @@ import { MAX_NAME, type Look } from "@tukkteam/modules";
 import type { DayKey, DayRelation } from "@tukkteam/modules/week";
 import { Check, RotateCcw, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { useApp } from "@/components/app/app-provider";
 import { fieldClass } from "@/components/app/editor-dialog";
 import { LookProvider } from "@/components/app/look";
@@ -86,22 +87,30 @@ function LookForm({ entry, close, ...moment }: Moment & { entry: Shown; close: (
 
   // An empty name is the module's own. The kernel tidies what is typed the same way.
   const look: Look = { name: name.replace(/\s+/g, " ").trim() || comes.name, tone, icon };
-  // Only what is changed here: the rest may have been changed from another device meanwhile.
+  const plain = look.name === comes.name && tone === comes.tone && icon === comes.icon;
+  // Only what is changed here: the rest may have been changed from another device meanwhile. The
+  // way it came is one thing, though: all of it.
   const asked = Object.fromEntries(
     PARTS.filter((part) => look[part] !== was[part]).map((part) => [part, look[part]]),
   );
-  const operation = { op: "look.set", module: id, ...asked };
+  const operation = plain
+    ? { op: "look.reset", module: id }
+    : { op: "look.set", module: id, ...asked };
   // Whether the name is free is the kernel's to say: this is what saving would do.
   const taken = kernel
     .apply(doc, [operation], { lang })
     .rejected.some((rejection) => rejection.reason === "conflict");
-  const plain = look.name === comes.name && tone === comes.tone && icon === comes.icon;
   const problem = taken ? t.taken : failed ? dict.errors.generic : null;
 
+  const save = useRef<HTMLButtonElement>(null);
   const restore = () => {
-    setName(comes.name);
-    setTone(comes.tone);
-    setIcon(comes.icon);
+    flushSync(() => {
+      setName(comes.name);
+      setTone(comes.tone);
+      setIcon(comes.icon);
+    });
+    // With nothing left to restore its button goes, and the focus would go with it.
+    save.current?.focus();
   };
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -233,7 +242,7 @@ function LookForm({ entry, close, ...moment }: Moment & { entry: Shown; close: (
           <RotateCcw size={17} strokeWidth={2} aria-hidden="true" />
           {t.restore}
         </Button>
-        <Button type="submit" variant="primary" disabled={busy || taken}>
+        <Button ref={save} type="submit" variant="primary" disabled={busy || taken}>
           {dict.common.save}
         </Button>
       </div>

@@ -225,7 +225,7 @@ export const en: Dictionary = {
       tone: "Colour",
       icon: "Icon",
       restore: "Restore",
-      taken: "You already have another module with that name.",
+      taken: "That name already belongs to another module.",
       tones: {
         rose: "Pink",
         orange: "Orange",

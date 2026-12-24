@@ -8,9 +8,9 @@
 --     "looks": { "train": { "name": "Gym" }, "habits": { "tone": "rose", "icon": "sprout" } } }
 --
 -- It is optional, so the version stays 3 and every stored plan is as valid as it was: nothing
--- stored is rewritten here. An app built before this one does not know the key: a tab left open
--- on it cannot read a plan that has it, and asks for a reload instead of saving without it.
--- For that reason this migration goes in before the app that writes it.
+-- stored is rewritten here. An app built before this one does not know the key and cannot read a
+-- plan that has it. A tab left open on it is told so (save_plan, at the end) and asks for a
+-- reload. For that reason this migration goes in before the app that writes it.
 --
 -- The JSON Schema bounds a name (1–24 characters) and the shape of a tone's or an icon's name.
 -- Which tones and icons exist is the app's to say (apps/web/modules/palette.ts), so that adding
@@ -42,3 +42,66 @@ as $$
 $$;
 
 comment on function public.plan_doc_is_valid(jsonb) is 'True when a plan document is a valid version 1 plan, a valid version 2 envelope of modules, or a valid version 3 envelope with the modules placed on a grid and, if any, the looks the person gave them.';
+
+-- An old copy of a plan that has looks by now, sent without any, may come from an app that does
+-- not know them. Reading the plan again would not help it, so it gets the answer that asks for a
+-- reload. An app that does know them reads the plan again on either answer, and carries on. The
+-- rest of the function is as it was.
+create or replace function public.save_plan(
+  p_doc jsonb,
+  p_expected_version integer,
+  p_source text,
+  p_input text default null,
+  p_operations jsonb default null,
+  p_changes jsonb default null
+)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid := auth.uid();
+  v_stored integer;
+  v_looks boolean;
+  v_version integer;
+begin
+  if v_user is null then
+    raise exception 'not_authenticated' using errcode = '28000';
+  end if;
+  if p_source not in ('assistant', 'manual') then
+    raise exception 'invalid_source' using errcode = '22023';
+  end if;
+
+  select public.plan_doc_version(p.doc), p.doc ? 'looks' into v_stored, v_looks
+    from public.plans p
+   where p.user_id = v_user;
+  if public.plan_doc_version(p_doc) < coalesce(v_stored, 1) then
+    raise exception 'client_outdated' using errcode = 'PW001';
+  end if;
+
+  update public.plans
+     set doc = p_doc,
+         version = public.plans.version + 1,
+         updated_at = now()
+   where user_id = v_user
+     and public.plans.version = p_expected_version
+  returning public.plans.version into v_version;
+
+  if v_version is null then
+    if v_looks and not (p_doc ? 'looks') then
+      raise exception 'client_outdated' using errcode = 'PW001';
+    end if;
+    raise exception 'version_conflict' using errcode = '40001';
+  end if;
+
+  insert into public.plan_revisions (user_id, version, doc, source, input, operations, changes)
+  values (v_user, v_version, p_doc, p_source, left(p_input, 2000), p_operations, p_changes);
+
+  delete from public.plan_revisions
+   where user_id = v_user
+     and public.plan_revisions.version <= v_version - 200;
+
+  return v_version;
+end
+$$;

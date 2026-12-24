@@ -77,11 +77,17 @@ test.describe("how a module looks", () => {
     await expect.poll(() => toneOf(page, "habits")).not.toBe(blue);
     await expect(card).toContainText("Mis rutinas");
 
-    // And back to how it came.
+    // And back to how it came: all of it, whatever another device may have changed meanwhile.
     await openLook(page, "Mis rutinas");
-    await page.getByRole("button", { name: "Restaurar" }).click();
+    await page.getByRole("button", { name: "Restaurar" }).press("Enter");
     await expect(page.getByLabel("Nombre")).toHaveValue("Hábitos");
-    await page.getByRole("button", { name: "Guardar" }).click();
+    // The button has gone, and the focus is on the one that comes next.
+    await expect(page.getByRole("button", { name: "Guardar" })).toBeFocused();
+    const restoring = page.waitForRequest(/\/rpc\/save_plan/);
+    await page.keyboard.press("Enter");
+    expect((await restoring).postDataJSON().p_operations).toEqual([
+      { op: "look.reset", module: "habits" },
+    ]);
     await expect(receipt(page)).toHaveText(/^Hábitos, como venía/);
     await expect.poll(() => toneOf(page, "habits")).toBe(teal);
   });
@@ -94,7 +100,7 @@ test.describe("how a module looks", () => {
     // Another module's, however it is written, on screen or not.
     for (const taken of ["Agenda", "agenda ", "HABITOS"]) {
       await name.fill(taken);
-      await expect(page.getByText("Ya tienes otro módulo con ese nombre.")).toBeVisible();
+      await expect(page.getByText("Ese nombre ya es de otro módulo.")).toBeVisible();
       await expect(save).toBeDisabled();
     }
     // Left blank, it is the module's own.
@@ -105,6 +111,50 @@ test.describe("how a module looks", () => {
     await save.click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(receipt(page)).toHaveCount(0);
+  });
+
+  test("goes by its name in the answer to a voice request, and off the screen", async ({
+    app: page,
+  }) => {
+    await startWith(page, ["Agenda", "Hábitos"]);
+    await openLook(page, "Hábitos");
+    await look(page, "Hábitos").getByLabel("Nombre").fill("Rutinas");
+    await look(page, "Hábitos").getByRole("radio", { name: "Rosa" }).check();
+    const saving = page.waitForResponse(/\/rpc\/save_plan/);
+    await page.getByRole("button", { name: "Guardar" }).click();
+    const saved = await saving;
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // What the server would answer to "haz más grandes las rutinas".
+    await page.route("**/api/assistant", async (route) =>
+      route.fulfill({
+        json: {
+          status: "ok",
+          doc: saved.request().postDataJSON().p_doc,
+          version: await saved.json(),
+          changes: [{ kind: "update", module: "app", scope: "app", label: "habits" }],
+          rejected: [],
+          dropped: 0,
+          reply: "Hecho.",
+        },
+      }),
+    );
+    await page.getByLabel("Escribe un cambio para tu semana").fill("haz más grandes las rutinas");
+    await page.keyboard.press("Enter");
+    const line = page.getByRole("status").getByRole("listitem");
+    await expect(line).toContainText("Rutinas");
+    const dot = await line
+      .locator(".bg-tone")
+      .evaluate((node) => getComputedStyle(node).backgroundColor);
+    expect(dot).toBe(await toneOf(page, "habits"));
+
+    // Taken off the screen, it keeps the name in the list of what can be added.
+    await frameOf(page, "Rutinas").focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("button", { name: "Quitar Rutinas" }).click();
+    await page.getByRole("button", { name: "Añadir módulo" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Añadir Rutinas" }).click();
+    await expect(page.locator("#module-habits")).toContainText("Rutinas");
   });
 
   test("Escape leaves it as it was, with the card still in hand", async ({ app: page }) => {

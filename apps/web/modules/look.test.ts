@@ -66,12 +66,16 @@ describe("the app", () => {
   /**
    * A module's definition says how it comes, not how the person sees it. A view that took its
    * icon or its colour from there would ignore their choice, and nothing would look broken until
-   * someone changed it.
+   * someone changed it. The kernel's `look` is the only way to either.
    */
   it("never draws a module from its definition", () => {
     const app = fileURLToPath(new URL("..", import.meta.url));
     const ids = kernel.modules.map((module) => module.id).join("|");
-    const own = new RegExp(`\\b(?:module|picked|known|${ids})\\??\\.(?:tone|icon)\\b`);
+    const own = new RegExp(
+      `(?:\\b(?:module|picked|known|${ids})|kernel\\.get\\([^)]*\\))[?!]?\\.(?:tone|icon)\\b`,
+    );
+    for (const seen of ["module.tone", "train.icon", "kernel.get(change.module)?.tone"])
+      expect(seen).toMatch(own);
     const offenders: string[] = [];
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
