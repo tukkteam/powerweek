@@ -95,6 +95,7 @@ export function EditorDialog({
   return (
     <dialog
       ref={ref}
+      aria-label={title}
       onClose={(event) => {
         // Not when a dialog opened inside this one closes (React passes that on).
         if (event.target === event.currentTarget) onClose();

@@ -80,3 +80,17 @@ export function cardBoxes(page: Page): Promise<Record<string, string>> {
     ),
   );
 }
+
+/**
+ * A finger on the screen, through the browser's own input: it presses and scrolls as a real one
+ * does. `at` says when it happened, in milliseconds, for a gesture that goes by speed.
+ */
+export async function touchOn(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  return (type: "touchStart" | "touchMove" | "touchEnd", x = 0, y = 0, at?: number) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+      ...(at === undefined ? {} : { timestamp: at / 1000 }),
+    });
+}

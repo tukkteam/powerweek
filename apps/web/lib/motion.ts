@@ -10,6 +10,7 @@ import {
   durations,
   easings,
   press,
+  pull,
   springs,
   tempo,
   type EasingName,
@@ -17,7 +18,17 @@ import {
 } from "@powerweek/design-tokens/motion";
 import { useSyncExternalStore } from "react";
 
-export { bezier, durations, easings, press, springs, tempo, type EasingName, type SpringName };
+export {
+  bezier,
+  durations,
+  easings,
+  press,
+  pull,
+  springs,
+  tempo,
+  type EasingName,
+  type SpringName,
+};
 
 /**
  * A spring's easing for the Web Animations API, which throws on an easing it cannot parse: the

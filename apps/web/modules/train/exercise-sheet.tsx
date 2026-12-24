@@ -43,6 +43,7 @@ export function ExerciseSheet({
   return (
     <dialog
       ref={ref}
+      aria-label={exercise?.name}
       onClose={(event) => {
         // Not when a dialog opened inside this one closes (React passes that on).
         if (event.target === event.currentTarget) onClose();

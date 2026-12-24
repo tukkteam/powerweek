@@ -23,6 +23,17 @@ function sources(dir: string, match: RegExp): string[] {
   return found;
 }
 
+/** A tag as it is written, with its attributes: up to the `>` that is not inside one of them. */
+function tagAt(source: string, start: number): string {
+  let depth = 0;
+  for (let i = start; i < source.length; i += 1) {
+    if (source[i] === "{") depth += 1;
+    else if (source[i] === "}") depth -= 1;
+    else if (source[i] === ">" && depth === 0) return source.slice(start, i);
+  }
+  return source.slice(start);
+}
+
 describe("recipes", () => {
   it("every dialog opens and closes with useDialogMotion", () => {
     const files = ["app", "components", "modules"].flatMap((d) => sources(join(app, d), /\.tsx$/));
@@ -39,6 +50,18 @@ describe("recipes", () => {
       .filter((f) => /\b(?:ref|dialogRef|Ref)\.current\?\.close\(\)/.test(readFileSync(f, "utf8")))
       .map((f) => relative(app, f));
     expect(direct, `Call close() from useDialogMotion in: ${direct.join(", ")}`).toEqual([]);
+  });
+
+  it("every dialog has a name for a screen reader to say", () => {
+    const files = ["app", "components", "modules"].flatMap((d) => sources(join(app, d), /\.tsx$/));
+    const nameless = files
+      .filter((f) => {
+        const source = readFileSync(f, "utf8");
+        const tags = [...source.matchAll(/<dialog\b/g)].map((found) => tagAt(source, found.index));
+        return tags.some((tag) => !/\baria-label(ledby)?=/.test(tag));
+      })
+      .map((f) => relative(app, f));
+    expect(nameless, `Give each <dialog> an aria-label in: ${nameless.join(", ")}`).toEqual([]);
   });
 
   it("every screen of the app slides in and out with PageSlide", () => {

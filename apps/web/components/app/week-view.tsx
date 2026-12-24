@@ -499,6 +499,7 @@ function PeekSheet({
   return (
     <dialog
       ref={ref}
+      aria-label={title || undefined}
       onClose={(event) => {
         // Not when a dialog opened inside this one closes (React passes that on).
         if (event.target === event.currentTarget) onClose();

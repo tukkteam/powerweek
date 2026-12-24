@@ -97,7 +97,9 @@ export function PressFeedback() {
       if (!current || event.pointerId !== current.pointer) return;
       const { left, right, top, bottom } = current.rect;
       const { clientX: x, clientY: y } = event;
-      const inside = x >= left && x <= right && y >= top && y <= bottom;
+      // Nor is it being pressed once the finger pulls the dialog it is in (`dialog-pull.ts`).
+      const pulling = current.el.closest("[data-pulled]") !== null;
+      const inside = !pulling && x >= left && x <= right && y >= top && y <= bottom;
       if (inside === current.inside) return;
       current.inside = inside;
       move(current.el, inside);

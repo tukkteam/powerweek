@@ -293,6 +293,7 @@ function ConfirmDelete({
   return (
     <dialog
       ref={dialogRef}
+      aria-label={dict.settings.deleteAccount}
       className="m-auto w-[min(92vw,420px)] rounded-3xl border border-line bg-surface-raised p-0 text-ink shadow-float"
     >
       <div className="pw-stagger flex flex-col gap-5 p-6">

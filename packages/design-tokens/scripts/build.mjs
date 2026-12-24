@@ -100,6 +100,20 @@ if (!(press.deep > 0.8 && press.deep <= press.shallow && press.shallow <= 1))
 if (!(press.reach > 0 && press.dim > 0 && press.dim <= 1))
   throw new Error("motion.press: reach above 0, dim between 0 and 1");
 
+// How a dialog is pulled away with a finger: when it leaves, and how one that stays resists.
+const pull = motion.pull ?? {
+  leave: 0.3,
+  most: 160,
+  glide: 180,
+  give: 0.55,
+  stretch: 110,
+  usage: "",
+};
+if (!(pull.leave > 0 && pull.leave < 1 && pull.most > 0 && pull.glide >= 0))
+  throw new Error("motion.pull: leave between 0 and 1, most above 0, glide 0 or more");
+if (!(pull.give > 0 && pull.give <= 1 && pull.stretch > 0))
+  throw new Error("motion.pull: 0 < give <= 1, stretch above 0");
+
 const scales = [
   ...(tokens.spacing?.tokens ?? []).map((t) => [t.name, t.value]),
   ...(tokens.radius?.tokens ?? []).map((t) => [t.name, t.value]),
@@ -164,6 +178,15 @@ export const press = {
   shallow: ${press.shallow},
   reach: ${press.reach},
   dim: ${press.dim},
+} as const;
+
+/** ${pull.usage} */
+export const pull = {
+  leave: ${pull.leave},
+  most: ${pull.most},
+  glide: ${pull.glide},
+  give: ${pull.give},
+  stretch: ${pull.stretch},
 } as const;
 
 export type EasingName = keyof typeof easings;
