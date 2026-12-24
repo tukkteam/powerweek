@@ -49,7 +49,7 @@ export function ModuleSheet({
 }) {
   const { dict } = useLocale();
   const ref = useRef<HTMLDialogElement>(null);
-  const { close } = useDialogMotion(ref);
+  const { dismiss } = useDialogMotion(ref);
   const [measure, size] = useSize<HTMLDivElement>();
 
   useEffect(() => {
@@ -75,7 +75,7 @@ export function ModuleSheet({
         <div ref={measure} className="relative">
           <button
             type="button"
-            onClick={close}
+            onClick={dismiss}
             aria-label={dict.common.close}
             className="absolute top-2.5 right-2.5 z-10 flex size-11 items-center justify-center rounded-full bg-surface/80 text-ink-muted backdrop-blur hover:bg-surface-raised hover:text-ink"
           >

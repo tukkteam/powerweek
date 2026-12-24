@@ -1,5 +1,14 @@
 import type { Page } from "@playwright/test";
-import { cardBoxes, cardOrder, expect, frameOf, resizeCard, startWith, test } from "./session";
+import {
+  cardBoxes,
+  cardOrder,
+  expect,
+  frameOf,
+  resizeCard,
+  startWith,
+  test,
+  touchOn,
+} from "./session";
 
 const status = (page: Page) => page.locator("#panel-status");
 const receipt = (page: Page) => page.locator('[data-receipt="panel"]');
@@ -199,12 +208,7 @@ test.describe("the panel, arranged in place", () => {
     test.skip(info.project.name !== "mobile", "touch only");
     await startWith(page, ["Agenda", "Notas"]);
     const start = await cardBoxes(page);
-    const cdp = await page.context().newCDPSession(page);
-    const touch = (type: "touchStart" | "touchMove" | "touchEnd", x = 0, y = 0) =>
-      cdp.send("Input.dispatchTouchEvent", {
-        type,
-        touchPoints: type === "touchEnd" ? [] : [{ x, y }],
-      });
+    const touch = await touchOn(page);
     const slide = async (x: number, fromY: number, toY: number) => {
       for (let i = 1; i <= 10; i += 1) {
         await touch("touchMove", x, fromY + ((toY - fromY) * i) / 10);

@@ -75,7 +75,7 @@ export function EditorDialog({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const { close } = useDialogMotion(ref);
+  const { close, dismiss } = useDialogMotion(ref);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -95,6 +95,7 @@ export function EditorDialog({
   return (
     <dialog
       ref={ref}
+      aria-label={title}
       onClose={(event) => {
         // Not when a dialog opened inside this one closes (React passes that on).
         if (event.target === event.currentTarget) onClose();
@@ -106,6 +107,7 @@ export function EditorDialog({
           key={formKey}
           title={title}
           close={close}
+          dismiss={dismiss}
           onSubmit={onSubmit}
           onDelete={onDelete}
           deleteLabel={deleteLabel}
@@ -121,6 +123,7 @@ export function EditorDialog({
 function EditorForm({
   title,
   close,
+  dismiss,
   onSubmit,
   onDelete,
   deleteLabel,
@@ -129,6 +132,7 @@ function EditorForm({
 }: {
   title: string;
   close: () => void;
+  dismiss: () => void;
   onSubmit: (form: FormReader) => Operation | Operation[];
   onDelete?: () => Operation;
   deleteLabel?: string;
@@ -174,7 +178,7 @@ function EditorForm({
         <h2 className="type-title">{title}</h2>
         <button
           type="button"
-          onClick={close}
+          onClick={dismiss}
           aria-label={dict.common.close}
           className="flex size-11 items-center justify-center rounded-full text-ink-muted hover:bg-surface hover:text-ink"
         >

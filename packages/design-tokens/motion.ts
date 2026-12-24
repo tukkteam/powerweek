@@ -79,6 +79,15 @@ export const press = {
   dim: 0.9,
 } as const;
 
+/** Pulling a dialog away with a finger. It leaves when it is heading further than `leave` of its height, or `most` pixels; where it is heading is where it is plus `glide` milliseconds at the finger's speed, so a flick is enough. One that will not leave gives way less and less (`give`), at most `stretch` pixels, and springs back on spring-bouncy. */
+export const pull = {
+  leave: 0.3,
+  most: 160,
+  glide: 180,
+  give: 0.55,
+  stretch: 110,
+} as const;
+
 export type EasingName = keyof typeof easings;
 export type DurationName = keyof typeof durations;
 export type SpringName = keyof typeof springs;

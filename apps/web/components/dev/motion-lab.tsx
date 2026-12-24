@@ -217,9 +217,9 @@ function Recipes() {
     >
       <h2 className="type-title">Recipes</h2>
       <p className="type-body text-ink-muted">
-        What features build on. A dialog grows out of the button that opened it and shrinks back;
-        &ldquo;Edit&rdquo; hands it over to a second dialog, which morphs out of the first; a
-        cascade brings rows in one after another.
+        What features build on. A dialog grows out of the button that opened it and shrinks back,
+        and a finger pulls it down and away; &ldquo;Edit&rdquo; hands it over to a second dialog,
+        which morphs out of the first; a cascade brings rows in one after another.
       </p>
       <div className="flex flex-wrap gap-3">
         <Button onClick={() => detail.current?.showModal()}>Open a dialog</Button>
@@ -270,17 +270,19 @@ function Recipes() {
 
       <dialog
         ref={detail}
+        aria-label="A detail"
         className="m-auto w-[min(92vw,520px)] rounded-3xl border border-line bg-surface-raised p-0 text-ink shadow-float"
       >
         <div className="pw-stagger flex flex-col gap-4 p-6">
           <h3 className="type-title">A detail</h3>
           <p className="type-body text-ink-muted">
             Opened with showModal(); useDialogMotion grew it out of the button. Press Escape halfway
-            through opening to see it turn round.
+            through opening to see it turn round, or outside to close it. On a touch screen, pull it
+            down: let go early and it comes home, throw it and it leaves.
           </p>
           <div className="h-40 rounded-[14px] bg-tone/15" />
           <div className="flex justify-between gap-2">
-            <Button variant="ghost" onClick={detailMotion.close}>
+            <Button variant="ghost" onClick={detailMotion.dismiss}>
               Close
             </Button>
             <Button
@@ -298,6 +300,7 @@ function Recipes() {
 
       <dialog
         ref={editor}
+        aria-label="An editor"
         className="m-auto w-[min(92vw,380px)] rounded-3xl border border-line bg-surface-raised p-0 text-ink shadow-float"
       >
         <div className="pw-stagger flex flex-col gap-4 p-6">

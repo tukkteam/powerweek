@@ -90,8 +90,15 @@ test.describe("cards at every size", () => {
     const narrower = info.project.name === "mobile" ? 2 : 3;
     await resizeCard(page, "Agenda", -narrower, -1);
     await expect(more).toBeVisible();
-    const few = await shown.count();
-    expect(few).toBeLessThan(titles.length);
+    // It gets there through sizes where all of them may fit for a moment: count where it rests.
+    let few = titles.length;
+    await expect
+      .poll(async () => {
+        const was = few;
+        few = await shown.count();
+        return few === was && few < titles.length;
+      })
+      .toBe(true);
     await expect.poll(() => anyScrolls(page)).toBe(false);
 
     // Taller, it shows more rather than larger.
