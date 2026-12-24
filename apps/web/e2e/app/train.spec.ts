@@ -5,11 +5,11 @@ test.describe("training", () => {
     await startWith(page, ["Entreno"]);
     for (const name of ["Press de banca con barra", "Extensión de tríceps con mancuerna"]) {
       await page.getByRole("button", { name: "Añadir a Entreno" }).click();
-      await page.getByLabel("Ejercicio").fill(name);
+      await page.getByLabel("Ejercicio", { exact: true }).fill(name);
       await page.getByRole("button", { name: "Guardar" }).click();
       await expect(page.getByRole("button", { name: `Ver «${name}»` })).toBeVisible();
       // The editor is gone, not only closing: pressing "add" in between loses the press.
-      await expect(page.getByLabel("Ejercicio")).toHaveCount(0);
+      await expect(page.getByLabel("Ejercicio", { exact: true })).toHaveCount(0);
     }
 
     for (const name of ["Press de banca con barra", "Extensión de tríceps con mancuerna"]) {
@@ -35,10 +35,10 @@ test.describe("training", () => {
     const names = ["Sentadilla goblet", "Remo con mancuerna", "Zancada hacia delante", "Plancha"];
     for (const name of names) {
       await page.getByRole("button", { name: "Añadir a Entreno" }).click();
-      await page.getByLabel("Ejercicio").fill(name);
+      await page.getByLabel("Ejercicio", { exact: true }).fill(name);
       await page.getByRole("button", { name: "Guardar" }).click();
       await expect(page.getByRole("button", { name: `Ver «${name}»` })).toBeVisible();
-      await expect(page.getByLabel("Ejercicio")).toHaveCount(0);
+      await expect(page.getByLabel("Ejercicio", { exact: true })).toHaveCount(0);
     }
     const card = page.locator("#module-train");
     const scrolls = () =>

@@ -169,6 +169,24 @@ test.describe("how a module looks", () => {
     await expect(page.getByLabel("Nombre")).toHaveValue("Notas");
   });
 
+  test("a press outside does not lose what was chosen", async ({ app: page }) => {
+    await startWith(page, ["Agenda", "Notas"]);
+    const plain = await toneOf(page, "notes");
+    await openLook(page, "Notas");
+    const dialog = look(page, "Notas");
+    const other = dialog.getByRole("radio", { name: "Rosa" });
+    await expect(other).not.toBeChecked();
+    await other.click();
+    await page.mouse.click(8, 8);
+    await page.waitForTimeout(400);
+    await expect(other).toBeChecked();
+    // As it came again, there is nothing to lose.
+    await dialog.getByRole("button", { name: "Restaurar" }).click();
+    await page.mouse.click(8, 8);
+    await expect(dialog).toHaveCount(0);
+    expect(await toneOf(page, "notes")).toBe(plain);
+  });
+
   test("is also reached from the whole module, and shows on the week board", async ({
     app: page,
   }) => {

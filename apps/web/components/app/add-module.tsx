@@ -26,7 +26,7 @@ export function AddModule({
   const { lang, dict } = useLocale();
   const t = dict.modules;
   const ref = useRef<HTMLDialogElement>(null);
-  const { close } = useDialogMotion(ref);
+  const { close, dismiss } = useDialogMotion(ref);
   const chosen = useRef<string | null>(null);
 
   useEffect(() => {
@@ -57,7 +57,7 @@ export function AddModule({
             <h2 className="type-heading">{t.add}</h2>
             <button
               type="button"
-              onClick={close}
+              onClick={dismiss}
               aria-label={dict.common.close}
               className="-my-2 -mr-2 flex size-11 items-center justify-center rounded-full text-ink-muted hover:bg-surface hover:text-ink"
             >

@@ -289,17 +289,18 @@ function ConfirmDelete({
 }) {
   const { dict } = useLocale();
   const [busy, setBusy] = useState(false);
-  const { close } = useDialogMotion(dialogRef);
+  const { close, dismiss } = useDialogMotion(dialogRef);
   return (
     <dialog
       ref={dialogRef}
+      aria-label={dict.settings.deleteAccount}
       className="m-auto w-[min(92vw,420px)] rounded-3xl border border-line bg-surface-raised p-0 text-ink shadow-float"
     >
       <div className="pw-stagger flex flex-col gap-5 p-6">
         <h2 className="type-title">{dict.settings.deleteAccount}</h2>
         <p className="type-body text-ink-muted">{dict.settings.deleteConfirm}</p>
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={close}>
+          <Button variant="ghost" onClick={dismiss}>
             {dict.common.cancel}
           </Button>
           <Button

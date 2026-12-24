@@ -43,7 +43,7 @@ export function LookDialog({
 }) {
   const { dict } = useLocale();
   const ref = useRef<HTMLDialogElement>(null);
-  const { close } = useDialogMotion(ref);
+  const { close, dismiss } = useDialogMotion(ref);
   const open = entry !== null;
 
   useEffect(() => {
@@ -63,12 +63,19 @@ export function LookDialog({
       }}
       className="m-auto w-[min(92vw,440px)] overflow-hidden rounded-3xl border border-line bg-surface-raised p-0 text-ink shadow-float"
     >
-      {entry ? <LookForm key={entry.module.id} entry={entry} close={close} {...moment} /> : null}
+      {entry ? (
+        <LookForm key={entry.module.id} entry={entry} close={close} dismiss={dismiss} {...moment} />
+      ) : null}
     </dialog>
   );
 }
 
-function LookForm({ entry, close, ...moment }: Moment & { entry: Shown; close: () => void }) {
+function LookForm({
+  entry,
+  close,
+  dismiss,
+  ...moment
+}: Moment & { entry: Shown; close: () => void; dismiss: () => void }) {
   const { doc, edit } = useApp();
   const { lang, dict } = useLocale();
   const t = dict.modules.look;
@@ -135,7 +142,7 @@ function LookForm({ entry, close, ...moment }: Moment & { entry: Shown; close: (
         <h2 className="type-title">{t.title}</h2>
         <button
           type="button"
-          onClick={close}
+          onClick={dismiss}
           aria-label={dict.common.close}
           className="-mr-2 flex size-11 items-center justify-center rounded-full text-ink-muted hover:bg-surface hover:text-ink"
         >
