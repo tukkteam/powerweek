@@ -2,7 +2,8 @@
 
 import { ChevronRight, Plus, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
-import { useFullView } from "@/components/app/module-sheet";
+import { useLook } from "@/components/app/look";
+import { CLEAR_CORNER, useFullView } from "@/components/app/module-sheet";
 import { useRoom } from "@/components/app/room";
 import { useLocale } from "@/components/i18n/locale-provider";
 import type { Room } from "@/lib/room";
@@ -47,8 +48,8 @@ export function ModuleCard({
   className = "",
   children,
 }: {
-  /** The module's icon name. */
-  icon: string;
+  /** Another icon instead of the module's, which the person may have changed (`useLook`). */
+  icon?: string;
   title: ReactNode;
   meta?: ReactNode;
   addLabel?: string;
@@ -61,6 +62,7 @@ export function ModuleCard({
 }) {
   const room = useRoom();
   const full = useFullView();
+  const look = useLook();
   const { dict } = useLocale();
   const compact = room.form === "compact";
   const adds = Boolean(addLabel && onAdd);
@@ -70,7 +72,7 @@ export function ModuleCard({
   const heading = (
     <>
       <ModuleIcon
-        name={icon}
+        name={icon ?? look.icon}
         size={compact ? 17 : 20}
         strokeWidth={1.75}
         className="shrink-0 text-tone"
@@ -95,7 +97,7 @@ export function ModuleCard({
     >
       <header
         className={`flex shrink-0 items-center justify-between ${compact ? "mb-2 gap-1.5" : "mb-3 gap-2"} ${
-          full.inside ? "pr-12" : ""
+          full.inside ? CLEAR_CORNER : ""
         }`}
       >
         <h2

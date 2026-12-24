@@ -1,4 +1,4 @@
-import { isOnScreen, type Doc, type Json, type ModuleMessages } from "@tukkteam/modules";
+import type { Doc, Json, Look, ModuleMessages } from "@tukkteam/modules";
 import {
   assignLanes,
   type AnyWeekModule,
@@ -17,37 +17,50 @@ import { kernel } from "./index";
 
 export interface Shown {
   module: AnyWeekModule;
+  /**
+   * How the person sees it: the name, icon and colour they gave it, and its own for the rest.
+   * Screens draw a module from here, never from its definition.
+   */
+  look: Look;
   /** The module's data; its empty data when what is stored cannot be read. */
   state: unknown;
-  /** The module's strings in the person's language. */
+  /** The module's strings in the person's language; `name` is the one they gave it. */
   t: ModuleMessages;
   /** False when this version of the module cannot read what is stored. */
   readable: boolean;
 }
 
-/** The modules on screen, in order, each with its data and strings. */
-export function shownModules(doc: Doc, lang: string): Shown[] {
+/** The same module with another look: what is drawn from the result shows it everywhere. */
+export const wearing = (entry: Shown, look: Look): Shown => ({
+  ...entry,
+  look,
+  t: entry.t.name === look.name ? entry.t : { ...entry.t, name: look.name },
+});
+
+function entries(doc: Doc, lang: string, ids: readonly string[]): Shown[] {
   const broken = kernel.unreadable(doc);
-  return kernel.onScreen(doc).map((module) => ({
-    module: module as AnyWeekModule,
-    state: kernel.state(doc, module),
-    t: kernel.messages(module, lang),
-    readable: !broken.has(module.id),
-  }));
+  return ids.map((id) => {
+    const known = kernel.get(id)!;
+    const entry: Shown = {
+      module: known,
+      look: kernel.look(id, undefined, lang),
+      state: kernel.state(doc, known),
+      t: kernel.messages(known, lang),
+      readable: !broken.has(id),
+    };
+    return wearing(entry, kernel.look(id, doc, lang));
+  });
 }
 
-/** Modules this build knows that are not on screen, in gallery order. */
-export function hiddenModules(doc: Doc, lang: string): Shown[] {
-  const broken = kernel.unreadable(doc);
-  return kernel.modules
-    .filter((module) => !isOnScreen(doc, module.id))
-    .map((module) => ({
-      module: module as AnyWeekModule,
-      state: kernel.state(doc, module),
-      t: kernel.messages(module, lang),
-      readable: !broken.has(module.id),
-    }));
-}
+const idsOf = (modules: readonly { id: string }[]) => modules.map((module) => module.id);
+
+/** The modules on screen, in order, each with its look, its data and its strings. */
+export const shownModules = (doc: Doc, lang: string): Shown[] =>
+  entries(doc, lang, idsOf(kernel.onScreen(doc)));
+
+/** Every module this build knows, on screen or not, in gallery order. */
+export const allModules = (doc: Doc, lang: string): Shown[] =>
+  entries(doc, lang, idsOf(kernel.modules));
 
 function attempt<T>(run: () => T, fallback: T): T {
   try {
@@ -77,7 +90,7 @@ export function summaries(shown: readonly Shown[], day: DayKey | null): Summary[
       () => entry.module.week?.summary?.(entry.state, day, entry.t) ?? null,
       null,
     );
-    return text ? [{ id: entry.module.id, tone: entry.module.tone, text }] : [];
+    return text ? [{ id: entry.module.id, tone: entry.look.tone, text }] : [];
   });
 }
 
@@ -119,7 +132,7 @@ export function dayTimeline(
         }),
       {},
     );
-    const owner = { module: module.id, tone: module.tone, glyph: module.icon };
+    const owner = { module: module.id, tone: entry.look.tone, glyph: entry.look.icon };
     const spans = assignLanes((timeline.spans ?? []).filter((span) => span.end > span.start));
     if (spans.length > 0) {
       for (const span of spans)

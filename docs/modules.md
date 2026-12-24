@@ -17,7 +17,7 @@ A module owns one part of a person's week. It declares:
 | **Week hooks**         | How busy a day is, a short count, what goes on the day's timeline, how to clear and copy a day     | `module.ts`   |
 | **Strings**            | Its name, its description, something to say to it and every word it shows, in Spanish and English  | `messages.ts` |
 | **Views**              | Its card on Today, its box and its detail on the week board                                        | `views.tsx`   |
-| **Look**               | One tone and one icon, by name, and the box it takes on the screen's grid (`size`, optional)       | `module.ts`   |
+| **Look**               | One tone and one icon, by name, that a person may change, and the box it takes (`size`, optional)  | `module.ts`   |
 
 ## What the kernel does with it
 
@@ -35,6 +35,7 @@ size: { w: 2, h: 2 },
 minSize: { w: 2, h: 1 },
 ```
 
+- **How it looks.** Your module comes with a name, a tone and an icon, and a person may give it others for their plan: `look.set` and `look.reset`, by hand in the "Look" dialog or by voice ("llama Gym al entreno", "pon los hábitos en rosa"). They are kept in the plan (`looks`), also while the module is off screen, and the assistant finds a module by either name ([ADR 0019](adr/0019-a-module-wears-the-look-its-person-gives-it.md)). There is nothing for you to write, as long as your views draw what they are given: the name in `t.name`, the tone in `text-tone` and `bg-tone`, and the icon, which `ModuleCard` draws by itself (`useLook().icon` for a card with a header of its own). Never read `tone` or `icon` from your own definition; a test looks for it. Tones and icons come from [`modules/palette.ts`](../apps/web/modules/palette.ts). To add an icon, add it there, to [`look.tsx`](../apps/web/modules/look.tsx) and, with its name, to both dictionaries: the types and the tests ask for all of them.
 - **Isolation.** Modules never see each other. A module whose stored data this version cannot read is set aside: it shows a notice, its operations are refused and its data is left untouched. A card, a week box or a detail that throws while drawing shows a notice (or nothing) in its place. In every case the rest of the screen keeps working.
 - **Sync and storage.** The plan is one JSON document per person, saved with optimistic concurrency and mirrored to other devices. The database checks the envelope, not what modules store, so a new module needs no migration.
 
@@ -47,7 +48,7 @@ minSize: { w: 2, h: 1 },
 5. **Leaving the screen deletes nothing.** Do not clean up when your module is removed from `layout`.
 6. **A new data shape is a new `version`** with a `migrate` that brings old data forward. What `migrate` returns must pass your schema, or the old data is kept as it was and the module is set aside. An optional field that old data passes without is not a new shape: add it and keep the `version`, since raising it also stops every open tab of the older app from reading the module.
 7. **Every language has the same strings.** `name`, `description` and `example` (something a person can say to it) are required.
-8. **Views get the module's data through props** and use no colour names: the host sets the module's tone and classes such as `text-tone` and `bg-tone/15` pick it up. They may use the host's components and words listed under [Views](#views).
+8. **Views get the module's data through props** and use no colour names and no icon of their own for the module: a person may have changed both. The host sets the module's tone and classes such as `text-tone` and `bg-tone/15` pick it up. They may use the host's components and words listed under [Views](#views).
 9. **What happened on a date is a record**, not plan data. The plan says what a week looks like; records say what a date was like.
 10. **Everything works without the assistant.** Whatever can be said can be done by hand: plan changes with the same operations, records with `records.set`.
 

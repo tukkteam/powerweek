@@ -15,7 +15,7 @@ import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import { durations, easings, reducedMotion } from "@/lib/motion";
 import { kernel } from "@/modules";
-import { summaries, type Shown } from "@/modules/board";
+import { allModules, summaries } from "@/modules/board";
 import { ModuleIcon, toneStyle } from "@/modules/look";
 
 const DRAG_SLOP = 6;
@@ -58,20 +58,16 @@ export function ModuleDesk({
     moved: boolean;
   } | null>(null);
 
-  const info = useMemo(() => {
-    const broken = kernel.unreadable(doc);
-    return new Map(
-      kernel.modules.map((module) => {
-        const entry: Shown = {
-          module,
-          state: kernel.state(doc, module),
-          t: kernel.messages(module, lang),
-          readable: !broken.has(module.id),
-        };
-        return [module.id, { entry, summary: summaries([entry], null)[0]?.text }] as const;
-      }),
-    );
-  }, [doc, lang]);
+  const info = useMemo(
+    () =>
+      new Map(
+        allModules(doc, lang).map(
+          (entry) =>
+            [entry.module.id, { entry, summary: summaries([entry], null)[0]?.text }] as const,
+        ),
+      ),
+    [doc, lang],
+  );
   const available = kernel.modules.filter((module) => !order.includes(module.id));
 
   /** Where each tile is right now, as drawn; taken just before the order changes. */
@@ -229,7 +225,7 @@ export function ModuleDesk({
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerEnd}
                 onPointerCancel={onPointerEnd}
-                style={{ ...toneStyle(entry.module.tone), zIndex: held ? 20 : undefined }}
+                style={{ ...toneStyle(entry.look.tone), zIndex: held ? 20 : undefined }}
                 className={`relative touch-none select-none [-webkit-touch-callout:none] ${
                   held ? "cursor-grabbing" : "cursor-grab"
                 }`}
@@ -242,7 +238,7 @@ export function ModuleDesk({
                 >
                   <span className="flex items-start justify-between">
                     <span className="flex size-10 items-center justify-center rounded-full bg-tone/15 text-tone">
-                      <ModuleIcon name={entry.module.icon} size={20} strokeWidth={1.75} />
+                      <ModuleIcon name={entry.look.icon} size={20} strokeWidth={1.75} />
                     </span>
                     <GripVertical
                       size={18}
@@ -298,7 +294,7 @@ export function ModuleDesk({
             {available.map((module) => {
               const entry = info.get(module.id)!.entry;
               return (
-                <li key={module.id} style={toneStyle(module.tone)}>
+                <li key={module.id} style={toneStyle(entry.look.tone)}>
                   <button
                     type="button"
                     onClick={() => change([...order, module.id])}
@@ -306,7 +302,7 @@ export function ModuleDesk({
                     className="group flex h-full w-full items-start gap-3 rounded-[18px] border-2 border-dashed border-line p-3.5 text-left transition-colors hover:border-tone/70 hover:bg-tone/[0.05]"
                   >
                     <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-tone/15 text-tone">
-                      <ModuleIcon name={module.icon} size={20} strokeWidth={1.75} />
+                      <ModuleIcon name={entry.look.icon} size={20} strokeWidth={1.75} />
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col gap-1">
                       <span className="type-heading">{entry.t.name}</span>

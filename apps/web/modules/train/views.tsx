@@ -6,7 +6,8 @@ import { Ahead } from "@/components/app/ahead";
 import { EditorDialog, Field, fieldClass } from "@/components/app/editor-dialog";
 import { FitList } from "@/components/app/fit-list";
 import { cardPadding, CellHeader, ModuleCard } from "@/components/app/module-card";
-import { useFullView } from "@/components/app/module-sheet";
+import { useLook } from "@/components/app/look";
+import { CLEAR_CORNER, useFullView } from "@/components/app/module-sheet";
 import { useRoom, useSpace } from "@/components/app/room";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { buzz } from "@/lib/haptics";
@@ -19,7 +20,6 @@ import type { TrainMessages } from "./messages";
 import {
   formatPrescription,
   TRAIN_LIMITS,
-  train,
   WORKOUT_DONE,
   workoutMinutes,
   type Exercise,
@@ -152,6 +152,7 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
   const justDone = useJustDone(done);
   const room = useRoom();
   const full = useFullView();
+  const look = useLook();
   // What the exercises show depends on the room the card leaves them, measured.
   const [measureBody, body] = useSpace<HTMLDivElement>();
 
@@ -159,7 +160,6 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
     return (
       <>
         <ModuleCard
-          icon={train.icon}
           title={t.name}
           meta={0}
           addLabel={dict.app.addTo(t.name)}
@@ -284,7 +284,7 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
   );
 
   // In the whole module's sheet, its close button sits in the top right corner: keep clear of it.
-  const clearClose = full.inside ? "pr-12" : "";
+  const clearClose = full.inside ? CLEAR_CORNER : "";
 
   return (
     <>
@@ -303,7 +303,7 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
           <header className={`flex shrink-0 items-start justify-between gap-3 ${clearClose}`}>
             <div className="flex min-w-0 flex-1 items-start gap-3">
               <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-tone/15 text-tone">
-                <ModuleIcon name={train.icon} size={22} strokeWidth={1.75} />
+                <ModuleIcon name={look.icon} size={22} strokeWidth={1.75} />
               </span>
               <div className="min-w-0 flex-1">
                 {label}

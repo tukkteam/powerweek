@@ -21,7 +21,7 @@ export function WeekStack({
   onSelect: (day: DayKey) => void;
 }) {
   const { dict } = useLocale();
-  const toneOf = new Map(shown.map((entry) => [entry.module.id, entry.module.tone]));
+  const toneOf = new Map(shown.map((entry) => [entry.module.id, entry.look.tone]));
 
   return (
     <div

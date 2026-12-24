@@ -20,7 +20,6 @@ import {
   changesTo,
   fillOf,
   HABIT_LIMITS,
-  habits,
   habitsOn,
   isDone,
   nextAmount,
@@ -110,7 +109,6 @@ function HabitsCard({ data, t, day, records, dispatch }: CardProps<Habits, Habit
   return (
     <>
       <ModuleCard
-        icon={habits.icon}
         title={t.name}
         meta={today.length > 0 ? tally(records, today, day) : undefined}
         addLabel={data.items.length < HABIT_LIMITS.items ? dict.app.addTo(t.name) : undefined}

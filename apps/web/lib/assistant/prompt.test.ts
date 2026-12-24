@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { kernel } from "@/modules";
+import { ICONS, TONES } from "@/modules/palette";
 import { buildMessages } from "./prompt";
 
 const blank = kernel.empty(["agenda", "fuel", "train"]);
@@ -35,6 +36,26 @@ describe("assistant prompt", () => {
     );
     expect(system?.content).toContain('{"op":"layout.remove","module":"<module id>"}');
     expect(system?.content).toContain("layout.remove (everything in it is kept)");
+  });
+
+  it("tells the model the names, colours and icons the person gave their modules", () => {
+    const { doc } = kernel.apply(blank, [
+      { op: "look.set", module: "train", name: "Gym", tone: "rose" },
+      { op: "look.set", module: "fuel", icon: "salad" },
+    ]);
+    const [system, user] = buildMessages({ ...at, lang: "es", doc }, "pon el gym en azul");
+    expect(system?.content).toContain(
+      '- train (the user calls it "Gym", their own name for "Entreno")',
+    );
+    expect(system?.content).toContain('- fuel (the user calls it "Comidas")');
+    // What there is to choose from, and nothing else.
+    expect(system?.content).toContain('{"op":"look.set","module":"<module id>","name":"Gym"}');
+    expect(system?.content).toContain(`its colour: one of ${TONES.join(", ")}`);
+    expect(system?.content).toContain(`its icon: one of ${ICONS.join(", ")}`);
+    // How each one is and, where the person changed it, how it came: to be able to go back.
+    expect(user?.content).toContain("agenda blue, calendar-clock; ");
+    expect(user?.content).toContain("train rose, dumbbell (it came volt, dumbbell)");
+    expect(user?.content).toContain("fuel orange, salad (it came orange, utensils)");
   });
 
   it("sends the move library only while Training is on screen", () => {

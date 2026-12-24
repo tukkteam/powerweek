@@ -24,6 +24,7 @@ export function ModuleSlot({
   now,
   focus,
   opening,
+  onLook,
   size,
   className = "",
   style,
@@ -35,6 +36,8 @@ export function ModuleSlot({
   focus: { id: string; nonce: number } | null;
   /** One more opens the whole module. */
   opening?: number;
+  /** Change how the module looks, asked from the whole module. */
+  onLook?: () => void;
   /** The size of its box on the panel's grid. */
   size: Size;
   className?: string;
@@ -63,7 +66,7 @@ export function ModuleSlot({
     <div
       ref={ref}
       id={`module-${module.id}`}
-      style={{ ...toneStyle(module.tone), ...style }}
+      style={{ ...toneStyle(entry.look.tone), ...style }}
       className={`h-full min-h-0 min-w-0 scroll-mt-24 ${className}`}
     >
       {entry.readable ? (
@@ -72,6 +75,7 @@ export function ModuleSlot({
           size={size}
           resetKey={version}
           opening={opening}
+          onLook={onLook}
           onDay={selectDay}
           fallback={
             <Notice title={dict.modules.failedTitle(t.name)} body={dict.modules.failedBody} />

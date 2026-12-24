@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Palette, X } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import { RoomProvider } from "@/components/app/room";
 import { useDialogMotion } from "@/components/app/use-dialog-motion";
@@ -22,6 +22,9 @@ interface FullView {
   inside: boolean;
 }
 
+/** The room a header keeps clear inside the whole module: the sheet's buttons are in its corner. */
+export const CLEAR_CORNER = "pr-24";
+
 const FullViewContext = createContext<FullView>({ open: () => {}, name: "", inside: false });
 
 export function FullViewProvider({ value, children }: { value: FullView; children: ReactNode }) {
@@ -37,12 +40,15 @@ export function ModuleSheet({
   open,
   name,
   onClose,
+  onLook,
   style,
   children,
 }: {
   open: boolean;
   name: string;
   onClose: () => void;
+  /** Change how the module looks. Left out, the sheet has no button for it. */
+  onLook?: () => void;
   /** The module's tone, so the card inside keeps its colour. */
   style?: React.CSSProperties;
   children: ReactNode;
@@ -73,14 +79,26 @@ export function ModuleSheet({
     >
       {open ? (
         <div ref={measure} className="relative">
-          <button
-            type="button"
-            onClick={dismiss}
-            aria-label={dict.common.close}
-            className="absolute top-2.5 right-2.5 z-10 flex size-11 items-center justify-center rounded-full bg-surface/80 text-ink-muted backdrop-blur hover:bg-surface-raised hover:text-ink"
-          >
-            <X size={20} strokeWidth={2} aria-hidden="true" />
-          </button>
+          <div className="absolute top-2.5 right-2.5 z-10 flex rounded-full bg-surface/80 text-ink-muted backdrop-blur">
+            {onLook ? (
+              <button
+                type="button"
+                onClick={onLook}
+                aria-label={dict.modules.look.of(name)}
+                className="flex size-11 items-center justify-center rounded-full hover:bg-surface-raised hover:text-ink"
+              >
+                <Palette size={19} strokeWidth={2} aria-hidden="true" />
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={dismiss}
+              aria-label={dict.common.close}
+              className="flex size-11 items-center justify-center rounded-full hover:bg-surface-raised hover:text-ink"
+            >
+              <X size={20} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </div>
           {size.width > 0 ? (
             <RoomProvider room={roomOf(size.width, Infinity, false)}>
               <FullViewProvider value={{ open: () => {}, name, inside: true }}>
