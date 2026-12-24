@@ -282,7 +282,7 @@ function Recipes() {
           </p>
           <div className="h-40 rounded-[14px] bg-tone/15" />
           <div className="flex justify-between gap-2">
-            <Button variant="ghost" onClick={detailMotion.close}>
+            <Button variant="ghost" onClick={detailMotion.dismiss}>
               Close
             </Button>
             <Button

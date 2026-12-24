@@ -31,7 +31,7 @@ export function ExerciseSheet({
   onEdit: (exercise: Exercise) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const { close, handOff } = useDialogMotion(ref);
+  const { dismiss, handOff } = useDialogMotion(ref);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -55,7 +55,7 @@ export function ExerciseSheet({
           key={exercise.id}
           exercise={exercise}
           t={t}
-          close={close}
+          dismiss={dismiss}
           edit={() => {
             // The sheet turns into the editor instead of leaving and coming back.
             handOff();
@@ -70,12 +70,12 @@ export function ExerciseSheet({
 function SheetBody({
   exercise,
   t,
-  close,
+  dismiss,
   edit,
 }: {
   exercise: Exercise;
   t: TrainMessages;
-  close: () => void;
+  dismiss: () => void;
   edit: () => void;
 }) {
   const { dict } = useLocale();
@@ -95,7 +95,7 @@ function SheetBody({
       <div className="relative bg-tone/[0.06] px-5 pt-5 pb-4 text-tone">
         <button
           type="button"
-          onClick={close}
+          onClick={dismiss}
           aria-label={dict.common.close}
           className="absolute top-3 right-3 flex size-11 items-center justify-center rounded-full text-ink-muted hover:bg-surface hover:text-ink"
         >

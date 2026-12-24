@@ -487,7 +487,7 @@ function PeekSheet({
 }) {
   const { dict } = useLocale();
   const ref = useRef<HTMLDialogElement>(null);
-  const { close } = useDialogMotion(ref);
+  const { dismiss } = useDialogMotion(ref);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -516,7 +516,7 @@ function PeekSheet({
           </div>
           <DayPeek entry={entry} dayKey={peek.day} title={title} />
           <div className="flex justify-between gap-2 pt-1">
-            <Button variant="ghost" onClick={close}>
+            <Button variant="ghost" onClick={dismiss}>
               <X size={18} strokeWidth={2} aria-hidden="true" />
               {dict.common.close}
             </Button>

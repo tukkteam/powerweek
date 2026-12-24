@@ -2,8 +2,11 @@ import { animate } from "motion";
 import { physics, reducedMotion } from "@/lib/motion";
 import { leaves, resist, speedometer, strain } from "@/lib/pull";
 
-/** How far a finger goes before it is clear where it is heading, in pixels. */
-const SLOP = 6;
+/** How far a finger may drift and still be pressing something, in pixels: what iOS allows. */
+const SLOP = 10;
+
+/** How long a finger rests on the field being written before it moves its caret, in milliseconds. */
+const HOLD = 400;
 
 interface PullOptions {
   /** Whether it can be taken hold of at this moment. */
@@ -19,6 +22,20 @@ export function outside(element: Element, point: { clientX: number; clientY: num
   const { left, right, top, bottom } = element.getBoundingClientRect();
   const { clientX: x, clientY: y } = point;
   return x < left || x > right || y < top || y > bottom;
+}
+
+/** Whether the page is zoomed in: a finger moves the view over it then, dialogs and all. */
+const zoomedIn = () => (window.visualViewport?.scale ?? 1) > 1.01;
+
+/** Whether a finger is selecting text in the dialog, or moving the caret of the field in use. */
+function selecting(dialog: Element, on: Element, rested: number): boolean {
+  const field = document.activeElement;
+  if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+    if (field === on && rested > HOLD) return true;
+    if (dialog.contains(field) && field.selectionStart !== field.selectionEnd) return true;
+  }
+  const selection = document.getSelection();
+  return Boolean(selection && !selection.isCollapsed && dialog.contains(selection.anchorNode));
 }
 
 /**
@@ -43,11 +60,13 @@ function spokenFor(target: Element, dialog: Element): boolean {
  */
 export function pullable(dialog: HTMLDialogElement, { ready, free, onLeave }: PullOptions) {
   /** The finger on the dialog, while it may still turn into a pull. */
-  let finger: { id: number; x: number; y: number; on: Element } | null = null;
+  let finger: { id: number; x: number; y: number; at: number; on: Element } | null = null;
   /**
    * The pull under way: how far the finger has pulled, and where it was last. The dialog moves
    * from the first move that arrives, not from the touch: some browsers keep the first pixels to
    * themselves, and it would jump them. `before` is those, which count to tell where it is going.
+   * A finger that catches it on its way home may only be pressing something: `moved` is whether
+   * it is pulling after all, and `start` where it came down.
    */
   let held: {
     id: number;
@@ -55,6 +74,8 @@ export function pullable(dialog: HTMLDialogElement, { ready, free, onLeave }: Pu
     before: number;
     y: number | null;
     free: boolean;
+    start: { x: number; y: number };
+    moved: boolean;
   } | null = null;
   let speed = speedometer();
   let away = 0;
@@ -79,13 +100,21 @@ export function pullable(dialog: HTMLDialogElement, { ready, free, onLeave }: Pu
     dialog.removeAttribute("data-pulled");
   };
 
-  const take = (id: number, before = 0) => {
+  const take = (touch: Touch, before = 0) => {
     settling?.stop();
     settling = null;
     finger = null;
-    // Caught on its way home, it goes on from where it is.
     const may = free();
-    held = { id, reach: may && away > 0 ? away : strain(away), before, y: null, free: may };
+    held = {
+      id: touch.identifier,
+      // Caught on its way home, it goes on from where it is.
+      reach: may && away > 0 ? away : strain(away),
+      before,
+      y: null,
+      free: may,
+      start: { x: touch.clientX, y: touch.clientY },
+      moved: before > 0,
+    };
     height = Math.max(1, dialog.offsetHeight);
     dialog.setAttribute("data-pulled", "");
   };
@@ -107,13 +136,20 @@ export function pullable(dialog: HTMLDialogElement, { ready, free, onLeave }: Pu
     finger = null;
     const touch = event.changedTouches[0];
     const on = event.target;
-    if (event.touches.length > 1 || !touch || !(on instanceof Element) || !ready()) return;
+    if (event.touches.length > 1 || !touch || !(on instanceof Element)) return;
+    if (!ready() || zoomedIn()) return;
     // A dialog opened from this one is inside it, and pulls for itself.
     if (on.closest("dialog") !== dialog || outside(dialog, touch)) return;
     speed = speedometer();
     speed.add(touch.clientY, event.timeStamp);
-    if (settling) return take(touch.identifier);
-    finger = { id: touch.identifier, x: touch.clientX, y: touch.clientY, on };
+    if (settling) return take(touch);
+    finger = {
+      id: touch.identifier,
+      x: touch.clientX,
+      y: touch.clientY,
+      at: event.timeStamp,
+      on,
+    };
   };
 
   const onMove = (event: TouchEvent) => {
@@ -122,19 +158,21 @@ export function pullable(dialog: HTMLDialogElement, { ready, free, onLeave }: Pu
     if (!touch) return;
     speed.add(touch.clientY, event.timeStamp);
     if (finger) {
-      const right = touch.clientX - finger.x;
-      const down = touch.clientY - finger.y;
-      if (!event.cancelable || down <= Math.abs(right) || spokenFor(finger.on, dialog)) {
-        if (Math.hypot(right, down) > SLOP) finger = null;
-        return;
-      }
-      // From its first pixel, or the browser takes the gesture for a scroll and keeps it.
-      event.preventDefault();
-      if (down < SLOP) return;
-      take(touch.identifier, down);
+      const { x, y, at, on } = finger;
+      const right = touch.clientX - x;
+      const down = touch.clientY - y;
+      // It may still be a press. Safari gives up on a press, and on scrolling, at the first move
+      // it is told not to follow, so nothing is said until it is clear.
+      if (Math.hypot(right, down) < SLOP) return;
+      finger = null;
+      if (!event.cancelable || down <= Math.abs(right)) return;
+      if (spokenFor(on, dialog) || selecting(dialog, on, event.timeStamp - at)) return;
+      take(touch, down);
     }
     if (!held) return;
-    if (event.cancelable) event.preventDefault();
+    const { start } = held;
+    held.moved ||= Math.hypot(touch.clientX - start.x, touch.clientY - start.y) >= SLOP;
+    if (held.moved && event.cancelable) event.preventDefault();
     held.reach += touch.clientY - (held.y ?? touch.clientY);
     held.y = touch.clientY;
     place(held.free && held.reach > 0 ? held.reach : resist(held.reach));
@@ -143,9 +181,11 @@ export function pullable(dialog: HTMLDialogElement, { ready, free, onLeave }: Pu
   const onEnd = (event: TouchEvent) => {
     finger = null;
     if (!held || [...event.touches].some((one) => one.identifier === held?.id)) return;
+    const { free: may, reach, before, moved } = held;
+    // A press on something while it was coming home: it is answered, and the way home goes on.
+    if (!moved) return settle();
     // It was a pull, not a press on whatever was under the finger.
     if (event.cancelable) event.preventDefault();
-    const { free: may, reach, before } = held;
     if (event.type === "touchcancel" || !may || reach < 0) return settle();
     const pace = speed.read(event.timeStamp);
     if (!leaves(reach + before, pace, height)) return settle(pace * 1000);

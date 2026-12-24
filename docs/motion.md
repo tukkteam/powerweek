@@ -107,7 +107,7 @@ It uses the Web Animations API on the `scale` and `filter` properties, so it com
 
 ```tsx
 const ref = useRef<HTMLDialogElement>(null);
-const { close } = useDialogMotion(ref);
+const { dismiss } = useDialogMotion(ref);
 
 useEffect(() => {
   if (open && !ref.current?.open) ref.current?.showModal(); // the hook notices and grows it
@@ -116,7 +116,7 @@ useEffect(() => {
 return (
   <dialog ref={ref} onClose={onClose} className="m-auto …">
     <div className="pw-stagger …">
-      …<Button onClick={close}>{dict.common.close}</Button> {/* never ref.current.close() */}
+      …<Button onClick={dismiss}>{dict.common.close}</Button> {/* never ref.current.close() */}
     </div>
   </dialog>
 );
@@ -126,7 +126,9 @@ Opening needs nothing beyond `showModal()`: the hook watches the dialog and grow
 
 You also get, without asking:
 
-- **The way back.** `close`, Escape and a press outside shrink it into what opened it, and the focus goes back there too, in every browser. Press what it is going back into while it leaves, and it turns round where it is.
+- **The way back.** However it closes, it shrinks into what opened it, and the focus goes back there too, in every browser.
+- **A change of mind.** `dismiss` is for a button that only closes it; Escape, a press outside and a finger do the same. Press what it is going back into while it leaves, and it turns round where it is. `close` is for a dialog that did what it was opened for, something saved or chosen, and that one does not come back.
+- **One press at a time.** The second press of a double click does nothing to what the first one opened or closed: by then the dialog is under the pointer, and whatever is there was not what was pressed.
 - **A page that holds still.** Nothing behind a dialog scrolls, and its layout does not shift.
 - **A finger**, below.
 
@@ -137,8 +139,9 @@ Give it an `aria-label`: it is what a screen reader says as it opens, and the bu
 A finger pulls any dialog down and away, the way a sheet leaves on iOS. `useDialogMotion` sets it up (`components/app/dialog-pull.ts`), with the numbers of the `pull` token:
 
 - **Under the finger**: it follows pixel for pixel, and the page behind comes back into the light. Only downwards, and only once what scrolls inside is at its top; any other way the finger scrolls, as ever. What was under the finger is not pressed.
-- **Let go**: it goes by where it is heading, which is where it is plus `pull.glide` milliseconds at the finger's speed. Further than `pull.leave` of its height, or than `pull.most` pixels, it goes back into what opened it, at that speed. Otherwise it springs home on `spring-bouncy`; catch it on the way and it goes on from there.
-- **Something written in it**: it stays. It gives way less and less (`pull.give`, never past `pull.stretch` pixels) and comes back, and a press outside only makes it shrug. Its buttons and Escape still close it. "Written" means that the data of its form is not what it opened with, so a choice made with buttons belongs in a field of the form, a hidden one if need be. `EditorDialog` reads it from there anyway.
+- **Still the browser's**: the first 10 pixels, which may be a press that drifts (Safari gives one up at the first move it is told not to follow); a finger that is selecting text or moving a caret; and, with the page zoomed in, all of it, because there a finger moves the view.
+- **Let go**: it goes by where it is heading, which is where it is plus `pull.glide` milliseconds at the finger's speed. Further than `pull.leave` of its height, or than `pull.most` pixels, it goes back into what opened it, at that speed. Otherwise it springs home on `spring-bouncy`; catch it on the way and it goes on from there, or press something in it, which answers as ever.
+- **Something written in it**: it stays. It gives way less and less (`pull.give`, never past `pull.stretch` pixels) and comes back, and a press outside only makes it shrug. Its buttons and Escape still close it. "Written" means that a field of its form no longer holds what it came with, so a choice made with buttons belongs in a field, a hidden one if need be. `EditorDialog` reads it from there anyway.
 - **Something inside that is dragged by itself**: give it `touch-action: none`, as anything dragged needs, and a finger on it does not pull the dialog.
 - **Reduced motion**: it still goes with the finger, which is what moves it. Let go, it is home at once or fades in `duration-instant`.
 
@@ -147,7 +150,7 @@ The distance lives in the CSS property `translate`, and opening and closing in `
 ### A dialog that turns into another
 
 ```tsx
-const { close, handOff } = useDialogMotion(ref);
+const { handOff } = useDialogMotion(ref);
 // …
 <Button
   onClick={() => {
