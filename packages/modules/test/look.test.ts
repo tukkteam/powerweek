@@ -1,0 +1,272 @@
+import { describe, expect, it } from "vitest";
+import {
+  MAX_NAME,
+  isOnScreen,
+  layoutIds,
+  systemPrompt,
+  userPrompt,
+  type Doc,
+  type Operation,
+} from "../src";
+import { checkModule } from "../src/testing";
+import { createWeekKernel } from "../src/week";
+import { note, tasks } from "./toy";
+
+const locales = ["es", "en"] as const;
+const palette = { tones: ["blue", "rose", "sand"], icons: ["list", "file", "leaf"] };
+const kernel = createWeekKernel({ modules: [tasks, note], locales, palette });
+const start = kernel.empty(["tasks", "note"]);
+
+const run = (doc: Doc, ...operations: Operation[]) => kernel.apply(doc, operations, { lang: "es" });
+/** Why an operation was refused; undefined when it applied. */
+const refused = (doc: Doc, operation: Operation) => run(doc, operation).rejected[0]?.reason;
+
+describe("how a person sees a module", () => {
+  it("is how the module comes until they change it", () => {
+    expect(kernel.look("tasks", start, "es")).toEqual({
+      name: "Tareas",
+      tone: "blue",
+      icon: "list",
+    });
+    expect(kernel.look("tasks", start, "en").name).toBe("Tasks");
+    expect(start.looks).toBeUndefined();
+    // Nobody's module: its id, and nothing to draw it with.
+    expect(kernel.look("gone", start, "es")).toEqual({ name: "gone", tone: "", icon: "" });
+  });
+
+  it("keeps the name, the colour and the icon they choose, in every language", () => {
+    const { doc, changes, rejected } = run(
+      start,
+      { op: "look.set", module: "tasks", name: "  Cosas   de casa " },
+      { op: "look.set", module: "Nota", tone: "Rose", icon: "leaf" },
+    );
+    expect(rejected).toEqual([]);
+    expect(doc.looks).toEqual({
+      tasks: { name: "Cosas de casa" },
+      note: { tone: "rose", icon: "leaf" },
+    });
+    expect(kernel.look("tasks", doc, "es").name).toBe("Cosas de casa");
+    expect(kernel.look("tasks", doc, "en").name).toBe("Cosas de casa");
+    expect(kernel.look("note", doc, "en")).toMatchObject({ tone: "rose", icon: "leaf" });
+    // One line for each, with both sides of what changed and nothing else.
+    expect(changes).toEqual([
+      {
+        kind: "update",
+        module: "app",
+        scope: "app",
+        label: "tasks",
+        data: { look: { name: "Cosas de casa" }, was: { name: "Tareas" }, plain: false },
+      },
+      {
+        kind: "update",
+        module: "app",
+        scope: "app",
+        label: "note",
+        data: {
+          look: { tone: "rose", icon: "leaf" },
+          was: { tone: note.tone, icon: note.icon },
+          plain: false,
+        },
+      },
+    ]);
+  });
+
+  it("survives being stored, and a document without it is as valid as before", () => {
+    const { doc } = run(start, { op: "look.set", module: "tasks", tone: "sand" });
+    expect(kernel.read(JSON.parse(JSON.stringify(doc)))).toEqual(doc);
+    expect(kernel.read(JSON.parse(JSON.stringify(start)))).toEqual(start);
+  });
+
+  it("changes one thing without touching the others, and null gives one back", () => {
+    const all = run(start, {
+      op: "look.set",
+      module: "tasks",
+      name: "Casa",
+      tone: "rose",
+      icon: "leaf",
+    }).doc;
+    const icon = run(all, { op: "look.set", module: "tasks", icon: "file" }).doc;
+    expect(icon.looks).toEqual({ tasks: { name: "Casa", tone: "rose", icon: "file" } });
+    const name = run(icon, { op: "look.set", module: "tasks", name: null }).doc;
+    expect(name.looks).toEqual({ tasks: { tone: "rose", icon: "file" } });
+    // What it came with, asked for by name, is nothing to keep either. Nor is a blank.
+    const tone = run(name, { op: "look.set", module: "tasks", tone: "blue", icon: " " });
+    expect(tone.doc).toEqual(start);
+    expect(tone.changes[0]!.data).toEqual({
+      look: { tone: "blue", icon: "list" },
+      was: { tone: "rose", icon: "file" },
+      plain: true,
+    });
+  });
+
+  it("goes back to how the module came, all at once", () => {
+    const { doc } = run(
+      start,
+      { op: "look.set", module: "tasks", name: "Casa", tone: "rose" },
+      { op: "look.set", module: "note", tone: "blue" },
+    );
+    const back = run(doc, { op: "look.reset", module: "Casa" });
+    expect(back.doc.looks).toEqual({ note: { tone: "blue" } });
+    expect(back.changes).toHaveLength(1);
+    expect(refused(back.doc, { op: "look.reset", module: "tasks" })).toBe("noop");
+  });
+
+  it("is refused when it is not something a module can look like", () => {
+    const set = (fields: Record<string, unknown>) =>
+      refused(start, { op: "look.set", module: "tasks", ...fields });
+    expect(set({ tone: "red" })).toBe("invalid");
+    expect(set({ tone: "#ff0000" })).toBe("invalid");
+    expect(set({ icon: "skull" })).toBe("invalid");
+    expect(set({ name: "x".repeat(MAX_NAME + 1) })).toBe("invalid");
+    expect(set({ name: "x".repeat(MAX_NAME) })).toBeUndefined();
+    expect(set({ name: 7 })).toBe("invalid");
+    // Nothing asked for, nothing that would change, and no such module.
+    expect(set({})).toBe("invalid");
+    expect(set({ name: "Tareas", tone: "blue" })).toBe("noop");
+    expect(refused(start, { op: "look.set", module: "gone", tone: "rose" })).toBe("not_found");
+    expect(refused(start, { op: "look.reset", module: "gone" })).toBe("not_found");
+  });
+
+  it("never leaves two modules with one name", () => {
+    const set = (doc: Doc, module: string, name: string) =>
+      refused(doc, { op: "look.set", module, name });
+    // Another module's name, in any language and however it is written, or its id.
+    expect(set(start, "tasks", "Nota")).toBe("conflict");
+    expect(set(start, "tasks", "NOTE")).toBe("conflict");
+    expect(set(start, "tasks", "note")).toBe("conflict");
+    // Once the other one is called something else, its name is free…
+    const freed = run(start, { op: "look.set", module: "note", name: "Diario" }).doc;
+    expect(set(freed, "tasks", "diario")).toBe("conflict");
+    const swapped = run(freed, { op: "look.set", module: "tasks", name: "Nota" });
+    expect(swapped.rejected).toEqual([]);
+    // …and the other one cannot have it back until it is free again.
+    expect(refused(swapped.doc, { op: "look.reset", module: "note" })).toBe("conflict");
+    expect(refused(swapped.doc, { op: "look.set", module: "note", name: null })).toBe("conflict");
+    expect(refused(swapped.doc, { op: "look.set", module: "note", tone: "rose" })).toBeUndefined();
+  });
+
+  it("does not put a module on screen, nor take its look away when it leaves", () => {
+    const off = kernel.empty(["note"]);
+    const { doc } = run(off, { op: "look.set", module: "tasks", tone: "rose" });
+    expect(isOnScreen(doc, "tasks")).toBe(false);
+    expect(kernel.look("tasks", doc).tone).toBe("rose");
+    const { doc: gone } = run(doc, { op: "layout.remove", module: "note" });
+    expect(gone.looks).toEqual({ tasks: { tone: "rose" } });
+  });
+});
+
+describe("a module's own name, by voice", () => {
+  const { doc } = run(start, { op: "look.set", module: "note", name: "Diario" });
+
+  it("finds it in every operation that names a module, next to the names it came with", () => {
+    expect(kernel.find("diario", doc)?.id).toBe("note");
+    expect(kernel.find("Nota", doc)?.id).toBe("note");
+    expect(kernel.find("diario")).toBeUndefined();
+    expect(
+      layoutIds(run(doc, { op: "layout.move", module: "Diario", position: 1 }).doc)[0],
+    ).toEqual("note");
+    // In the same request as the one that names it.
+    const both = run(
+      start,
+      { op: "look.set", module: "note", name: "Diario" },
+      { op: "layout.remove", module: "Diario" },
+    );
+    expect(layoutIds(both.doc)).toEqual(["tasks"]);
+  });
+
+  it("means the module they gave the name to, whoever had it before", () => {
+    const { doc: swapped } = run(doc, { op: "look.set", module: "tasks", name: "Nota" });
+    expect(kernel.find("Nota", swapped)?.id).toBe("tasks");
+  });
+
+  it("is what the model is told, with what the module came as", () => {
+    const host = { intro: "You edit a plan.", rules: [] };
+    const system = systemPrompt(kernel, host, { onScreen: ["note"], lang: "es", doc });
+    expect(system).toContain('- note (the user calls it "Diario", their own name for "Nota"): ');
+    expect(system).toContain('- tasks (the user calls it "Tareas"): ');
+    expect(system).toContain('{"op":"look.set","module":"<module id>","name":"Gym"}');
+    expect(system).toContain("its colour: one of blue, rose, sand");
+    expect(system).toContain("its icon: one of list, file, leaf");
+    const { doc: pink } = run(doc, { op: "look.set", module: "note", tone: "rose" });
+    expect(userPrompt(kernel, { doc: pink, input: "hola" })).toContain(
+      `Tone and icon of each module: tasks blue, list; note rose, ${note.icon} (it came ${note.tone}, ${note.icon}).`,
+    );
+  });
+});
+
+describe("what this build does not have", () => {
+  it("keeps a tone, an icon or a module of a newer build, and shows what it can", () => {
+    const stored = {
+      ...JSON.parse(JSON.stringify(start)),
+      looks: { tasks: { tone: "mint", icon: "rocket", name: "Casa" }, later: { tone: "mint" } },
+    };
+    const doc = kernel.read(stored)!;
+    expect(kernel.look("tasks", doc, "es")).toEqual({ name: "Casa", tone: "blue", icon: "list" });
+    const { doc: next } = run(doc, { op: "look.set", module: "tasks", name: "Hogar" });
+    expect(next.looks).toEqual({
+      tasks: { tone: "mint", icon: "rocket", name: "Hogar" },
+      later: { tone: "mint" },
+    });
+  });
+
+  it("does not guess at a look that does not validate", () => {
+    const with_ = (look: unknown) => ({
+      ...JSON.parse(JSON.stringify(start)),
+      looks: { tasks: look },
+    });
+    expect(kernel.read(with_({ name: "Casa" }))).not.toBeNull();
+    expect(kernel.read(with_({ name: "" }))).toBeNull();
+    expect(kernel.read(with_({ background: "dots" }))).toBeNull();
+    expect(kernel.read(with_({ tone: "Not A Tone" }))).toBeNull();
+  });
+});
+
+describe("a host's own operation", () => {
+  it("cannot leave a look a document cannot hold, nor half a change", () => {
+    const loose = createWeekKernel({
+      modules: [tasks, note],
+      locales,
+      palette,
+      system: {
+        "paint.all": {
+          input: note.operations.set!.input,
+          examples: [],
+          apply(doc, _input, ctx) {
+            doc.looks = { tasks: { tone: "NOT A TONE" } };
+            ctx.change({ kind: "update", module: "app", scope: "app", label: "tasks" });
+          },
+        },
+      },
+    });
+    const before = loose.apply(start, [{ op: "look.set", module: "tasks", tone: "rose" }]).doc;
+    const { doc, rejected } = loose.apply(before, [{ op: "paint.all", text: "x" }]);
+    expect(rejected[0]?.reason).toBe("invalid");
+    expect(doc).toBe(before);
+  });
+});
+
+describe("a host without a palette", () => {
+  it("lets a person name their modules, and nothing else", () => {
+    const plain = createWeekKernel({ modules: [tasks, note], locales });
+    const set = (fields: Record<string, unknown>) =>
+      plain.apply(start, [{ op: "look.set", module: "tasks", ...fields }]);
+    expect(set({ name: "Casa" }).doc.looks).toEqual({ tasks: { name: "Casa" } });
+    expect(set({ tone: "rose" }).rejected[0]?.reason).toBe("invalid");
+    expect(userPrompt(plain, { doc: start, input: "x" })).not.toContain("Tone and icon");
+  });
+});
+
+describe("the conformance check", () => {
+  it("finds a module that comes with a colour or an icon the host does not have", () => {
+    const check = (module: typeof note) =>
+      checkModule(module, {
+        locales,
+        kernel: (config) => createWeekKernel({ ...config, palette } as never) as never,
+      });
+    expect(check({ ...note, tone: "blue", icon: "file" })).toEqual([]);
+    expect(check({ ...note, tone: "mint", icon: "rocket" })).toEqual([
+      'tone "mint" is not one of the host\'s: blue, rose, sand',
+      'icon "rocket" is not one of the host\'s',
+    ]);
+  });
+});

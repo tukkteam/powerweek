@@ -1,0 +1,172 @@
+import type { Page } from "@playwright/test";
+import { expect, frameOf, resizeCard, startWith, test } from "./session";
+
+const receipt = (page: Page) => page.locator('[data-receipt="panel"]');
+const look = (page: Page, name: string) =>
+  page.getByRole("dialog", { name: `Cambiar el aspecto de ${name}` });
+
+/** Open a module's look from the bar of its card. */
+async function openLook(page: Page, name: string) {
+  const frame = frameOf(page, name);
+  await frame.focus();
+  await page.keyboard.press("Enter");
+  await expect(frame).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: `Cambiar el aspecto de ${name}` }).click();
+  await expect(look(page, name)).toBeVisible();
+}
+
+/** The colour a module is drawn in, as the page computes it. */
+const toneOf = (page: Page, module: string) =>
+  page.locator(`#module-${module}`).evaluate((node) => {
+    const probe = node.ownerDocument.createElement("i");
+    probe.style.color = "var(--tone)";
+    node.append(probe);
+    const { color } = getComputedStyle(probe);
+    probe.remove();
+    return color;
+  });
+
+test.describe("how a module looks", () => {
+  test("gives a module another name, colour and icon, everywhere, as one change", async ({
+    app: page,
+  }) => {
+    await startWith(page, ["Agenda", "Hábitos"]);
+    const card = page.locator("#module-habits");
+    const teal = await toneOf(page, "habits");
+    await openLook(page, "Hábitos");
+    const dialog = look(page, "Hábitos");
+    await expect(dialog.getByRole("radio", { name: "Turquesa" })).toBeChecked();
+    await expect(dialog.getByRole("radio", { name: "Repetir" })).toBeChecked();
+    // Nothing to restore: it looks the way it came.
+    await expect(dialog.getByRole("button", { name: "Restaurar" })).toBeHidden();
+
+    // Every choice shows at once on the module's own card, and nothing is saved yet.
+    await dialog.getByLabel("Nombre").fill("  Mis   rutinas ");
+    await dialog.getByRole("radio", { name: "Rosa" }).check();
+    await dialog.getByRole("radio", { name: "Brote" }).check();
+    const preview = dialog.locator("[data-preview]");
+    await expect(preview).toContainText("Mis rutinas");
+    await expect(preview.locator("svg.lucide-sprout")).toBeVisible();
+    await expect(card).not.toContainText("Mis rutinas");
+    await dialog.getByRole("button", { name: "Guardar" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(receipt(page)).toHaveText(/^Mis rutinas, con otro aspecto/);
+
+    await expect(card).toContainText("Mis rutinas");
+    await expect(card.locator("svg.lucide-sprout").first()).toBeVisible();
+    expect(await toneOf(page, "habits")).not.toBe(teal);
+    // The card is still the one in hand, under its new name.
+    await expect(frameOf(page, "Mis rutinas")).toHaveAttribute("aria-pressed", "true");
+    // It is part of the plan: there after a reload.
+    await page.reload();
+    await expect(card).toContainText("Mis rutinas");
+    await expect(page.getByRole("button", { name: "Abrir Mis rutinas entero" })).toBeVisible();
+
+    // One change, one undo. (A reload lets go of the last receipt: make another change.)
+    await openLook(page, "Mis rutinas");
+    await look(page, "Mis rutinas").getByRole("radio", { name: "Azul" }).check();
+    // Only what was touched is sent: the rest may have been changed from another device.
+    const saving = page.waitForRequest(/\/rpc\/save_plan/);
+    await page.getByRole("button", { name: "Guardar" }).click();
+    expect((await saving).postDataJSON().p_operations).toEqual([
+      { op: "look.set", module: "habits", tone: "blue" },
+    ]);
+    await expect(receipt(page)).toHaveText(/^Mis rutinas, en azul/);
+    const blue = await toneOf(page, "habits");
+    await page.getByRole("button", { name: "Deshacer" }).click();
+    await expect.poll(() => toneOf(page, "habits")).not.toBe(blue);
+    await expect(card).toContainText("Mis rutinas");
+
+    // And back to how it came.
+    await openLook(page, "Mis rutinas");
+    await page.getByRole("button", { name: "Restaurar" }).click();
+    await expect(page.getByLabel("Nombre")).toHaveValue("Hábitos");
+    await page.getByRole("button", { name: "Guardar" }).click();
+    await expect(receipt(page)).toHaveText(/^Hábitos, como venía/);
+    await expect.poll(() => toneOf(page, "habits")).toBe(teal);
+  });
+
+  test("two modules never share a name", async ({ app: page }) => {
+    await startWith(page, ["Agenda", "Notas"]);
+    await openLook(page, "Notas");
+    const name = page.getByLabel("Nombre");
+    const save = page.getByRole("button", { name: "Guardar" });
+    // Another module's, however it is written, on screen or not.
+    for (const taken of ["Agenda", "agenda ", "HABITOS"]) {
+      await name.fill(taken);
+      await expect(page.getByText("Ya tienes otro módulo con ese nombre.")).toBeVisible();
+      await expect(save).toBeDisabled();
+    }
+    // Left blank, it is the module's own.
+    await name.fill("");
+    await expect(page.locator("[data-preview]")).toContainText("Notas");
+    await expect(save).toBeEnabled();
+    // Saving it as it was is no change at all.
+    await save.click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(receipt(page)).toHaveCount(0);
+  });
+
+  test("Escape leaves it as it was, with the card still in hand", async ({ app: page }) => {
+    await startWith(page, ["Agenda", "Notas"]);
+    await openLook(page, "Notas");
+    await page.getByLabel("Nombre").fill("Diario");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(frameOf(page, "Notas")).toHaveAttribute("aria-pressed", "true");
+    // Opened again, it starts from what is saved.
+    await page.getByRole("button", { name: "Cambiar el aspecto de Notas" }).click();
+    await expect(page.getByLabel("Nombre")).toHaveValue("Notas");
+  });
+
+  test("is also reached from the whole module, and shows on the week board", async ({
+    app: page,
+  }) => {
+    await startWith(page, ["Agenda"]);
+    await page.getByRole("button", { name: "Añadir a Agenda" }).click();
+    await page.getByLabel("Qué").fill("Dentista");
+    await page.getByRole("button", { name: "Guardar" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Abrir Agenda entero" }).click();
+    const sheet = page.getByRole("dialog", { name: "Agenda, entero" });
+    await sheet.getByRole("button", { name: "Cambiar el aspecto de Agenda" }).click();
+    await look(page, "Agenda").getByLabel("Nombre").fill("Citas");
+    await look(page, "Agenda").getByRole("button", { name: "Guardar" }).click();
+    // Back in the whole module, which already goes by its new name.
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    await expect(page.getByRole("dialog", { name: "Citas, entero" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await page.getByRole("link", { name: "Semana" }).click();
+    await expect(page).toHaveURL(/\/es\/app\/week$/);
+    await expect(page.getByRole("button", { name: /^Citas del / }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Agenda del / })).toHaveCount(0);
+  });
+
+  test("the bar of the smallest card stays on the screen, at either edge", async ({
+    app: page,
+  }) => {
+    await startWith(page, ["Notas"]);
+    // One cell, which on a phone is narrower than the bar.
+    await resizeCard(page, "Notas", -1, -1);
+    const width = page.viewportSize()!.width;
+    const frame = frameOf(page, "Notas");
+    await frame.focus();
+    await page.keyboard.press("Enter");
+    for (const key of ["Home", "ArrowRight", "ArrowRight", "ArrowRight"]) {
+      await page.keyboard.press(key);
+      for (const name of ["Abrir Notas entero", "Cambiar el aspecto de Notas", "Quitar Notas"]) {
+        const button = page.locator("[data-panel-control]").getByRole("button", { name });
+        // It arrives on a spring: wait until it is where it stays.
+        await expect
+          .poll(async () => {
+            const box = (await button.boundingBox())!;
+            return box.x >= 0 && box.x + box.width <= width;
+          })
+          .toBe(true);
+      }
+    }
+  });
+});

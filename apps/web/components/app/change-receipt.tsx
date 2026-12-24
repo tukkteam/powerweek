@@ -1,6 +1,6 @@
 "use client";
 
-import type { Change } from "@tukkteam/modules";
+import type { Change, Doc } from "@tukkteam/modules";
 import { Undo2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useApp } from "@/components/app/app-provider";
@@ -15,7 +15,7 @@ const VISIBLE = 5;
 
 /** Proof of every edit: what changed, in which day, and one tap to undo it. */
 export function ChangeReceipt() {
-  const { receipt, dismissReceipt, undo, dates } = useApp();
+  const { doc, receipt, dismissReceipt, undo, dates } = useApp();
   const { lang, dict } = useLocale();
   const [hold, setHold] = useState(false);
 
@@ -42,7 +42,9 @@ export function ChangeReceipt() {
         onBlurCapture={() => setHold(false)}
         className="pw-rise flex w-max max-w-full items-center gap-3 self-center rounded-full border border-line bg-surface-raised py-1 pr-1 pl-4 shadow-float"
       >
-        <span className="type-caption truncate">{panelChange(receipt.changes, dict, lang)}</span>
+        <span className="type-caption truncate">
+          {panelChange(receipt.changes, dict, lang, doc)}
+        </span>
         {receipt.version ? (
           <button
             type="button"
@@ -104,9 +106,9 @@ export function ChangeReceipt() {
                 <span
                   aria-hidden="true"
                   className="size-2 shrink-0 translate-y-[-1px] rounded-full bg-tone"
-                  style={toneStyle(kernel.get(change.module)?.tone ?? "volt")}
+                  style={toneStyle(toneOf(change, doc))}
                 />
-                <span className="truncate">{describeChange(change, dict, lang)}</span>
+                <span className="truncate">{describeChange(change, dict, lang, doc)}</span>
               </span>
             </li>
           ))}
@@ -134,15 +136,19 @@ export function ChangeReceipt() {
   );
 }
 
+/** The colour of what changed: that of the module, also when it is its place or its look. */
+const toneOf = (change: Change, doc: Doc): string =>
+  kernel.look(change.module === "app" ? change.label : change.module, doc).tone;
+
 /**
  * What was done to the panel, in a few words. A card that changes size moves others, and one that
  * moves changes the order of all: what the person did comes first.
  */
-function panelChange(changes: readonly Change[], dict: Dictionary, lang: Locale): string {
+function panelChange(changes: readonly Change[], dict: Dictionary, lang: Locale, doc: Doc): string {
   const added = changes.filter((change) => change.kind === "add").length;
   if (added > 1) return dict.modules.receipt.addedMany(added);
   const own = changes.find((change) => change.kind !== "move");
-  if (own) return describeChange(own, dict, lang);
+  if (own) return describeChange(own, dict, lang, doc);
   return dict.modules.receipt.rearranged;
 }
 

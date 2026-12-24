@@ -3,6 +3,7 @@ import {
   DOC_VERSION,
   DocSchema,
   DocV2Schema,
+  LookSchema,
   MAX_LAYOUT,
   deepFreeze,
   isOnScreen,
@@ -26,6 +27,7 @@ import {
 import { sameText } from "./fields";
 import { newId as defaultNewId } from "./ids";
 import { layoutOperations } from "./layout";
+import { lookOperations, ownLook, type Look, type Palette } from "./look";
 import {
   MODULE_ID_PATTERN,
   OPERATION_NAME_PATTERN,
@@ -53,8 +55,15 @@ export type Operation = { op: string } & Record<string, unknown>;
 export interface SystemContext<M extends AnyModule> {
   modules: readonly M[];
   lang: string;
-  /** Find a module by its id or by its name in any language ("Comidas", "meals"). */
+  /**
+   * Find a module by its id, by the name the person gave it, or by its name in any language
+   * ("Comidas", "meals").
+   */
   find(reference: string): M | undefined;
+  /** A module's strings in the person's language, as the module wrote them. */
+  messages(module: M): ModuleMessages;
+  /** How the person sees a module now, after the operations before this one. */
+  look(id: ModuleId): Look;
   /** The box a module takes when it is put on screen (its `size`, or the default). */
   sizeOf(id: ModuleId): Size;
   /** The sizes a module may take, smallest first; for a module this build does not know, none. */
@@ -69,9 +78,10 @@ export interface SystemContext<M extends AnyModule> {
 }
 
 /**
- * An operation the kernel or the host provides: it changes the screen or several modules. It may
- * change `doc.layout` directly (the kernel puts right any overlap it leaves); module data is
- * only reached through `ctx.open`.
+ * An operation the kernel or the host provides: it changes the screen, how a module looks or
+ * several modules. It may change `doc.layout` directly (the kernel puts right any overlap it
+ * leaves) and `doc.looks` (the kernel refuses what a document cannot hold); module data is only
+ * reached through `ctx.open`.
  */
 export interface SystemOperationSpec<M extends AnyModule, Input> {
   input: z.ZodType<Input>;
@@ -83,7 +93,15 @@ export interface KernelConfig<M extends AnyModule> {
   modules: readonly M[];
   /** Languages every module must speak. The first one is the fallback. */
   locales: readonly string[];
-  /** Operations that span modules, by full name ("day.clear"). Layout operations are built in. */
+  /**
+   * The tones and icons a person can choose from for a module, by name. Left out, only a
+   * module's name can be changed.
+   */
+  palette?: Palette;
+  /**
+   * Operations that span modules, by full name ("day.clear"). The ones for the screen
+   * (`layout.*`) and for how a module looks (`look.*`) are built in.
+   */
   system?: Record<string, SystemOperationSpec<M, AnyInput>>;
   /** Other spellings of operation names, mapped to full names. */
   aliases?: Record<string, string>;
@@ -153,9 +171,21 @@ export interface Kernel<M extends AnyModule> {
   readonly modules: readonly M[];
   readonly locales: readonly string[];
   readonly maxOperations: number;
+  /** The tones and icons a person can choose from; empty lists when the host offers none. */
+  readonly palette: Palette;
   get(id: ModuleId): M | undefined;
-  /** Find a module by id or by its name in any language. */
-  find(reference: string): M | undefined;
+  /**
+   * Find a module by id or by its name in any language and, with the document, by the name the
+   * person gave it, which comes before the names modules came with.
+   */
+  find(reference: string, doc?: Pick<Doc, "looks">): M | undefined;
+  /**
+   * How a module looks: with a document, as the person sees it (the name, icon and colour they
+   * chose, and the module's own for the rest); without one, as the module comes. A tone or an
+   * icon this build does not have (a newer one wrote it) shows as the module's own. For a module
+   * this build does not know, its id as a name and nothing else.
+   */
+  look(id: ModuleId, doc?: Pick<Doc, "looks">, lang?: string): Look;
   /** Every operation name with what it belongs to, in prompt order. */
   targets(): readonly OperationTarget<M>[];
   /** A module's strings in a language, falling back to the first locale. */
@@ -242,7 +272,8 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
       addTarget({ kind: "record", name: `${module.id}.${name}`, module, spec });
     }
   }
-  const system = { ...layoutOperations<M>(), ...config.system };
+  const palette: Palette = config.palette ?? { tones: [], icons: [] };
+  const system = { ...layoutOperations<M>(), ...lookOperations<M>(palette), ...config.system };
   for (const [name, spec] of Object.entries(system)) addTarget({ kind: "system", name, spec });
 
   // What `state` hands out for a module with no data. A frozen copy, so that nothing a module
@@ -257,16 +288,37 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
   const messages = <T extends M>(module: T, lang?: string): T["messages"][string] =>
     module.messages[lang ?? fallback] ?? module.messages[fallback];
 
-  const find = (reference: string): M | undefined => {
+  const find = (reference: string, doc?: Pick<Doc, "looks">): M | undefined => {
     const wanted = reference.trim();
     const exact = byId.get(wanted.toLowerCase());
     if (exact) return exact;
+    // The person's own names first: one they gave may be the one another module came with.
+    const own = modules.find((module) => {
+      const { name } = ownLook(doc, module.id);
+      return name !== undefined && sameText(name, wanted);
+    });
+    if (own) return own;
     return modules.find((module) =>
       Object.values(module.messages as Record<string, ModuleMessages>).some((t) =>
         sameText(t.name, wanted),
       ),
     );
   };
+
+  const look = (id: ModuleId, doc?: Pick<Doc, "looks">, lang?: string): Look => {
+    const module = byId.get(id);
+    if (!module) return { name: id, tone: "", icon: "" };
+    const { name, tone, icon } = ownLook(doc, id);
+    return {
+      name: name ?? messages(module, lang).name,
+      tone: tone !== undefined && palette.tones.includes(tone) ? tone : module.tone,
+      icon: icon !== undefined && palette.icons.includes(icon) ? icon : module.icon,
+    };
+  };
+
+  /** Whether every look is one a document can hold. */
+  const validLooks = (doc: Doc): boolean =>
+    Object.values(doc.looks ?? {}).every((own) => LookSchema.safeParse(own).success);
 
   /**
    * The full operation name behind whatever the model or an old client wrote. A name that
@@ -462,12 +514,17 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
       return true;
     };
 
-    /** Whether an operation left the screen and every module it opened exactly as they were. */
+    /**
+     * Whether an operation left the screen, how modules look and every module it opened exactly
+     * as they were.
+     */
     const unchanged = (
       opened: ReadonlyMap<ModuleId, ModuleEntry | undefined>,
       layoutBefore: readonly Place[],
+      looksBefore: Doc["looks"],
     ): boolean => {
       if (!samePlaces(layoutBefore, next.layout)) return false;
+      if (!sameJson(looksBefore ?? {}, next.looks ?? {})) return false;
       for (const [id, before] of opened) {
         const module = byId.get(id);
         const was = before ? before.data : module ? emptyOf(module) : undefined;
@@ -486,13 +543,16 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
       const emitted: Change[] = [];
       const opened = new Map<ModuleId, ModuleEntry | undefined>();
       const layoutBefore = structuredClone(next.layout);
+      const looksBefore = structuredClone(next.looks);
       let reason: RejectionReason | void;
       try {
         if (target.kind === "system") {
           reason = target.spec.apply(next, input, {
             modules,
             lang,
-            find,
+            find: (reference) => find(reference, next),
+            messages: (module) => messages(module, lang),
+            look: (id) => look(id, next, lang),
             sizeOf,
             sizesOf,
             change: (change) => emitted.push(change),
@@ -505,15 +565,18 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
         // Nothing changes without a line in the receipt.
         if (!reason && emitted.length === 0) reason = "noop";
         if (!reason && target.kind === "system") next.layout = tidy(next.layout);
+        if (!reason && target.kind === "system" && !validLooks(next)) reason = "invalid";
         if (!reason && !settle(opened.keys())) reason = "invalid";
         // And no line in the receipt without a change: saving something exactly as it was is
         // not a new version of the plan, whatever the operation reported.
-        if (!reason && unchanged(opened, layoutBefore)) reason = "noop";
+        if (!reason && unchanged(opened, layoutBefore, looksBefore)) reason = "noop";
       } catch {
         reason = "invalid";
       }
       if (reason) {
         next.layout = layoutBefore;
+        if (looksBefore) next.looks = looksBefore;
+        else delete next.looks;
         for (const [id, before] of opened) {
           if (before) next.modules[id] = before;
           else delete next.modules[id];
@@ -607,8 +670,10 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
     modules,
     locales,
     maxOperations,
+    palette,
     get: (id) => byId.get(id),
     find,
+    look,
     targets: () => targetList,
     messages,
     empty: (layout = []) =>

@@ -2,7 +2,7 @@
 -- Run locally with `supabase test db` (needs Docker); CI runs them on every PR.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(55);
+select plan(61);
 
 -- Two users. The auth trigger must give each a profile, an empty plan and a seed revision.
 insert into auth.users (id, email, raw_user_meta_data)
@@ -73,6 +73,34 @@ select ok(
   not public.plan_doc_is_valid('{"schemaVersion":3,"layout":[{"module":"agenda","x":0,"y":0,"w":4,"h":3,"z":1}],"modules":{}}'::jsonb),
   'a box has no other keys'
 );
+
+-- How the person sees each module: their own name, colour and icon.
+select ok(
+  public.plan_doc_is_valid('{"schemaVersion":3,"layout":[],"modules":{},"looks":{"train":{"name":"Gym"},"habits":{"tone":"rose","icon":"sprout"},"my-habits":{}}}'::jsonb),
+  'a module may have a name, a colour and an icon of the person''s own'
+);
+select ok(
+  public.plan_doc_is_valid(jsonb_build_object('schemaVersion', 3, 'layout', '[]'::jsonb, 'modules', '{}'::jsonb, 'looks', jsonb_build_object('train', jsonb_build_object('name', repeat('ñ', 24))))),
+  'a name takes 24 characters, whatever they are'
+);
+select ok(
+  not public.plan_doc_is_valid(jsonb_build_object('schemaVersion', 3, 'layout', '[]'::jsonb, 'modules', '{}'::jsonb, 'looks', jsonb_build_object('train', jsonb_build_object('name', repeat('n', 25)))))
+  and not public.plan_doc_is_valid('{"schemaVersion":3,"layout":[],"modules":{},"looks":{"train":{"name":""}}}'::jsonb),
+  'a name is neither longer nor empty'
+);
+select ok(
+  not public.plan_doc_is_valid('{"schemaVersion":3,"layout":[],"modules":{},"looks":{"train":{"tone":"#ff0000"}}}'::jsonb),
+  'a colour is one of the app''s by name, never a colour value'
+);
+select ok(
+  not public.plan_doc_is_valid('{"schemaVersion":3,"layout":[],"modules":{},"looks":{"train":{"size":"big"}}}'::jsonb),
+  'a look has no other keys'
+);
+select ok(
+  not public.plan_doc_is_valid('{"schemaVersion":2,"layout":[],"modules":{},"looks":{}}'::jsonb),
+  'version 2 documents have no looks'
+);
+
 select is(public.plan_doc_version('{"days":{}}'::jsonb), 1, 'a document without schemaVersion counts as version 1');
 
 -- Act as Ana.
