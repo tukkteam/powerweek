@@ -2,6 +2,7 @@
 
 import {
   bottomOf,
+  panelFor,
   GRID_COLUMNS,
   resizeIn,
   rise,
@@ -152,7 +153,7 @@ export function Panel({
   const t = dict.modules;
   const keysId = useId();
 
-  const layoutKey = JSON.stringify(doc.layout);
+  const layoutKey = JSON.stringify(panelFor(doc, day).layout);
   // The modules this build knows. Any other stays where it is: saving never touches it.
   const known = useMemo(
     () => (JSON.parse(layoutKey) as Place[]).filter((place) => kernel.get(place.module)),
@@ -244,10 +245,10 @@ export function Panel({
   useEffect(() => {
     if (!draft?.done || thinking || sent.current === draft) return;
     sent.current = draft;
-    void edit([{ op: "layout.arrange", places: draft.places }]).then((ok) => {
+    void edit([{ op: "layout.arrange", places: draft.places }], day).then((ok) => {
       if (!ok) setDraft((current) => (current === draft ? null : current));
     });
-  }, [draft, thinking, edit]);
+  }, [draft, thinking, edit, day]);
 
   const cellText = (id: string) => {
     const box = boxOf(placesRef.current, id);
@@ -614,7 +615,7 @@ export function Panel({
     keys.current = null;
     // Leaving the screen with a move from the keyboard half saved: save it.
     if (!samePlaces(placesRef.current, knownRef.current))
-      void edit([{ op: "layout.arrange", places: placesRef.current }]);
+      void edit([{ op: "layout.arrange", places: placesRef.current }], day);
   });
   useEffect(() => () => leave(), []);
 

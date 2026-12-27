@@ -11,11 +11,13 @@ import { toneStyle } from "@/modules/look";
  */
 export function WeekStack({
   shown,
+  byDay,
   loads,
   todayKey,
   onSelect,
 }: {
   shown: readonly Shown[];
+  byDay: Record<DayKey, Shown[]>;
   loads: Record<DayKey, DayLoad>;
   todayKey: DayKey;
   onSelect: (day: DayKey) => void;
@@ -32,7 +34,7 @@ export function WeekStack({
       {DAY_KEYS.map((day) => {
         const { count, ratio, parts } = loads[day];
         const isToday = day === todayKey;
-        const spoken = summaries(shown, day)
+        const spoken = summaries(byDay[day], day)
           .map((summary) => summary.text)
           .join(", ");
         return (

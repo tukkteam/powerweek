@@ -1,5 +1,7 @@
 "use client";
 
+import { panelFor } from "@tukkteam/modules";
+import { PanelDays } from "./panel-days";
 import { DAY_KEYS, weekLoads } from "@tukkteam/modules/week";
 import { X } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
@@ -30,7 +32,10 @@ export function TodayView() {
   const pulse = useRef<HTMLElement>(null);
   const hinted = useHintSeen();
 
-  const shown = useMemo(() => shownModules(doc, lang), [doc, lang]);
+  const shown = useMemo(
+    () => shownModules(panelFor(doc, selectedDay), lang),
+    [doc, selectedDay, lang],
+  );
   const loads = useMemo(() => weekLoads(kernel, doc), [doc]);
   const { relation, now } = useDayClock(selectedDay);
   const dayIndex = DAY_KEYS.indexOf(selectedDay);
@@ -52,7 +57,7 @@ export function TodayView() {
   };
 
   // Nothing on screen yet: the person chooses what they want to organise.
-  if (shown.length === 0)
+  if (shown.length === 0 && !doc.layouts)
     return (
       <ModuleDesk key={JSON.stringify(doc.layout)} doc={doc} busy={thinking} onDone={arrange} />
     );
@@ -108,6 +113,7 @@ export function TodayView() {
           </p>
           <WeekPulse
             className="lg:flex-1"
+            layouts={doc.layouts}
             loads={loads}
             todayKey={today.dayKey}
             selected={selectedDay}
@@ -129,23 +135,27 @@ export function TodayView() {
       </div>
 
       <section aria-label={dict.modules.title} className="flex flex-col gap-3">
-        <div className="flex min-h-9 items-center justify-between gap-4">
-          <h2 className="type-label shrink-0 text-ink-muted">{dict.modules.title}</h2>
-          {hinted ? null : (
-            <p className="type-caption pw-fade flex min-w-0 items-center gap-1 text-ink-muted">
-              <span className="pointer-coarse:hidden">{dict.modules.hintMouse}</span>
-              <span className="hidden pointer-coarse:inline">{dict.modules.hintTouch}</span>
-              <button
-                type="button"
-                onClick={markHintSeen}
-                aria-label={dict.common.close}
-                className="-my-2 -mr-2 flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-surface-raised hover:text-ink"
-              >
-                <X size={16} strokeWidth={2} aria-hidden="true" />
-              </button>
-            </p>
-          )}
-        </div>
+        {doc.layouts ? (
+          <PanelDays key={selectedDay} />
+        ) : (
+          <div className="flex min-h-9 items-center justify-between gap-4">
+            <h2 className="type-label shrink-0 text-ink-muted">{dict.modules.title}</h2>
+            {hinted ? null : (
+              <p className="type-caption pw-fade flex min-w-0 items-center gap-1 text-ink-muted">
+                <span className="pointer-coarse:hidden">{dict.modules.hintMouse}</span>
+                <span className="hidden pointer-coarse:inline">{dict.modules.hintTouch}</span>
+                <button
+                  type="button"
+                  onClick={markHintSeen}
+                  aria-label={dict.common.close}
+                  className="-my-2 -mr-2 flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-surface-raised hover:text-ink"
+                >
+                  <X size={16} strokeWidth={2} aria-hidden="true" />
+                </button>
+              </p>
+            )}
+          </div>
+        )}
         <SwapSlide at={dayIndex}>
           <Panel shown={shown} day={selectedDay} relation={relation} now={now} focus={focus} />
         </SwapSlide>

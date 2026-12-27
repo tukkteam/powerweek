@@ -397,6 +397,9 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
     // A size this build does not offer is kept: a newer build may offer it. It is only snapped
     // to one this build allows when someone resizes or arranges the screen here.
     doc.layout = tidy(doc.layout);
+    if (doc.layouts)
+      for (const [key, places] of Object.entries(doc.layouts))
+        doc.layouts[key as keyof typeof doc.layouts] = tidy(places);
     for (const module of modules) {
       const entry = entryOf(doc, module.id);
       if (!entry || entry.v >= module.version || !module.migrate) continue;
@@ -546,6 +549,7 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
       const emitted: Change[] = [];
       const opened = new Map<ModuleId, ModuleEntry | undefined>();
       const layoutBefore = structuredClone(next.layout);
+      const layoutsBefore = structuredClone(next.layouts);
       const looksBefore = structuredClone(next.looks);
       let reason: RejectionReason | void;
       try {
@@ -572,12 +576,19 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
         if (!reason && !settle(opened.keys())) reason = "invalid";
         // And no line in the receipt without a change: saving something exactly as it was is
         // not a new version of the plan, whatever the operation reported.
-        if (!reason && unchanged(opened, layoutBefore, looksBefore)) reason = "noop";
+        if (
+          !reason &&
+          sameJson(layoutsBefore ?? {}, next.layouts ?? {}) &&
+          unchanged(opened, layoutBefore, looksBefore)
+        )
+          reason = "noop";
       } catch {
         reason = "invalid";
       }
       if (reason) {
         next.layout = layoutBefore;
+        if (layoutsBefore) next.layouts = layoutsBefore;
+        else delete next.layouts;
         if (looksBefore) next.looks = looksBefore;
         else delete next.looks;
         for (const [id, before] of opened) {
@@ -589,7 +600,11 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
       // A module that just changed belongs on screen.
       if (target.kind === "operation") {
         const id = target.module.id;
-        if (!isOnScreen(next, id) && next.layout.length < MAX_LAYOUT) {
+        if (
+          !isOnScreen(next, id) &&
+          !Object.values(next.layouts ?? {}).some((layout) => isOnScreen({ layout }, id)) &&
+          next.layout.length < MAX_LAYOUT
+        ) {
           // Under everything; a screen already down to its last row is laid out again.
           next.layout = tidy([
             ...next.layout,
