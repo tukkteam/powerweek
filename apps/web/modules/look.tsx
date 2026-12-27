@@ -1,37 +1,75 @@
 import {
+  AlarmClock,
+  Apple,
+  Baby,
+  Bike,
   BookOpen,
+  Bookmark,
   Box,
+  Brain,
+  Briefcase,
   CalendarClock,
+  CalendarDays,
+  Camera,
+  Car,
   ChartColumn,
+  Clapperboard,
+  Coffee,
+  CookingPot,
   Droplets,
   Dumbbell,
+  Flag,
+  Flame,
+  Footprints,
+  Gamepad2,
+  Gift,
+  GraduationCap,
+  Heart,
+  HeartPulse,
+  House,
+  Laptop,
+  Lightbulb,
   ListChecks,
   Moon,
+  Mountain,
+  Music,
+  Palette,
+  PawPrint,
+  Pencil,
+  PiggyBank,
+  Pill,
+  Plane,
   Repeat,
+  Salad,
+  ShoppingCart,
+  ShowerHead,
+  Smile,
+  Sparkles,
+  Sprout,
+  Star,
   StickyNote,
+  Sun,
   Target,
   TriangleAlert,
+  Trophy,
+  Users,
   Utensils,
   Wallet,
+  Waves,
+  Zap,
   type LucideIcon,
   type LucideProps,
 } from "lucide-react";
 import { createElement, type CSSProperties } from "react";
+import { TONES, type IconName } from "./palette";
 
 /**
- * How a module looks from the outside: one colour and one icon, both named in its definition.
- * Inside a module's own views there are no colour names at all, only "tone": the element that
- * wraps the module sets the `--tone` variable and classes like `text-tone` or `bg-tone/15` pick
- * it up. That is what lets a person (or a new module) change colour without touching a view.
+ * How a module looks from the outside: one colour and one icon, both chosen by name, first by the
+ * module and then by the person (`kernel.look`). Inside a module's own views there are no colour
+ * names at all, only "tone": the element that wraps the module sets the `--tone` variable and
+ * classes like `text-tone` or `bg-tone/15` pick it up. That is what lets a person change a
+ * module's colour without touching a view.
  */
-
-/**
- * Tone names a module can ask for; each is a pair of colours (Night, Day) in the tokens. There
- * are seven on purpose: every pair must stay apart for people with red-green colour blindness,
- * and `packages/design-tokens/scripts/tones.mjs` fails the build when a new one does not.
- */
-export const TONES = ["blue", "volt", "orange", "sand", "violet", "rose", "teal"] as const;
-export type Tone = (typeof TONES)[number];
 
 /** The inline style that gives an element, and everything inside it, a module's colour. */
 export function toneStyle(tone: string): CSSProperties {
@@ -39,24 +77,69 @@ export function toneStyle(tone: string): CSSProperties {
   return { "--tone": `var(--tone-${name})` } as CSSProperties;
 }
 
-/** Icons a module can ask for by name. Add to this list when a module needs a new one. */
-const ICONS: Record<string, LucideIcon> = {
+/** The icons of the palette, and the one for a module that cannot be shown. */
+const DRAWN: Record<IconName | "triangle-alert", LucideIcon> = {
+  "alarm-clock": AlarmClock,
+  apple: Apple,
+  baby: Baby,
+  bike: Bike,
   "book-open": BookOpen,
+  bookmark: Bookmark,
+  brain: Brain,
+  briefcase: Briefcase,
   "calendar-clock": CalendarClock,
+  "calendar-days": CalendarDays,
+  camera: Camera,
+  car: Car,
   "chart-column": ChartColumn,
+  clapperboard: Clapperboard,
+  coffee: Coffee,
+  "cooking-pot": CookingPot,
   droplets: Droplets,
   dumbbell: Dumbbell,
+  flag: Flag,
+  flame: Flame,
+  footprints: Footprints,
+  "gamepad-2": Gamepad2,
+  gift: Gift,
+  "graduation-cap": GraduationCap,
+  heart: Heart,
+  "heart-pulse": HeartPulse,
+  house: House,
+  laptop: Laptop,
+  lightbulb: Lightbulb,
   "list-checks": ListChecks,
   moon: Moon,
+  mountain: Mountain,
+  music: Music,
+  palette: Palette,
+  "paw-print": PawPrint,
+  pencil: Pencil,
+  "piggy-bank": PiggyBank,
+  pill: Pill,
+  plane: Plane,
   repeat: Repeat,
+  salad: Salad,
+  "shopping-cart": ShoppingCart,
+  "shower-head": ShowerHead,
+  smile: Smile,
+  sparkles: Sparkles,
+  sprout: Sprout,
+  star: Star,
   "sticky-note": StickyNote,
+  sun: Sun,
   target: Target,
   "triangle-alert": TriangleAlert,
+  trophy: Trophy,
+  users: Users,
   utensils: Utensils,
   wallet: Wallet,
+  waves: Waves,
+  zap: Zap,
 };
 
 /** A module's icon by name; a plain box when the name is not in the list. */
 export function ModuleIcon({ name, ...props }: { name: string } & LucideProps) {
-  return createElement(ICONS[name] ?? Box, { "aria-hidden": true, ...props });
+  const icon = Object.hasOwn(DRAWN, name) ? DRAWN[name as IconName] : Box;
+  return createElement(icon, { "aria-hidden": true, ...props });
 }

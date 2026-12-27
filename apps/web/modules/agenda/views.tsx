@@ -26,7 +26,7 @@ import { buzz } from "@/lib/haptics";
 import { useJustDone } from "@/lib/use-just-done";
 import type { CardProps, Glance, ModuleRecords, ModuleViews, ViewProps } from "../host";
 import type { AgendaMessages } from "./messages";
-import { AGENDA_LIMITS, agenda, type Agenda, type AgendaItem } from "./module";
+import { AGENDA_LIMITS, type Agenda, type AgendaItem } from "./module";
 
 type Editing = { item?: AgendaItem } | null;
 
@@ -97,7 +97,6 @@ function AgendaCard({
   return (
     <>
       <ModuleCard
-        icon={agenda.icon}
         title={t.name}
         meta={items.length}
         addLabel={dict.app.addTo(t.name)}

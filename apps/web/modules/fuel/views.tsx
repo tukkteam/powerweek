@@ -16,7 +16,6 @@ import type { FuelMessages } from "./messages";
 import {
   eatenKey,
   FUEL_LIMITS,
-  fuel,
   guessTimes,
   MEAL_SLOTS,
   mealSlots,
@@ -177,7 +176,6 @@ function FuelCard(props: CardProps<Fuel, FuelMessages>) {
   return (
     <>
       <ModuleCard
-        icon={fuel.icon}
         title={t.name}
         meta={
           planned === 0 ? undefined : relation === "future" ? planned : t.progress(eaten, planned)

@@ -1,21 +1,24 @@
 "use client";
 
-import { isOnScreen, type Place } from "@tukkteam/modules";
+import { isOnScreen, type Doc, type Place } from "@tukkteam/modules";
 import { Plus, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useDialogMotion } from "@/components/app/use-dialog-motion";
 import { useLocale } from "@/components/i18n/locale-provider";
-import { kernel } from "@/modules";
+import { allModules } from "@/modules/board";
 import { ModuleIcon, toneStyle } from "@/modules/look";
 
 /** The modules that are not on screen, to bring one on: it comes with whatever it held before. */
 export function AddModule({
   open,
+  doc,
   places,
   onAdd,
   onClose,
 }: {
   open: boolean;
+  doc: Doc;
+  /** The screen as it is being left, which may not be saved yet. */
   places: readonly Place[];
   onAdd: (id: string) => void;
   onClose: () => void;
@@ -33,8 +36,8 @@ export function AddModule({
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
-  const available = kernel.modules.filter(
-    (module) => !isOnScreen({ layout: places as Place[] }, module.id),
+  const available = allModules(doc, lang).filter(
+    ({ module }) => !isOnScreen({ layout: places as Place[] }, module.id),
   );
   return (
     <dialog
@@ -62,10 +65,9 @@ export function AddModule({
             </button>
           </div>
           <ul className="flex flex-col gap-2">
-            {available.map((module) => {
-              const own = kernel.messages(module, lang);
+            {available.map(({ module, look, t: own }) => {
               return (
-                <li key={module.id} style={toneStyle(module.tone)}>
+                <li key={module.id} style={toneStyle(look.tone)}>
                   <button
                     type="button"
                     onClick={() => {
@@ -76,7 +78,7 @@ export function AddModule({
                     className="group flex w-full items-center gap-3 rounded-[14px] border border-line p-3 text-left transition-colors hover:border-tone/60 hover:bg-tone/[0.06]"
                   >
                     <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-tone/15 text-tone">
-                      <ModuleIcon name={module.icon} size={20} strokeWidth={1.75} />
+                      <ModuleIcon name={look.icon} size={20} strokeWidth={1.75} />
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="type-heading">{own.name}</span>

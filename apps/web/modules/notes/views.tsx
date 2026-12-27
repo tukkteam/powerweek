@@ -11,7 +11,7 @@ import { useLocale } from "@/components/i18n/locale-provider";
 import { linesIn } from "@/lib/room";
 import type { CardProps, Glance, ModuleViews, ViewProps } from "../host";
 import type { NotesMessages } from "./messages";
-import { NOTE_LIMIT, notes, type Notes } from "./module";
+import { NOTE_LIMIT, type Notes } from "./module";
 
 /**
  * The sizes a note is written in, smallest first, in pixels: a card shows the note at the
@@ -72,7 +72,6 @@ function NotesCard({ data, t, day, dispatch }: CardProps<Notes, NotesMessages>) 
   return (
     <>
       <ModuleCard
-        icon={notes.icon}
         title={t.name}
         addLabel={note ? undefined : dict.app.addTo(t.name)}
         onAdd={() => setEditing(true)}

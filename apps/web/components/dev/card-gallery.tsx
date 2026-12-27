@@ -59,8 +59,10 @@ export function CardGallery() {
   const picked = MODULES.find((one) => one.id === id) ?? MODULES[0];
   const records = useRecords(picked.id);
   const metrics = DEVICES[device] ?? DEVICES.phone;
+  const look = kernel.look(picked.id, undefined, lang);
   const entry = {
     module: picked,
+    look,
     state: FIXTURES[picked.id]?.[amount] ?? picked.empty(),
     t: kernel.messages(picked, lang),
     readable: true,
@@ -78,7 +80,7 @@ export function CardGallery() {
             <div
               data-size={size.key}
               style={{
-                ...toneStyle(picked.tone),
+                ...toneStyle(look.tone),
                 width: size.w * metrics.cell + (size.w - 1) * metrics.gap,
                 height: size.h * metrics.row + (size.h - 1) * metrics.gap,
               }}

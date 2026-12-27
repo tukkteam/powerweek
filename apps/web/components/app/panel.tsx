@@ -11,7 +11,7 @@ import {
   type Size,
 } from "@tukkteam/modules";
 import type { DayKey, DayRelation } from "@tukkteam/modules/week";
-import { Expand, GripVertical, Minus, MoveDiagonal2, Plus } from "lucide-react";
+import { Expand, GripVertical, Minus, MoveDiagonal2, Palette, Plus } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -28,6 +28,7 @@ import {
 } from "react";
 import { AddModule } from "@/components/app/add-module";
 import { useApp } from "@/components/app/app-provider";
+import { LookDialog } from "@/components/app/look-dialog";
 import { ModuleSlot } from "@/components/app/module-slot";
 import { useLocale } from "@/components/i18n/locale-provider";
 import {
@@ -154,7 +155,8 @@ const ADD = "+";
  * There is no edit mode: the cards are always live, and always in reach.
  *
  * - A click on an empty part of a card selects it: its edge lights up, and it can be pulled by its
- *   corner, opened whole or taken off. A click outside, or Escape, lets go of it.
+ *   corner, opened whole, given another look or taken off. A click outside, or Escape, lets go of
+ *   it.
  * - A mouse drags a card from anywhere on it, selected or not; a finger lifts it by resting on it,
  *   so that the page still scrolls. Whatever is in the way moves down to make room.
  * - From the keyboard each card has a frame to focus: Enter selects it, the arrows move it a cell
@@ -202,6 +204,8 @@ export function Panel({
   const [dragging, setDragging] = useState<string | null>(null);
   const [pulling, setPulling] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  /** The module whose name, colour and icon are being changed. */
+  const [styling, setStyling] = useState<string | null>(null);
   /** A count per module: one more opens it whole. */
   const [opening, setOpening] = useState<Record<string, number>>({});
   const [said, setSaid] = useState("");
@@ -677,7 +681,9 @@ export function Panel({
   /** The focus left a card for another part of the page: what the keys did is saved. */
   const onCardBlur = (id: string) => (event: ReactFocusEvent<HTMLLIElement>) => {
     const next = event.relatedTarget;
-    if (!(next instanceof Node) || event.currentTarget.contains(next)) return;
+    if (!(next instanceof Element) || event.currentTarget.contains(next)) return;
+    // A dialog opened from its bar: the card is still the one in hand when it closes.
+    if (next.closest("dialog")) return;
     if (selectedRef.current === id && !drag.current && !pull.current) select(null);
   };
 
@@ -692,6 +698,11 @@ export function Panel({
   const open = (id: string) => {
     select(null);
     setOpening((counts) => ({ ...counts, [id]: (counts[id] ?? 0) + 1 }));
+  };
+
+  const restyle = (id: string) => {
+    dismissReceipt();
+    setStyling(id);
   };
 
   /** Off the screen. What was under it rises into the room it leaves. */
@@ -874,7 +885,7 @@ export function Panel({
                 data-landing
                 style={{
                   ...placeStyle(boxOf(places, inHand)!),
-                  ...toneStyle(entries.get(inHand)?.module.tone ?? "volt"),
+                  ...toneStyle(entries.get(inHand)?.look.tone ?? "volt"),
                 }}
                 className="z-[1] rounded-[14px] border-2 border-dashed border-tone bg-tone/10"
               />
@@ -898,7 +909,7 @@ export function Panel({
                   else tiles.current.delete(id);
                 }}
                 style={{
-                  ...toneStyle(entry.module.tone),
+                  ...toneStyle(entry.look.tone),
                   ...placeStyle(box),
                   zIndex: lifted ? 15 : mine ? 10 : undefined,
                 }}
@@ -943,13 +954,17 @@ export function Panel({
                   {mine && !lifted ? (
                     // Above the card, so it covers nothing of it; under the app's header while a tall card
                     // is scrolled past it.
-                    <div className="pointer-events-none absolute inset-x-0 -top-12 bottom-0 z-[4]">
+                    <div
+                      className={`pointer-events-none absolute inset-x-0 -top-12 bottom-0 z-[4] flex items-start ${
+                        // Wider than a card of one column, it reaches over the cards beside it,
+                        // never off the screen.
+                        box.x > 0 ? "justify-end pr-2" : "pl-2"
+                      }`}
+                    >
                       <div
                         data-panel-control
                         onPointerDown={startDrag(id, true)}
-                        className={`pw-pop pointer-events-auto sticky top-[4.5rem] flex w-max touch-none items-center rounded-full border border-tone/50 bg-surface-raised p-0.5 shadow-float ${
-                          box.x > 0 ? "mr-2 ml-auto" : "ml-2"
-                        }`}
+                        className="pw-pop pointer-events-auto sticky top-[4.5rem] flex shrink-0 touch-none items-center rounded-full border border-tone/50 bg-surface-raised p-0.5 shadow-float"
                       >
                         <span
                           aria-hidden="true"
@@ -959,6 +974,13 @@ export function Panel({
                         </span>
                         <BarButton label={t.open(name)} text={t.openShort} onClick={() => open(id)}>
                           <Expand size={16} strokeWidth={2} aria-hidden="true" />
+                        </BarButton>
+                        <BarButton
+                          label={t.look.of(name)}
+                          text={t.look.title}
+                          onClick={() => restyle(id)}
+                        >
+                          <Palette size={16} strokeWidth={2} aria-hidden="true" />
                         </BarButton>
                         <BarButton
                           label={t.removeOne(name)}
@@ -1007,6 +1029,7 @@ export function Panel({
                       now={now}
                       focus={focus?.module === id ? focus : null}
                       opening={opening[id]}
+                      onLook={() => restyle(id)}
                       size={box}
                     />
                   </div>
@@ -1049,7 +1072,20 @@ export function Panel({
           ) : null}
         </ul>
       </div>
-      <AddModule open={adding} places={places} onAdd={add} onClose={() => setAdding(false)} />
+      <AddModule
+        open={adding}
+        doc={doc}
+        places={places}
+        onAdd={add}
+        onClose={() => setAdding(false)}
+      />
+      <LookDialog
+        entry={(styling !== null && entries.get(styling)) || null}
+        day={day}
+        relation={relation}
+        now={now}
+        onClose={() => setStyling(null)}
+      />
     </>
   );
 }
@@ -1078,7 +1114,7 @@ function BarButton({
       }`}
     >
       {children}
-      <span className="hidden @min-[15rem]:inline">{text}</span>
+      <span className="hidden @min-[20rem]:inline">{text}</span>
     </button>
   );
 }

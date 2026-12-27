@@ -22,6 +22,7 @@ export type ModuleId = string;
 export const RESERVED_IDS: readonly string[] = [
   "app",
   "layout",
+  "look",
   "day",
   "week",
   "module",
@@ -79,7 +80,10 @@ export interface Rejection {
 
 /** Every module names itself in each language of the host. */
 export interface ModuleMessages {
-  /** Shown as the module's title. */
+  /**
+   * Shown as the module's title. A person may call the module something else (`Look`): the
+   * strings a host hands to a view carry the name the person sees.
+   */
   name: string;
   /** One sentence for the module gallery: what it helps with. */
   description: string;
@@ -182,9 +186,9 @@ export interface ModuleSpec<State, Msg extends ModuleMessages = ModuleMessages> 
   version: number;
   /** Who maintains the module; shown in the gallery. */
   author?: string;
-  /** Default colour: a tone name from the host palette. */
+  /** Default colour: a tone name from the host palette. A person may choose another (`Look`). */
   tone: string;
-  /** Icon name from the host icon set. */
+  /** Default icon: a name from the host icon set. A person may choose another. */
   icon: string;
   /**
    * The box the module takes on the screen's grid when it is put there: columns (1 to 4) and

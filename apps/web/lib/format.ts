@@ -1,7 +1,8 @@
-import type { Change, ChangeKind } from "@tukkteam/modules";
+import type { Change, ChangeKind, Doc, Json, Look } from "@tukkteam/modules";
 import { isDayKey } from "@tukkteam/modules/week";
 import type { Dictionary, Locale } from "@/lib/i18n";
 import { kernel } from "@/modules";
+import type { Tone } from "@/modules/palette";
 
 const intlLocale: Record<Locale, string> = { es: "es-ES", en: "en-GB" };
 
@@ -62,17 +63,47 @@ export const OP_CLASS: Record<ChangeKind, string> = {
   remove: "text-danger",
 };
 
-/** The name a person sees for a module; its id when this build does not know it. */
-export function moduleName(id: string, lang: Locale): string {
-  const known = kernel.get(id);
-  return known ? kernel.messages(known, lang).name : id;
+/** Where the names, icons and colours the person gave their modules are. */
+type Looks = Pick<Doc, "looks">;
+
+/**
+ * The name a person sees for a module: with their plan, the one they gave it. Its id when this
+ * build does not know it.
+ */
+export function moduleName(id: string, lang: Locale, doc?: Looks): string {
+  return kernel.look(id, doc, lang).name;
+}
+
+/** What a change of look says of one side of it, before or after: only the parts that changed. */
+function lookIn(value: Json | undefined): Partial<Look> {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+}
+
+/** How a module looks now. One part changed: which one; more than one: that it looks different. */
+function describeLook(change: Change, name: string, dict: Dictionary): string {
+  const t = dict.modules.receipt;
+  const was = lookIn(change.data?.was);
+  const is = lookIn(change.data?.look);
+  if (change.data?.plain) return t.restored(name);
+  if (Object.keys(is).length > 1) return t.restyled(name);
+  // The new name first: a long line is cut at its end.
+  if (is.name && was.name) return t.renamed(is.name, was.name);
+  return is.tone
+    ? t.toned(name, dict.modules.look.tones[is.tone as Tone] ?? is.tone)
+    : t.iconed(name);
 }
 
 /**
  * One readable line per change for the Change Receipt. Each module describes its own changes;
- * changes to the screen itself are described here. User content stays as written.
+ * changes to the screen itself, and to how a module looks, are described here. With their plan,
+ * modules go by the names the person gave them. User content stays as written.
  */
-export function describeChange(change: Change, dict: Dictionary, lang: Locale): string {
+export function describeChange(
+  change: Change,
+  dict: Dictionary,
+  lang: Locale,
+  doc?: Looks,
+): string {
   if (change.module === "app") {
     const t = dict.modules.receipt;
     const order = change.data?.order;
@@ -83,10 +114,11 @@ export function describeChange(change: Change, dict: Dictionary, lang: Locale): 
         order
           .map(String)
           .filter((id) => kernel.get(id))
-          .map((id) => moduleName(id, lang))
+          .map((id) => moduleName(id, lang, doc))
           .join(", "),
       );
-    const name = moduleName(change.label, lang);
+    const name = moduleName(change.label, lang, doc);
+    if (change.data?.look) return describeLook(change, name, dict);
     const position = change.data?.position;
     if (change.kind === "move" && typeof position === "number") return t.moved(name, position);
     // Where on the grid and how many cells is how the screen is stored, not how anyone thinks of

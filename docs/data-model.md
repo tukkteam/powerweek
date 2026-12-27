@@ -69,6 +69,11 @@ The document is an envelope of modules ([ADR 0010](adr/0010-modules.md)):
     },
     "notes": { "v": 1, "data": { "days": { "sat": "Rest day" } } },
   },
+  // How the person sees a module, only where it differs from how it comes. Optional. See ADR 0019.
+  "looks": {
+    "train": { "name": "Gym" },
+    "notes": { "tone": "rose", "icon": "book-open" },
+  },
 }
 ```
 
@@ -77,6 +82,8 @@ The document is an envelope of modules ([ADR 0010](adr/0010-modules.md)):
 **Plans from before modules** have `schemaVersion: 1` and three fixed categories per day. They stay valid in the database; the app upgrades one when it reads it ([`legacy/plan-v1.ts`](../apps/web/modules/legacy/plan-v1.ts)) and saves it as version 3 with the person's next change. `save_plan` refuses to replace a document with an older `schemaVersion`, so an app from before modules cannot overwrite a newer plan.
 
 **Plans from before the grid** have `schemaVersion: 2` and `layout` as a list of ids in order. The kernel reads that list as one column in the same order, each module full width at its own height, and the plan is saved as version 3 with its next change; from then on an app from before the grid cannot overwrite it and asks for a reload instead. Boxes that overlap or leave the grid are put right on reading, moving down what overlaps. A version 1 plan that does not validate whole is not upgraded piece by piece: the app reports that it cannot read it and saves nothing.
+
+**Looks.** A name of up to 24 characters that no other module has, one of the app's tones and one of its icons ([`modules/palette.ts`](../apps/web/modules/palette.ts)). The database checks the length of the name and that the other two are shaped like a name; the kernel checks the rest when they are chosen. A tone or an icon a build does not have is kept and shown as the module's own.
 
 **Agenda.** Up to 40 items per day, titles up to 140 characters; timed items are sorted by time, untimed ones keep their order at the end.
 
@@ -119,12 +126,12 @@ New users get a profile, an empty plan and a seed revision from the `on_auth_use
 
 All are `security definer` with `search_path = ''` and check `auth.uid()`.
 
-| Function                                                                              | What it does                                                                                                                                                                                                                                |
-| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `my_plan()`                                                                           | Returns `{doc, version, updated_at}`, creating the plan if a trigger was ever missed                                                                                                                                                        |
-| `save_plan(p_doc, p_expected_version, p_source, p_input?, p_operations?, p_changes?)` | Writes only if `version = p_expected_version` (else SQLSTATE `40001` `version_conflict`) and the document is not of an older `schemaVersion` than the stored one (else `PW001` `client_outdated`); bumps the version and appends a revision |
-| `undo_plan(p_version)`                                                                | Restores the revision before `p_version` if the plan is still at `p_version`; the revert is itself a new version                                                                                                                            |
-| `delete_my_account()`                                                                 | Deletes the auth user; cascades remove every row                                                                                                                                                                                            |
+| Function                                                                              | What it does                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `my_plan()`                                                                           | Returns `{doc, version, updated_at}`, creating the plan if a trigger was ever missed                                                                                                                                                                                                                             |
+| `save_plan(p_doc, p_expected_version, p_source, p_input?, p_operations?, p_changes?)` | Writes only if `version = p_expected_version` (else SQLSTATE `40001` `version_conflict`) and the document is not of an older `schemaVersion` than the stored one (else `PW001` `client_outdated`, also for a stale copy without `looks` when the stored plan has them); bumps the version and appends a revision |
+| `undo_plan(p_version)`                                                                | Restores the revision before `p_version` if the plan is still at `p_version`; the revert is itself a new version                                                                                                                                                                                                 |
+| `delete_my_account()`                                                                 | Deletes the auth user; cascades remove every row                                                                                                                                                                                                                                                                 |
 
 ## Privileges
 

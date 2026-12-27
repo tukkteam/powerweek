@@ -1,7 +1,8 @@
-import type { Change } from "@tukkteam/modules";
+import type { Change, Doc, Operation } from "@tukkteam/modules";
 import { weekDates } from "@tukkteam/modules/week";
 import { describe, expect, it } from "vitest";
 import { getDictionary } from "@/lib/i18n";
+import { kernel } from "@/modules";
 import { dateRange, describeChange, formatDuration, shortDate, whereChanged } from "./format";
 
 // The week on screen in these tests: Monday 23 to Sunday 29 November 2026.
@@ -113,6 +114,44 @@ describe("format", () => {
       "gone module on screen",
     );
     expect(whereChanged(screen({}), dict, "es", onScreen)).toBe("PANTALLA");
+  });
+
+  it("describes how a module looks now, by the name the person gave it", () => {
+    const [es, en] = [getDictionary("es"), getDictionary("en")];
+    /** Apply what the person asked for and read the line in the receipt. */
+    const say = (doc: Doc, operation: Operation) => {
+      const result = kernel.apply(doc, [operation], { lang: "es" });
+      expect(result.rejected).toEqual([]);
+      const line = describeChange(result.changes[0]!, es, "es", result.doc);
+      return { doc: result.doc, line, change: result.changes[0]! };
+    };
+    const blank = kernel.empty(["train", "notes"]);
+
+    const gym = say(blank, { op: "look.set", module: "Entreno", name: "Gym" });
+    expect(gym.line).toBe("Gym, antes Entreno");
+    expect(whereChanged(gym.change, es, "es", onScreen)).toBe("PANTALLA");
+    expect(describeChange(gym.change, en, "en", gym.doc)).toBe("Gym, was Entreno");
+    // From here on it is called that, in the line of any change to it.
+    const rose = say(gym.doc, { op: "look.set", module: "gym", tone: "rose" });
+    expect(rose.line).toBe("Gym, en rosa");
+    expect(describeChange(rose.change, en, "en", rose.doc)).toBe("Gym, in pink");
+    expect(say(rose.doc, { op: "layout.remove", module: "gym" }).line).toBe(
+      "Módulo Gym fuera de pantalla",
+    );
+    expect(say(rose.doc, { op: "layout.set", modules: ["notes", "train"] }).line).toBe(
+      "Nuevo orden: Notas, Gym",
+    );
+
+    expect(say(blank, { op: "look.set", module: "notes", icon: "book-open" }).line).toBe(
+      "Notas, con otro icono",
+    );
+    expect(say(blank, { op: "look.set", module: "notes", icon: "star", tone: "blue" }).line).toBe(
+      "Notas, con otro aspecto",
+    );
+    expect(say(blank, { op: "look.set", module: "notes", name: "Diario", tone: "blue" }).line).toBe(
+      "Diario, con otro aspecto",
+    );
+    expect(say(rose.doc, { op: "look.reset", module: "gym" }).line).toBe("Entreno, como venía");
   });
 
   it("formats durations compactly", () => {

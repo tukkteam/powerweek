@@ -223,7 +223,7 @@ function DayPeek({ entry, dayKey, title }: { entry: Shown; dayKey: DayKey; title
   const { lang, dict } = useLocale();
   const Peek = viewsOf(entry.module.id)?.Peek;
   return (
-    <div className="flex flex-col gap-3" style={toneStyle(entry.module.tone)}>
+    <div className="flex flex-col gap-3" style={toneStyle(entry.look.tone)}>
       <p className="type-label text-tone">
         {entry.t.name} · {title}
       </p>
@@ -340,7 +340,7 @@ function DayRow({
               return (
                 <Cell
                   key={entry.module.id}
-                  tone={entry.module.tone}
+                  tone={entry.look.tone}
                   title={entry.t.name}
                   filled={has}
                   label={dict.week.openCell(entry.t.name, name)}

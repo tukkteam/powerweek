@@ -93,7 +93,7 @@ export function DayBar({ shown, day, relation, now, record, onOpen, className = 
             <li
               key={entry.module.id}
               className="type-label flex items-center gap-1.5 text-ink-muted"
-              style={toneStyle(entry.module.tone)}
+              style={toneStyle(entry.look.tone)}
             >
               <span className="size-2 rounded-full bg-tone" />
               {entry.t.name}

@@ -309,19 +309,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [updateReceipt],
   );
 
+  /** Say why the plan could not be read or saved. One a newer build wrote needs a new page. */
+  const explain = useCallback(
+    (error: unknown) => {
+      if (error instanceof PlanError && error.isOutdated) notify(dict.errors.outdated);
+      else notify(navigator.onLine ? dict.errors.generic : dict.errors.network);
+    },
+    [notify, dict.errors],
+  );
+
+  /** What is stored is not what this page had: catch up with it, and say so if it could. */
   const handleConflict = useCallback(async () => {
-    await reload().catch(() => undefined);
+    try {
+      await reload();
+    } catch (error) {
+      return explain(error);
+    }
     notify(dict.errors.conflict);
-  }, [reload, notify, dict.errors.conflict]);
+  }, [reload, explain, notify, dict.errors.conflict]);
 
   /** What to do when a save fails: catch up after a conflict, otherwise say what happened. */
   const handleSaveError = useCallback(
     async (error: unknown) => {
-      if (error instanceof PlanError && error.isConflict) await handleConflict();
-      else if (error instanceof PlanError && error.isOutdated) notify(dict.errors.outdated);
-      else notify(navigator.onLine ? dict.errors.generic : dict.errors.network);
+      // Is it only this copy of the plan that is old, or the page too? Reading it again tells.
+      if (error instanceof PlanError && (error.isConflict || error.isOutdated))
+        await handleConflict();
+      else explain(error);
     },
-    [handleConflict, notify, dict.errors],
+    [handleConflict, explain],
   );
 
   // Realtime: other devices' saves arrive here.
@@ -339,14 +354,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (next) commit(next, row.version);
           // The message did not carry a plan this build can read (a very large one is left out
           // of it, and a newer build may have written it): fetch it, and say so if that fails.
-          else void reload().catch(handleSaveError);
+          else void reload().catch(explain);
         },
       )
       .subscribe();
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [supabase, user, commit, reload, handleSaveError]);
+  }, [supabase, user, commit, reload, explain]);
 
   const edit = useCallback(
     (operations: Operation[]) =>

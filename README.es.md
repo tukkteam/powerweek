@@ -26,7 +26,7 @@
 
 Dices _«Los lunes hago pierna: sentadilla 5×5 con 80 kg y peso muerto rumano 3×10. Entre semana trabajo de 9 a 18 y el miércoles pádel a las 18:30»_ y PowerWeek lo convierte en un plan.
 
-El plan es una pantalla de **módulos**. Tú eliges cuáles ves y en qué orden, a mano o diciéndolo (_«quita las comidas»_, _«pon el entreno lo primero»_), y un módulo que quitas de la pantalla conserva sus datos por si vuelve:
+El plan es una pantalla de **módulos**. Tú eliges cuáles ves y en qué orden, a mano o diciéndolo (_«quita las comidas»_, _«pon el entreno lo primero»_), y un módulo que quitas de la pantalla conserva sus datos por si vuelve. Su nombre, su color y su icono también los eliges tú (_«llama Gym al entreno»_):
 
 - **Agenda** (azul): actividades con hora para cada día de una semana que se repite, dibujadas como barras de progreso que se llenan según avanza el día.
 - **Entreno** (pistacho): un entrenamiento por día con series, repeticiones y carga. Cada ejercicio lleva un dibujo de una librería abierta de 302 movimientos, que enlaza el asistente, y un mapa de los músculos que trabaja la sesión.
@@ -39,6 +39,8 @@ Un módulo es una carpeta: qué guarda, qué cambios admite y cómo se dibuja. C
 | Un plan en blanco te pregunta qué quieres organizar                     | Organizar la pantalla: arrastra una tarjeta                                       |
 | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | ![Elegir módulos en un plan en blanco](docs/images/modules-welcome.png) | ![Una tarjeta arrastrada a otro sitio del panel](docs/images/modules-arrange.png) |
+
+![Entreno pasa a llamarse «Gym» y cambia de color, con su propia tarjeta mostrando cada elección; y un móvil donde los hábitos son «Mis rutinas», en violeta](docs/images/modules-look.png)
 
 Cada cambio llega con un **recibo** (qué se añade, cambia, mueve o quita) y un botón de **deshacer**. El **pulso de la semana** (siete barras tan altas como cargado está cada día) te enseña la semana entera de un vistazo, y la **barra del día** se va llenando de la mañana a la medianoche.
 

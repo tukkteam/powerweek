@@ -127,6 +127,12 @@ export function checkModule(module: AnyModule, options: CheckOptions): string[] 
   } catch (error) {
     return [...problems, `the kernel rejects the module: ${message(error)}`];
   }
+  // What a person can choose from must hold what the module comes with.
+  const { tones, icons } = kernel.palette;
+  if (tones.length > 0 && !tones.includes(module.tone))
+    say(`tone "${module.tone}" is not one of the host's: ${tones.join(", ")}`);
+  if (icons.length > 0 && !icons.includes(module.icon))
+    say(`icon "${module.icon}" is not one of the host's`);
   const start = kernel.empty([module.id]);
   const snapshot = JSON.stringify(start);
   /** Every example applied in turn, to have data to look at: frozen, as the host hands it out. */

@@ -45,20 +45,27 @@ const line = (name: string, example: PromptExample) =>
 /**
  * The system message: what each module is, every operation with an example, and the rules.
  * Long reference texts are only included for modules that are on screen. With `lang`, each
- * module is listed with the name the person sees, so "Comidas" finds its way to "fuel".
+ * module is listed with the name the person sees, so "Comidas" finds its way to "fuel"; with
+ * `doc` too, that is the name they gave it, next to the one it came with, which they may still
+ * use.
  */
 export function systemPrompt<M extends AnyModule>(
   kernel: Kernel<M>,
   host: PromptHost,
-  options: { onScreen: readonly ModuleId[]; lang?: string },
+  options: { onScreen: readonly ModuleId[]; lang?: string; doc?: Pick<Doc, "looks"> },
 ): string {
-  const { onScreen, lang } = options;
+  const { onScreen, lang, doc } = options;
   const modules = kernel.modules;
+  const calls = (id: ModuleId): string => {
+    if (!lang) return "";
+    const seen = kernel.look(id, doc, lang).name;
+    const came = kernel.look(id, undefined, lang).name;
+    return ` (the user calls it ${JSON.stringify(seen)}${
+      seen === came ? "" : `, their own name for ${JSON.stringify(came)}`
+    })`;
+  };
   const about = modules
-    .map((module) => {
-      const name = lang ? ` (the user calls it "${kernel.messages(module, lang).name}")` : "";
-      return `- ${module.id}${name}: ${module.assistant.about}`;
-    })
+    .map((module) => `- ${module.id}${calls(module.id)}: ${module.assistant.about}`)
     .join("\n");
 
   const operations = kernel
@@ -89,7 +96,10 @@ export function systemPrompt<M extends AnyModule>(
     .join("\n\n");
 }
 
-/** The user message: what is on screen, the current data of those modules and the request. */
+/**
+ * The user message: what is on screen, how each module looks (when the host lets a person choose),
+ * the current data of the modules on screen and the request.
+ */
 export function userPrompt<M extends AnyModule>(
   kernel: Kernel<M>,
   args: { header?: string; doc: Doc; input: string },
@@ -107,6 +117,12 @@ export function userPrompt<M extends AnyModule>(
     if (seen !== undefined) plan[module.id] = seen;
   }
   const ids = (list: readonly AnyModule[]) => list.map((module) => module.id).join(", ");
+  const looks = kernel.modules.map(({ id }) => {
+    const [is, came] = [kernel.look(id, doc), kernel.look(id)];
+    const own = is.tone !== came.tone || is.icon !== came.icon;
+    // Without how it came, a model asked to put it back cannot tell that there is anything to do.
+    return `${id} ${is.tone}, ${is.icon}${own ? ` (it came ${came.tone}, ${came.icon})` : ""}`;
+  });
   return [
     args.header,
     `Modules on screen, in reading order, on a grid of 4 columns: ${
@@ -116,6 +132,7 @@ export function userPrompt<M extends AnyModule>(
         (id) => kernel.sizesOf(id),
       ) || "none"
     }.${hidden.length ? ` Not on screen: ${ids(hidden)}.` : ""}`,
+    kernel.palette.tones.length > 0 ? `Tone and icon of each module: ${looks.join("; ")}.` : "",
     `Current plan as json:\n${JSON.stringify(plan)}`,
     `Request from the user: ${JSON.stringify(args.input)}`,
     "Respond with the json object only.",

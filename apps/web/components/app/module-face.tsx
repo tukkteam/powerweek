@@ -5,6 +5,7 @@ import { DAY_KEYS, type DayKey } from "@tukkteam/modules/week";
 import { useEffect, useState, type ReactNode } from "react";
 import { DaysProvider, type Days } from "@/components/app/ahead";
 import { GlanceFace } from "@/components/app/glance-face";
+import { LookProvider } from "@/components/app/look";
 import { ModuleBoundary } from "@/components/app/module-boundary";
 import { FullViewProvider, ModuleSheet } from "@/components/app/module-sheet";
 import { RoomProvider } from "@/components/app/room";
@@ -31,6 +32,7 @@ export function ModuleFace({
   resetKey,
   fallback,
   onDay,
+  onLook,
   opening = 0,
 }: {
   entry: Shown;
@@ -40,12 +42,14 @@ export function ModuleFace({
   opening?: number;
   /** Show another day on the panel (a day ahead was tapped). */
   onDay?: (day: DayKey) => void;
+  /** Change how the module looks: a button in the whole module's sheet. */
+  onLook?: () => void;
   /** A new value gives a card that threw another go (the plan's version). */
   resetKey: number;
   /** What to show if the card throws. */
   fallback: React.ReactNode;
 }) {
-  const { module, t } = entry;
+  const { module, look, t } = entry;
   const views = viewsOf(module.id);
   const [measure, box] = useSize<HTMLDivElement>();
   const [full, setFull] = useState(false);
@@ -95,47 +99,55 @@ export function ModuleFace({
   };
 
   return (
-    <div ref={measure} className="h-full w-full">
-      {box.width > 0 ? (
-        <RoomProvider room={room}>
-          <FullViewProvider value={{ open, name: t.name, inside: false }}>
-            <DaysProvider value={days}>
-              <ModuleBoundary resetKey={resetKey} fallback={fallback}>
-                {room.form === "glance" ? (
-                  <GlanceFace
-                    glance={glanceOf(views, card, entry)}
-                    icon={module.icon}
-                    name={t.name}
-                    room={room}
-                    onOpen={open}
-                  />
-                ) : (
-                  <Card {...card} />
-                )}
-              </ModuleBoundary>
-            </DaysProvider>
-          </FullViewProvider>
-        </RoomProvider>
-      ) : null}
-      <ModuleSheet open={full} name={t.name} onClose={close} style={toneStyle(module.tone)}>
-        <DaysProvider
-          value={{
-            ...days,
-            // From the sheet, a day ahead closes it and shows that day on the panel.
-            go: onDay
-              ? (day) => {
-                  close();
-                  onDay(day);
-                }
-              : undefined,
-          }}
+    <LookProvider look={look}>
+      <div ref={measure} className="h-full w-full">
+        {box.width > 0 ? (
+          <RoomProvider room={room}>
+            <FullViewProvider value={{ open, name: t.name, inside: false }}>
+              <DaysProvider value={days}>
+                <ModuleBoundary resetKey={resetKey} fallback={fallback}>
+                  {room.form === "glance" ? (
+                    <GlanceFace
+                      glance={glanceOf(views, card, entry)}
+                      icon={look.icon}
+                      name={t.name}
+                      room={room}
+                      onOpen={open}
+                    />
+                  ) : (
+                    <Card {...card} />
+                  )}
+                </ModuleBoundary>
+              </DaysProvider>
+            </FullViewProvider>
+          </RoomProvider>
+        ) : null}
+        <ModuleSheet
+          open={full}
+          name={t.name}
+          onClose={close}
+          onLook={onLook}
+          style={toneStyle(look.tone)}
         >
-          <ModuleBoundary resetKey={resetKey} fallback={fallback}>
-            <HandOn focus={handed}>{(focus) => <Card {...card} focus={focus} />}</HandOn>
-          </ModuleBoundary>
-        </DaysProvider>
-      </ModuleSheet>
-    </div>
+          <DaysProvider
+            value={{
+              ...days,
+              // From the sheet, a day ahead closes it and shows that day on the panel.
+              go: onDay
+                ? (day) => {
+                    close();
+                    onDay(day);
+                  }
+                : undefined,
+            }}
+          >
+            <ModuleBoundary resetKey={resetKey} fallback={fallback}>
+              <HandOn focus={handed}>{(focus) => <Card {...card} focus={focus} />}</HandOn>
+            </ModuleBoundary>
+          </DaysProvider>
+        </ModuleSheet>
+      </div>
+    </LookProvider>
   );
 }
 

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MODULE_ID_PATTERN, type ModuleId } from "./module";
 import { GRID_COLUMNS, MAX_HEIGHT, MAX_ROW, stack, type Place } from "./grid";
+import type { OwnLook } from "./look";
 
 /**
  * The document: one JSON value per person, made of modules.
@@ -14,6 +15,10 @@ import { GRID_COLUMNS, MAX_HEIGHT, MAX_ROW, stack, type Place } from "./grid";
  *       "modules": {
  *         "agenda": { "v": 1, "data": { … } },   // each module's data and its version
  *         "fuel":   { "v": 1, "data": { … } }    // kept after it leaves the screen
+ *       },
+ *       "looks": {                               // how the person sees a module, where it is
+ *         "train": { "name": "Gym" },            // not how it comes; left out when nothing is
+ *         "habits": { "tone": "rose", "icon": "sprout" }
  *       }
  *     }
  *
@@ -24,6 +29,9 @@ export const DOC_VERSION = 3;
 
 /** At most this many modules on one screen. */
 export const MAX_LAYOUT = 24;
+
+/** The longest name a person can give a module. */
+export const MAX_NAME = 24;
 
 export const ModuleIdSchema = z.string().regex(MODULE_ID_PATTERN, "Expected a module id");
 
@@ -54,11 +62,24 @@ export const PlaceSchema = z
   })
   .strict();
 
+/** A tone or an icon by its name in the host's palette, whether or not this build has it. */
+const paletteName = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/, "Expected a palette name");
+
+/** What a person changed of how a module looks; what is left out is as the module comes. */
+export const LookSchema = z
+  .object({
+    name: z.string().min(1).max(MAX_NAME).optional(),
+    icon: paletteName.optional(),
+    tone: paletteName.optional(),
+  })
+  .strict();
+
 export const DocSchema = z
   .object({
     schemaVersion: z.literal(DOC_VERSION),
     layout: z.array(PlaceSchema).max(MAX_LAYOUT),
     modules: z.record(ModuleIdSchema, ModuleEntrySchema),
+    looks: z.record(ModuleIdSchema, LookSchema).optional(),
   })
   .strict();
 
@@ -80,6 +101,8 @@ export interface Doc {
   schemaVersion: typeof DOC_VERSION;
   layout: Place[];
   modules: Record<ModuleId, ModuleEntry>;
+  /** How the person sees the modules whose look they changed. */
+  looks?: Record<ModuleId, OwnLook>;
 }
 
 /** A document as version 2 wrote it. */

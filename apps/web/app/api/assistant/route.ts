@@ -241,11 +241,7 @@ export async function POST(request: NextRequest) {
   try {
     version = await save(current.version);
   } catch (error) {
-    if (error instanceof PlanError && error.isOutdated) {
-      await logRequest(db, user.id, "conflict", modelName, startedAt);
-      return fail("outdated", 409);
-    }
-    if (!(error instanceof PlanError && error.isConflict)) {
+    if (!(error instanceof PlanError && (error.isConflict || error.isOutdated))) {
       await logRequest(db, user.id, "model_error", modelName, startedAt);
       return fail("server_error", 500);
     }
@@ -255,9 +251,9 @@ export async function POST(request: NextRequest) {
       applied = kernel.apply(current.doc, operations, { lang });
       if (applied.changes.length === 0) throw new PlanError("Nothing left to apply");
       version = await save(current.version);
-    } catch {
+    } catch (again) {
       await logRequest(db, user.id, "conflict", modelName, startedAt);
-      return fail("conflict", 409);
+      return fail(again instanceof PlanError && again.isOutdated ? "outdated" : "conflict", 409);
     }
   }
 
