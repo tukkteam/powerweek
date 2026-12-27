@@ -522,10 +522,10 @@ function AgendaCell({ data, t, day }: ViewProps<Agenda, AgendaMessages>) {
           return (
             <span key={item.id} className="flex flex-col gap-1">
               <span className="flex min-w-0 items-baseline gap-2">
-                <span className="type-numeric shrink-0 text-[0.75rem] text-ink-muted">
+                <span className="type-numeric shrink-0 text-sm text-ink-muted">
                   {item.time ?? "··"}
                 </span>
-                <span className="truncate text-[0.875rem] leading-snug font-semibold">
+                <span className="line-clamp-2 [overflow-wrap:anywhere] text-base leading-snug font-semibold">
                   {item.title}
                 </span>
               </span>

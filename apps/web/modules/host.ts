@@ -115,7 +115,7 @@ export interface ModuleViews<State, Msg extends ModuleMessages = ModuleMessages>
    * drawn inside a button that opens the day, so it holds text and spans only: nothing to press.
    */
   WeekCell?: ComponentType<ViewProps<State, Msg>>;
-  /** How wide its column is in the week board, relative to the others. */
+  /** How much spare width a card takes in its row in the week board’s reading view. */
   weekWeight?: number;
   /**
    * Whether the module holds anything on a day. Defaults to "its load is above zero"; a module

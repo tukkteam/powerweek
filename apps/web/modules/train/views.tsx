@@ -698,7 +698,7 @@ function TrainCell({ data, t, day }: ViewProps<Train, TrainMessages>) {
       <span className="flex items-start justify-between gap-3">
         <span className="flex min-w-0 flex-col gap-1">
           <CellHeader title={t.name} extra={workout.time} />
-          <span className="line-clamp-2 text-[0.9375rem] leading-tight font-bold">
+          <span className="line-clamp-2 [overflow-wrap:anywhere] text-lg leading-tight font-bold">
             {workout.title}
           </span>
           <span className="type-caption text-ink-muted">{workoutMeta(workout, t)}</span>

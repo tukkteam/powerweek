@@ -151,7 +151,9 @@ function NotesCell({ data, t, day }: ViewProps<Notes, NotesMessages>) {
   return (
     <>
       <CellHeader title={t.name} />
-      <span className="line-clamp-4 text-[0.875rem] leading-snug">{data.days[day]}</span>
+      <span className="line-clamp-6 [overflow-wrap:anywhere] text-base leading-snug">
+        {data.days[day]}
+      </span>
     </>
   );
 }

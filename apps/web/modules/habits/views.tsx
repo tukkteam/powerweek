@@ -731,7 +731,7 @@ function HabitsCell({ data, t, day, records }: ViewProps<Habits, HabitsMessages>
       <span className="flex flex-col gap-2">
         {shown.map((habit) => (
           <span key={habit.id} className="flex flex-col gap-1">
-            <span className="truncate text-[0.875rem] leading-snug font-semibold">
+            <span className="line-clamp-2 [overflow-wrap:anywhere] text-base leading-snug font-semibold">
               {habit.title}
             </span>
             <Bar habit={habit} amount={amountOn(records, habit, day)} className="h-1" />
