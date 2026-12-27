@@ -4,18 +4,12 @@ import { Settings } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { AppProvider, useApp } from "@/components/app/app-provider";
 import { ChangeReceipt, NoticeToast } from "@/components/app/change-receipt";
 import { SCREENS, slideTo, type Screen } from "@/components/app/page-slide";
 import { SwapSlide } from "@/components/app/swap-slide";
+import { useTabPill } from "@/components/app/use-tab-pill";
 import { VoiceDock } from "@/components/app/voice-dock";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
@@ -164,42 +158,6 @@ function Chrome({ children }: { children: ReactNode }) {
       </div>
     </div>
   );
-}
-
-/**
- * Places the tabs' pill under the active tab, as a clip of a layer as wide as the tabs: no
- * measuring against the page, so it slides straight across however far the page was scrolled
- * (a `layoutId` measured it against the page and came in from far above or below). The CSS is
- * `pw-tab-pill` in app/globals.css. Returns the ref for the tabs.
- */
-function useTabPill(screen: Screen | null) {
-  const tabs = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    if (tabs.current) placePill(tabs.current);
-  }, [screen]);
-  // Fonts arriving or the language changing resize the tabs: the pill follows, without a slide.
-  // One observer for good: a new one reports at once, and that would stop every slide.
-  useEffect(() => {
-    const nav = tabs.current;
-    if (!nav) return;
-    const resized = new ResizeObserver(() => {
-      nav.dataset.still = "";
-      placePill(nav);
-      requestAnimationFrame(() => delete nav.dataset.still);
-    });
-    resized.observe(nav);
-    return () => resized.disconnect();
-  }, []);
-  return tabs;
-}
-
-function placePill(nav: HTMLElement) {
-  const tab = nav.querySelector<HTMLElement>('a[aria-current="page"]');
-  nav.dataset.pill = tab ? "on" : "off";
-  if (!tab) return;
-  const right = nav.clientWidth - tab.offsetLeft - tab.offsetWidth;
-  nav.style.setProperty("--pill-left", `${tab.offsetLeft}px`);
-  nav.style.setProperty("--pill-right", `${right}px`);
 }
 
 /** The part of the Navigation API's event used here; TypeScript's DOM types don't have it yet. */

@@ -79,7 +79,7 @@ One pair is a known exception: by Day, Training (`volt`) and Meals (`orange`) ar
 
 The date opens the day in both modes. Reading gives cards room to wrap and uses the same surface, name, icon and tone as Today. A tap opens the day. Overview fits the days into short rows with each module’s glance. At phone widths the rows replace the chart and keep just the icon and the figure. Tap a filled cell to inspect it without leaving the week. The browser remembers the mode locally in `pw-week-view`.
 
-Hover or focus for a preview, Escape to dismiss. Space or a long press opens the scrollable detail sheet, with an action to open the day. Days with nothing planned keep a single free-day button. The chart jumps to each date and respects reduced motion.
+The mode selector uses the same sliding highlight as Today and Week. Hover or focus for a preview, Escape to dismiss. The gap above or below the card belongs to the preview so you can move into it and scroll without moving the week. Space or a long press opens the scrollable detail sheet, with an action to open the day. Days with nothing planned keep a single free-day button. The chart jumps to each date and respects reduced motion.
 
 ### Daily panels
 

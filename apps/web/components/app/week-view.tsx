@@ -13,7 +13,7 @@ import {
 } from "@tukkteam/modules/week";
 import { ArrowRight, LayoutGrid, Plus, Rows3, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { useApp } from "@/components/app/app-provider";
 import { CardSurface } from "@/components/app/card-surface";
 import { LookProvider } from "@/components/app/look";
@@ -25,6 +25,7 @@ import { slideTo } from "@/components/app/page-slide";
 import { relationOf, useNowMinutes } from "@/components/app/use-day-clock";
 import { useDialogMotion } from "@/components/app/use-dialog-motion";
 import { useLongPress } from "@/components/app/use-long-press";
+import { useTabPill } from "@/components/app/use-tab-pill";
 import { WeekStack } from "@/components/app/week-stack";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
@@ -35,12 +36,11 @@ import { loadOf, shownModules, summaries, type Shown } from "@/modules/board";
 import { ModuleIcon, toneStyle } from "@/modules/look";
 import { viewsOf } from "@/modules/views";
 
-interface Peek {
+type Peek = {
   day: DayKey;
   module: string;
   rect: DOMRect;
-  mode: "hover" | "sheet";
-}
+} & ({ mode: "hover"; source: HTMLElement } | { mode: "sheet" });
 
 /** Whether a module holds anything on a day: its own answer, or "its load is above zero". */
 function hasDay(entry: Shown, day: DayKey): boolean {
@@ -73,6 +73,7 @@ export function WeekView() {
     }
   });
   const [peek, setPeek] = useState<Peek | null>(null);
+  const preview = useRef<HTMLDivElement>(null);
   const hoverTimer = useRef<number | null>(null);
 
   const byDay = useMemo(
@@ -109,9 +110,15 @@ export function WeekView() {
         hoverTimer.current = null;
         if (element.isConnected && window.scrollY === scrollY)
           setPeek((current) =>
-            current?.mode === "sheet"
+            current?.mode === "sheet" || current?.source === element
               ? current
-              : { day, module, rect: element.getBoundingClientRect(), mode: "hover" },
+              : {
+                  day,
+                  module,
+                  rect: element.getBoundingClientRect(),
+                  mode: "hover",
+                  source: element,
+                },
           );
       }, HOVER_DELAY);
     },
@@ -156,6 +163,16 @@ export function WeekView() {
     );
 
   const peeked = peek ? shown.find((entry) => entry.module.id === peek.module) : undefined;
+  // Cross in either direction without closing or resetting the preview’s scroll position.
+  const leavePreview = (next?: EventTarget | null) => {
+    if (
+      peek?.mode === "hover" &&
+      next instanceof Node &&
+      (preview.current?.contains(next) || peek.source.contains(next))
+    )
+      return;
+    endHover();
+  };
   const peekTitle = (current: Peek) =>
     `${dict.days.long[current.day]} ${dayOfMonth(dates[current.day])}`;
 
@@ -179,35 +196,18 @@ export function WeekView() {
             ))}
           </ul>
           <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="group"
-              aria-label={dict.week.density}
-              className="flex rounded-full border border-line bg-surface p-1"
-            >
-              {[false, true].map((small) => {
-                const Icon = small ? Rows3 : LayoutGrid;
-                return (
-                  <button
-                    key={String(small)}
-                    type="button"
-                    aria-pressed={compact === small}
-                    onClick={() => {
-                      endHover();
-                      setCompact(small);
-                      try {
-                        localStorage.setItem("pw-week-view", small ? "overview" : "reading");
-                      } catch {
-                        /* The switch also works without storage. */
-                      }
-                    }}
-                    className="flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-bold text-ink-muted transition-colors hover:text-ink aria-pressed:bg-ink aria-pressed:text-bg"
-                  >
-                    <Icon aria-hidden="true" size={16} />
-                    {small ? dict.week.overview : dict.week.reading}
-                  </button>
-                );
-              })}
-            </div>
+            <WeekMode
+              compact={compact}
+              onChange={(small) => {
+                endHover();
+                setCompact(small);
+                try {
+                  localStorage.setItem("pw-week-view", small ? "overview" : "reading");
+                } catch {
+                  /* The switch also works without storage. */
+                }
+              }}
+            />
             {!compact ? (
               <p className="type-caption hidden text-ink-muted [@media(hover:none)]:block">
                 {dict.week.peekHint}
@@ -251,7 +251,7 @@ export function WeekView() {
               progress={progress}
               onOpen={() => open(day)}
               onHoverStart={(module, element) => startHover(day, module, element)}
-              onHoverEnd={endHover}
+              onHoverEnd={leavePreview}
               onLongPress={(module, element) =>
                 setPeek({ day, module, rect: element.getBoundingClientRect(), mode: "sheet" })
               }
@@ -261,7 +261,12 @@ export function WeekView() {
       </ol>
 
       {peek?.mode === "hover" && peeked ? (
-        <HoverCard key={`${peek.day}-${peek.module}`} rect={peek.rect}>
+        <HoverCard
+          ref={preview}
+          key={`${peek.day}-${peek.module}`}
+          rect={peek.rect}
+          onLeave={leavePreview}
+        >
           <DayPeek entry={peeked} dayKey={peek.day} title={peekTitle(peek)} />
         </HoverCard>
       ) : null}
@@ -276,6 +281,42 @@ export function WeekView() {
           open(day);
         }}
       />
+    </div>
+  );
+}
+
+function WeekMode({
+  compact,
+  onChange,
+}: {
+  compact: boolean;
+  onChange: (compact: boolean) => void;
+}) {
+  const { dict } = useLocale();
+  const tabsRef = useTabPill<HTMLDivElement>(compact);
+  return (
+    <div
+      ref={tabsRef}
+      role="group"
+      aria-label={dict.week.density}
+      className="relative flex rounded-full border border-line bg-surface p-1"
+    >
+      <span aria-hidden="true" className="pw-tab-pill" />
+      {[false, true].map((small) => {
+        const Icon = small ? Rows3 : LayoutGrid;
+        return (
+          <button
+            key={String(small)}
+            type="button"
+            aria-pressed={compact === small}
+            onClick={() => onChange(small)}
+            className={`pw-pressable relative flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-bold transition-colors duration-(--duration-quick) ${compact === small ? "text-bg" : "text-ink-muted hover:text-ink"}`}
+          >
+            <Icon aria-hidden="true" size={16} />
+            {small ? dict.week.overview : dict.week.reading}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -337,7 +378,7 @@ function DayRow({
   progress: number;
   onOpen: () => void;
   onHoverStart: (module: string, element: HTMLElement) => void;
-  onHoverEnd: () => void;
+  onHoverEnd: (next?: EventTarget | null) => void;
   onLongPress: (module: string, element: HTMLElement) => void;
 }) {
   const { lang, dict } = useLocale();
@@ -523,7 +564,7 @@ function Cell({
   label: string;
   onOpen: () => void;
   onHoverStart: (element: HTMLElement) => void;
-  onHoverEnd: () => void;
+  onHoverEnd: (next?: EventTarget | null) => void;
   onLongPress: (element: HTMLElement) => void;
   className: string;
   children: ReactNode;
@@ -576,13 +617,13 @@ function Cell({
           if (filled && event.currentTarget.matches(":focus-visible"))
             onHoverStart(event.currentTarget);
         }}
-        onBlur={onHoverEnd}
+        onBlur={(event) => onHoverEnd(event.relatedTarget)}
         onPointerEnter={(event) => {
           if (event.pointerType === "mouse" && filled) onHoverStart(event.currentTarget);
         }}
-        onPointerLeave={() => {
+        onPointerLeave={(event) => {
           press.cancel();
-          onHoverEnd();
+          onHoverEnd(event.relatedTarget);
         }}
         {...press.handlers}
         edge={
@@ -614,28 +655,56 @@ function Cell({
   );
 }
 
-/** A floating detail card next to the hovered box. Informational only, so it never takes the pointer. */
-function HoverCard({ rect, children }: { rect: DOMRect; children: ReactNode }) {
+/** Keep the hit area still while the surface rises into place. */
+function HoverCard({
+  ref,
+  rect,
+  onLeave,
+  children,
+}: {
+  ref: Ref<HTMLDivElement>;
+  rect: DOMRect;
+  onLeave: (next: EventTarget | null) => void;
+  children: ReactNode;
+}) {
   const width = Math.min(window.innerWidth - 24, 440, Math.max(360, rect.width + 48));
   const left = Math.min(
     Math.max(12, rect.left + rect.width / 2 - width / 2),
     window.innerWidth - width - 12,
   );
-  const spaceBelow = window.innerHeight - rect.bottom - 110;
-  const spaceAbove = rect.top - 22 - 64;
+  const gap = 10;
+  const spaceBelow = window.innerHeight - rect.bottom - gap - 100;
+  const spaceAbove = rect.top - gap - 12 - 64;
   const below = spaceBelow >= 360 || spaceBelow >= spaceAbove;
   return (
     <div
-      role="tooltip"
-      className="pw-rise pointer-events-none fixed z-50 overflow-hidden [overflow-wrap:anywhere] rounded-[18px] border border-line bg-surface-raised p-4 text-ink shadow-float"
+      ref={ref}
+      onPointerLeave={(event) => onLeave(event.relatedTarget)}
+      className="fixed z-50"
       style={{
         width,
         left,
-        maxHeight: Math.max(160, below ? spaceBelow : spaceAbove),
-        ...(below ? { top: rect.bottom + 10 } : { bottom: window.innerHeight - rect.top + 10 }),
+        ...(below ? { top: rect.bottom + gap } : { bottom: window.innerHeight - rect.top + gap }),
       }}
     >
-      {children}
+      {/* Bridge the gap even when a wide card extends beyond the preview. */}
+      <div
+        aria-hidden="true"
+        className={`absolute ${below ? "bottom-full" : "top-full"}`}
+        style={{
+          height: gap,
+          left: Math.min(0, rect.left - left),
+          right: Math.min(0, left + width - rect.right),
+        }}
+      />
+      <div
+        role="tooltip"
+        tabIndex={-1}
+        className="pw-rise overflow-y-auto overscroll-contain [overflow-wrap:anywhere] rounded-[18px] border border-line bg-surface-raised p-4 text-ink shadow-float"
+        style={{ maxHeight: Math.max(160, below ? spaceBelow : spaceAbove) }}
+      >
+        {children}
+      </div>
     </div>
   );
 }

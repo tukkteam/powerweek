@@ -284,7 +284,7 @@
   }
 }
 /*
- * The tabs' pill (app-shell.tsx, `useTabPill`): a layer as wide as the tabs, clipped to the
+ * The tabs' pill (`useTabPill`): a layer as wide as the tabs, clipped to the
  * active one. The clip moves on the bouncy spring, so it slides sideways only, whatever the page's
  * scroll. Hidden where no tab is active (Settings) and before it has been placed.
  */
@@ -298,10 +298,10 @@
     clip-path var(--spring-bouncy-duration) var(--spring-bouncy),
     opacity var(--duration-quick) var(--easing-standard);
 }
-nav:not([data-pill="on"]) > .pw-tab-pill {
+:not([data-pill="on"]) > .pw-tab-pill {
   opacity: 0;
 }
-nav[data-still] > .pw-tab-pill {
+[data-still] > .pw-tab-pill {
   transition: none;
 }
 @keyframes pw-listen-x {
