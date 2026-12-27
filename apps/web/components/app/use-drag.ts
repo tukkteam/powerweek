@@ -15,7 +15,7 @@ import { speedometer } from "@/lib/speedometer";
 import type { Swing } from "@/lib/spring";
 
 /*
- * Dragging, the same everywhere (docs/motion.md, "Something moved by hand"): what is dragged
+ * Dragging, the same everywhere (docs/motion.md, "Moving things by hand"): what is dragged
  * behaves as an object in the hand, and what makes room for it, as objects that are pushed.
  *
  * - Picked up with a mouse as soon as it moves a few pixels; with a finger, by resting on it, so
@@ -236,12 +236,12 @@ function createDrag() {
     stop("back");
     const later = new AbortController();
     const options = { capture: true, signal: later.signal };
-    const release = (event: PointerEvent) => {
+    const onRelease = (event: PointerEvent) => {
       later.abort();
       if (event.type === "pointerup") swallowClick();
     };
-    window.addEventListener("pointerup", release, options);
-    window.addEventListener("pointercancel", release, options);
+    window.addEventListener("pointerup", onRelease, options);
+    window.addEventListener("pointercancel", onRelease, options);
     return true;
   };
 
