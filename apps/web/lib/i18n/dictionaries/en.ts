@@ -199,6 +199,9 @@ export const en: Dictionary = {
       "Space or Enter to select the card. Once selected, the arrow keys move it and, with Shift, resize it; Home takes it to the top and End to the bottom. Space or Enter to let it go, Escape to go back.",
     grab: (name: string) => `Move ${name}`,
     cell: (column: number, row: number) => `column ${column}, row ${row}`,
+    position: (place: number, of: number) => `position ${place} of ${of}`,
+    orderHint:
+      "Space or Enter to pick up the module. Once it is in hand, the arrow keys move it; Home takes it to the start and End to the end. Space or Enter to let it go, Escape to go back.",
     resize: (name: string) => `Resize ${name}`,
     announce: {
       picked: (name: string, cell: string) => `Picked up ${name}. It is at ${cell}.`,

@@ -3,28 +3,39 @@
 import type { Doc } from "@tukkteam/modules";
 import { ChevronLeft, ChevronRight, GripVertical, Minus, Plus } from "lucide-react";
 import {
-  useCallback,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { placeOver, useDrag } from "@/components/app/use-drag";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
-import { durations, easings, reducedMotion } from "@/lib/motion";
+import { moveInList, placeForKey } from "@/lib/arrange";
 import { kernel } from "@/modules";
 import { allModules, summaries } from "@/modules/board";
 import { ModuleIcon, toneStyle } from "@/modules/look";
 
-const DRAG_SLOP = 6;
+/** The desk as the person has it: nothing of it is saved yet. */
+interface Desk {
+  /** The modules on it, in order. */
+  order: string[];
+  /** The one in hand, by the pointer or by the keys, and the order when it was picked up. */
+  hand: { id: string; keys: boolean; origin: string[] } | null;
+  /** Drawn over the others: the one in hand, or the last that was, on its way to its place. */
+  top: string | null;
+}
 
 /**
  * The welcome for a screen that is still empty: the modules laid out like a desk of tiles. Tap
- * a module to bring it on, drag a tile to move it, tap its minus to take it off. Nothing is
- * saved until "Start", which sends one operation: one line in the receipt and one undo. Once
- * there are cards, they are arranged in place instead (`Panel`).
+ * a module to bring it on, drag a tile to move it (`useDrag`, as on the panel) or pick it up by its
+ * grip and use the arrow keys, tap its minus to take it off. Nothing is saved until "Start", which
+ * sends one operation: one line in the receipt and one undo. Once there are cards, they are
+ * arranged in place instead (`Panel`).
  */
 export function ModuleDesk({
   doc,
@@ -39,24 +50,22 @@ export function ModuleDesk({
 }) {
   const { lang, dict } = useLocale();
   const t = dict.modules;
+  const hintId = useId();
   const initial = useMemo(() => kernel.onScreen(doc).map((module) => module.id), [doc]);
-  const [order, setOrder] = useState<string[]>(initial);
-  const [dragging, setDragging] = useState<string | null>(null);
+  const [desk, setDesk] = useState<Desk>({ order: initial, hand: null, top: null });
+  const [said, setSaid] = useState("");
+  const { order, hand } = desk;
+  // The page keeps the order it had while one is in hand, which the browser would let go of if it
+  // moved in it: until then only CSS puts the tiles in their new places.
+  const page = hand?.origin ?? order;
 
+  /** The desk as of the last change, drawn or not: a drag is faster than the screen. */
+  const latest = useRef(desk);
   const grid = useRef<HTMLUListElement>(null);
   const tiles = useRef(new Map<string, HTMLLIElement>());
-  const before = useRef(new Map<string, DOMRect>());
-  const drag = useRef<{
-    id: string;
-    pointerId: number;
-    grabX: number;
-    grabY: number;
-    startX: number;
-    startY: number;
-    x: number;
-    y: number;
-    moved: boolean;
-  } | null>(null);
+  const grips = useRef(new Map<string, HTMLButtonElement>());
+  /** What had the focus before the last change. */
+  const focused = useRef<Element | null>(null);
 
   const info = useMemo(
     () =>
@@ -70,132 +79,92 @@ export function ModuleDesk({
   );
   const available = kernel.modules.filter((module) => !order.includes(module.id));
 
-  /** Where each tile is right now, as drawn; taken just before the order changes. */
-  const snapshot = useCallback(() => {
-    before.current = new Map(
-      [...tiles.current].map(([id, node]) => [id, node.getBoundingClientRect()]),
-    );
-  }, []);
+  const change = (next: Partial<Desk>) => {
+    focused.current = document.activeElement;
+    latest.current = { ...latest.current, ...next };
+    setDesk(latest.current);
+  };
 
-  const change = useCallback(
-    (next: string[]) => {
-      snapshot();
-      setOrder(next);
-    },
-    [snapshot],
-  );
+  /** What happened to a module, and which place that leaves it in. */
+  const say = (what: "picked" | "moved" | "dropped" | "cancelled", id: string) => {
+    const { order: now } = latest.current;
+    const name = info.get(id)?.entry.t.name ?? id;
+    setSaid(t.announce[what](name, t.position(now.indexOf(id) + 1, now.length), ""));
+  };
 
-  /** Keep the tile being dragged under the finger, whatever slot the grid gives it. */
-  const follow = useCallback(() => {
-    const held = drag.current;
-    const node = held ? tiles.current.get(held.id) : null;
-    const frame = grid.current?.getBoundingClientRect();
-    if (!held || !node || !frame) return;
-    const x = held.x - held.grabX - (frame.left + node.offsetLeft);
-    const y = held.y - held.grabY - (frame.top + node.offsetTop);
-    node.style.transform = `translate(${x}px, ${y}px) scale(1.04)`;
-  }, []);
+  const pick = (id: string, keys: boolean) => {
+    put("here");
+    change({ hand: { id, keys, origin: latest.current.order }, top: id });
+    if (keys) drag.rise(id, true);
+    say("picked", id);
+  };
 
-  // After the order changes, every other tile glides from where it was to its new slot.
+  const put = (where: "here" | "back") => {
+    const was = latest.current.hand;
+    if (!was) return;
+    if (was.keys) drag.rise(was.id, false);
+    change({ hand: null, order: where === "back" ? was.origin : latest.current.order });
+    say(where === "back" ? "cancelled" : "dropped", was.id);
+  };
+
+  const moveTo = (id: string, place: number) => {
+    const { order: now } = latest.current;
+    if (place < 0 || now.indexOf(id) === place) return;
+    change({ order: moveInList(now, id, place), top: id });
+    say("moved", id);
+  };
+
+  const drag = useDrag({
+    tiles,
+    grows: 1.04,
+    onLift: (id) => pick(id, false),
+    onMove: (id, left, top) => moveTo(id, placeOver(tiles.current, id, left, top)),
+    onDrop: (_id, where) => put(where),
+  });
+
+  // After the desk changes, every other tile glides from where it is drawn to its new place.
   useLayoutEffect(() => {
-    follow();
-    const still = reducedMotion();
-    for (const [id, node] of tiles.current) {
-      const from = before.current.get(id);
-      if (!from || id === drag.current?.id) continue;
-      for (const animation of node.getAnimations()) animation.cancel();
-      const to = node.getBoundingClientRect();
-      const dx = from.left - to.left;
-      const dy = from.top - to.top;
-      if (still || (Math.abs(dx) < 1 && Math.abs(dy) < 1)) continue;
-      node.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], {
-        duration: durations.base,
-        easing: easings.standard,
-      });
-    }
-    before.current = new Map();
-  }, [order, follow]);
+    drag.settle();
+    if (hand?.keys) drag.reveal(hand.id);
+    // A tile that React moves in the page loses the focus: it goes back to where it was. When that
+    // button has nowhere else to take the tile, it goes to the tile's grip.
+    const was = focused.current;
+    focused.current = null;
+    if (!(was instanceof HTMLElement) || !was.isConnected) return;
+    if (was.matches(":disabled")) was.closest("li")?.querySelector("button")?.focus();
+    else if (document.activeElement === document.body) was.focus({ preventScroll: true });
+  }, [order, hand, drag]);
 
-  const onPointerDown = (id: string) => (event: ReactPointerEvent<HTMLLIElement>) => {
-    if (event.button !== 0 || (event.target as HTMLElement).closest("button")) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    drag.current = {
-      id,
-      pointerId: event.pointerId,
-      grabX: event.clientX - rect.left,
-      grabY: event.clientY - rect.top,
-      startX: event.clientX,
-      startY: event.clientY,
-      x: event.clientX,
-      y: event.clientY,
-      moved: false,
-    };
-    event.currentTarget.setPointerCapture(event.pointerId);
+  /** A press on a tile, or on its grip, which a finger drags at once. The rest of its buttons press. */
+  const press = (id: string, grip: boolean) => (event: ReactPointerEvent<HTMLElement>) => {
+    if (!grip && (event.target as Element).closest("button")) return;
+    drag.press(event, id, { ready: true, grip });
   };
 
-  const onPointerMove = (event: ReactPointerEvent<HTMLLIElement>) => {
-    const held = drag.current;
-    if (!held || held.pointerId !== event.pointerId) return;
-    held.x = event.clientX;
-    held.y = event.clientY;
-    if (!held.moved) {
-      if (Math.hypot(held.x - held.startX, held.y - held.startY) < DRAG_SLOP) return;
-      held.moved = true;
-      setDragging(held.id);
-    }
-    follow();
-    // The slot under the finger, by where tiles sit in the grid (not where they are gliding).
-    const frame = grid.current?.getBoundingClientRect();
-    if (!frame) return;
-    for (const [id, node] of tiles.current) {
-      if (id === held.id) continue;
-      const left = frame.left + node.offsetLeft;
-      const top = frame.top + node.offsetTop;
-      const inside =
-        held.x >= left &&
-        held.x <= left + node.offsetWidth &&
-        held.y >= top &&
-        held.y <= top + node.offsetHeight;
-      if (!inside) continue;
-      const next = order.filter((other) => other !== held.id);
-      next.splice(order.indexOf(id), 0, held.id);
-      change(next);
-      break;
-    }
+  /** A press of the grip that is not a drag: picked up for the keys, or put down. */
+  const onGrip = (id: string) => {
+    if (latest.current.hand?.id === id) return put("here");
+    pick(id, true);
+    grips.current.get(id)?.focus({ preventScroll: true });
   };
 
-  const onPointerEnd = (event: ReactPointerEvent<HTMLLIElement>) => {
-    const held = drag.current;
-    if (!held || held.pointerId !== event.pointerId) return;
-    drag.current = null;
-    const node = tiles.current.get(held.id);
-    if (node && held.moved) {
-      // Settle into the slot instead of snapping.
-      const from = node.style.transform;
-      node.style.transform = "";
-      if (!reducedMotion())
-        node.animate([{ transform: from }, { transform: "none" }], {
-          duration: durations.base,
-          easing: easings.standard,
-        });
-    }
-    setDragging(null);
+  const onGripKey = (id: string) => (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    // Held down, Enter would pick it up and put it down over and over.
+    if (event.key === "Enter" && event.repeat) return event.preventDefault();
+    const now = latest.current;
+    if (!now.hand?.keys || now.hand.id !== id || !grid.current) return;
+    const columns = getComputedStyle(grid.current).gridTemplateColumns.split(" ").length;
+    const place = placeForKey(event.key, now.order.indexOf(id), now.order.length, columns);
+    if (event.key === "Escape") put("back");
+    else if (place !== null) moveTo(id, place);
+    else return;
+    event.preventDefault();
   };
 
-  const step = (id: string, by: -1 | 1) => {
-    const from = order.indexOf(id);
-    const to = from + by;
-    if (to < 0 || to >= order.length) return;
-    const next = [...order];
-    next.splice(from, 1);
-    next.splice(to, 0, id);
-    change(next);
-  };
-
-  const finish = useCallback(() => {
+  const finish = () => {
     const same = order.length === initial.length && order.every((id, i) => id === initial[i]);
     onDone(same ? null : order);
-  }, [order, initial, onDone]);
+  };
 
   return (
     <section aria-label={t.title} className="flex flex-col gap-6">
@@ -204,16 +173,24 @@ export function ModuleDesk({
         <p className="text-[1.0625rem] leading-relaxed text-ink-muted">{t.welcomeLead}</p>
       </div>
 
+      <p id={hintId} className="sr-only">
+        {t.orderHint}
+      </p>
+      <p id="desk-status" aria-live="assertive" aria-atomic="true" className="sr-only">
+        {said}
+      </p>
       {order.length > 0 ? (
         <ul
           ref={grid}
           className="relative grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
         >
-          {order.map((id, index) => {
+          {page.map((id) => {
             const known = info.get(id);
             if (!known) return null;
             const { entry, summary } = known;
-            const held = dragging === id;
+            const { name } = entry.t;
+            const index = order.indexOf(id);
+            const held = hand?.id === id;
             return (
               <li
                 key={id}
@@ -221,66 +198,87 @@ export function ModuleDesk({
                   if (node) tiles.current.set(id, node);
                   else tiles.current.delete(id);
                 }}
-                onPointerDown={onPointerDown(id)}
-                onPointerMove={onPointerMove}
-                onPointerUp={onPointerEnd}
-                onPointerCancel={onPointerEnd}
-                style={{ ...toneStyle(entry.look.tone), zIndex: held ? 20 : undefined }}
-                className={`relative touch-none select-none [-webkit-touch-callout:none] ${
+                onPointerDown={press(id, false)}
+                style={{
+                  ...toneStyle(entry.look.tone),
+                  order: index,
+                  zIndex: desk.top === id ? 15 : undefined,
+                }}
+                className={`relative select-none [-webkit-touch-callout:none] ${
                   held ? "cursor-grabbing" : "cursor-grab"
                 }`}
               >
-                <div
-                  className={`flex h-full min-h-[9.5rem] flex-col gap-2.5 rounded-[18px] border border-tone/40 bg-surface p-3.5 transition-shadow ${
-                    held ? "shadow-float" : "pw-jiggle"
-                  }`}
-                  style={{ animationDelay: `${(index % 3) * -120}ms` }}
-                >
-                  <span className="flex items-start justify-between">
-                    <span className="flex size-10 items-center justify-center rounded-full bg-tone/15 text-tone">
-                      <ModuleIcon name={entry.look.icon} size={20} strokeWidth={1.75} />
-                    </span>
-                    <GripVertical
-                      size={18}
-                      strokeWidth={1.75}
-                      className="text-ink-muted"
-                      aria-hidden="true"
-                    />
-                  </span>
-                  <span className="type-heading truncate">{entry.t.name}</span>
-                  <span className="type-caption line-clamp-2 text-ink-muted">
-                    {summary ?? entry.t.description}
-                  </span>
-                  <span className="mt-auto flex items-center justify-between">
-                    <span className="type-numeric text-ink-muted">
-                      {String(index + 1).padStart(2, "0")}
-                    </span>
-                    <span className="flex gap-1">
-                      <StepButton
-                        label={t.moveEarlier(entry.t.name)}
-                        disabled={index === 0}
-                        onClick={() => step(id, -1)}
+                {/* What rises in the hand (`useDrag`). */}
+                <div className="relative h-full rounded-[18px]">
+                  <div
+                    className={`flex h-full min-h-[9.5rem] flex-col gap-2.5 rounded-[18px] border bg-surface p-3.5 transition-colors ${
+                      held ? "border-tone" : "pw-jiggle border-tone/40"
+                    }`}
+                    // Each wobbles to its own beat, wherever it goes.
+                    style={{
+                      animationDelay: `${(kernel.modules.indexOf(entry.module) % 3) * -120}ms`,
+                    }}
+                  >
+                    <span className="flex items-start justify-between">
+                      <span className="flex size-10 items-center justify-center rounded-full bg-tone/15 text-tone">
+                        <ModuleIcon name={entry.look.icon} size={20} strokeWidth={1.75} />
+                      </span>
+                      <button
+                        type="button"
+                        ref={(node) => {
+                          if (node) grips.current.set(id, node);
+                          else grips.current.delete(id);
+                        }}
+                        aria-label={t.grab(name)}
+                        aria-describedby={hintId}
+                        aria-pressed={held}
+                        data-press="none"
+                        onPointerDown={press(id, true)}
+                        onClick={() => onGrip(id)}
+                        onKeyDown={onGripKey(id)}
+                        onBlur={() => {
+                          if (latest.current.hand?.keys) put("here");
+                        }}
+                        className="-mt-[13px] -mr-[13px] flex size-11 cursor-[inherit] touch-none items-center justify-center rounded-full text-ink-muted"
                       >
-                        <ChevronLeft size={16} strokeWidth={2} aria-hidden="true" />
-                      </StepButton>
-                      <StepButton
-                        label={t.moveLater(entry.t.name)}
-                        disabled={index === order.length - 1}
-                        onClick={() => step(id, 1)}
-                      >
-                        <ChevronRight size={16} strokeWidth={2} aria-hidden="true" />
-                      </StepButton>
+                        <GripVertical size={18} strokeWidth={1.75} aria-hidden="true" />
+                      </button>
                     </span>
-                  </span>
+                    <span className="type-heading truncate">{name}</span>
+                    <span className="type-caption line-clamp-2 text-ink-muted">
+                      {summary ?? entry.t.description}
+                    </span>
+                    <span className="mt-auto flex items-center justify-between">
+                      <span className="type-numeric text-ink-muted">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <span className="flex gap-1">
+                        <StepButton
+                          label={t.moveEarlier(name)}
+                          disabled={index === 0}
+                          onClick={() => moveTo(id, index - 1)}
+                        >
+                          <ChevronLeft size={16} strokeWidth={2} aria-hidden="true" />
+                        </StepButton>
+                        <StepButton
+                          label={t.moveLater(name)}
+                          disabled={index === order.length - 1}
+                          onClick={() => moveTo(id, index + 1)}
+                        >
+                          <ChevronRight size={16} strokeWidth={2} aria-hidden="true" />
+                        </StepButton>
+                      </span>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => change({ order: order.filter((other) => other !== id) })}
+                    aria-label={t.removeOne(name)}
+                    className="absolute -top-2.5 -left-2.5 flex size-9 items-center justify-center rounded-full border border-line-strong bg-surface-raised text-ink shadow-float hover:text-danger"
+                  >
+                    <Minus size={16} strokeWidth={2.5} aria-hidden="true" />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => change(order.filter((other) => other !== id))}
-                  aria-label={t.removeOne(entry.t.name)}
-                  className="absolute -top-2.5 -left-2.5 flex size-9 items-center justify-center rounded-full border border-line-strong bg-surface-raised text-ink shadow-float hover:text-danger"
-                >
-                  <Minus size={16} strokeWidth={2.5} aria-hidden="true" />
-                </button>
               </li>
             );
           })}
@@ -297,7 +295,7 @@ export function ModuleDesk({
                 <li key={module.id} style={toneStyle(entry.look.tone)}>
                   <button
                     type="button"
-                    onClick={() => change([...order, module.id])}
+                    onClick={() => change({ order: [...order, module.id] })}
                     aria-label={t.addOne(entry.t.name)}
                     className="group flex h-full w-full items-start gap-3 rounded-[18px] border-2 border-dashed border-line p-3.5 text-left transition-colors hover:border-tone/70 hover:bg-tone/[0.05]"
                   >

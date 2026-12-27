@@ -111,6 +111,29 @@ test.describe("the panel, arranged in place", () => {
     await expect.poll(() => cardBoxes(page)).toEqual(moved);
   });
 
+  test("keeps in sight a card that the keys take out of the window", async ({ app: page }) => {
+    await startWith(page, ["Notas", "Agenda", "Comidas"]);
+    /** The page has stopped with all of the card between the header and the dock. */
+    const inSight = async () => {
+      const at = () => page.evaluate(() => scrollY);
+      const was = await at();
+      await page.waitForTimeout(100);
+      const { y, height } = (await page.locator("#module-notes").boundingBox())!;
+      return (await at()) === was && y >= 64 && y + height <= page.viewportSize()!.height - 104;
+    };
+    await frameOf(page, "Notas").focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("End");
+    await expect.poll(inSight).toBe(true);
+    await page.keyboard.press("Home");
+    await expect.poll(inSight).toBe(true);
+    // Back before the page has got there: it turns round too.
+    await page.keyboard.press("End");
+    await page.waitForTimeout(60);
+    await page.keyboard.press("Home");
+    await expect.poll(inSight).toBe(true);
+  });
+
   test("Escape puts back what the keys moved, then lets go", async ({ app: page }) => {
     await startWith(page, ["Agenda", "Notas"]);
     const start = await cardBoxes(page);

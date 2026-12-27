@@ -1,9 +1,11 @@
 "use client";
 
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { SwapSlide } from "@/components/app/swap-slide";
 import { useDialogMotion } from "@/components/app/use-dialog-motion";
+import { placeOver, useDrag } from "@/components/app/use-drag";
 import { Button } from "@/components/ui/button";
+import { moveInList } from "@/lib/arrange";
 import {
   durations,
   easings,
@@ -201,6 +203,53 @@ export function MotionLab() {
   );
 }
 
+const WORDS = ["One", "Two", "Three", "Four", "Five", "Six", "Seven"];
+
+/** All that a list needs to be put in order by hand. (By keyboard as well: see `ModuleDesk`.) */
+function Movable() {
+  const [order, setOrder] = useState(WORDS);
+  /** The order of the page while one is in hand: what is pressed must not move in it. */
+  const [origin, setOrigin] = useState<string[] | null>(null);
+  const [top, setTop] = useState<string | null>(null);
+  const tiles = useRef(new Map<string, HTMLLIElement>());
+  const drag = useDrag({
+    tiles,
+    grows: 1.04,
+    onLift: (id) => {
+      setOrigin(order);
+      setTop(id);
+    },
+    onMove: (id, left, top) =>
+      setOrder((now) => moveInList(now, id, placeOver(tiles.current, id, left, top))),
+    onDrop: (_id, put) => {
+      if (put === "back" && origin) setOrder(origin);
+      setOrigin(null);
+    },
+  });
+  useLayoutEffect(() => drag.settle(), [order, origin, drag]);
+
+  return (
+    <ul className="relative grid grid-cols-3 gap-3 select-none sm:grid-cols-4">
+      {(origin ?? order).map((word) => (
+        <li
+          key={word}
+          ref={(node) => {
+            if (node) tiles.current.set(word, node);
+            else tiles.current.delete(word);
+          }}
+          onPointerDown={(event) => drag.press(event, word, { ready: true })}
+          style={{ order: order.indexOf(word), zIndex: top === word ? 1 : undefined }}
+          className="relative cursor-grab"
+        >
+          <div className="rounded-[14px] border border-line bg-surface p-4 type-heading">
+            {word}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** The shared recipes from docs/motion.md, live, so a change to the tokens can be felt on them. */
 function Recipes() {
   const detail = useRef<HTMLDialogElement>(null);
@@ -248,6 +297,11 @@ function Recipes() {
           Step {step}
         </SwapSlide>
       </div>
+      <p className="type-body text-ink-muted">
+        Moved by hand: throw one, catch it on its way, carry it back and forth over the others. A
+        finger rests on it first, and scrolls the page otherwise; Escape puts it back.
+      </p>
+      <Movable />
       <p className="type-body text-ink-muted">
         The press: anything pressable sinks the moment it&rsquo;s touched and springs back on
         release, small things deeper than wide ones. Hold one and slide off to let go without
