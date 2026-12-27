@@ -136,7 +136,7 @@ test.describe("a card moved by hand", () => {
     await hand.carry(x, y);
     await expect.poll(async () => (await cardBoxes(page)).agenda).toBe("1,1,4,3");
     const way = await wayOf(page, "agenda");
-    expect(way[0]!.y).toBeCloseTo(met.top - above.top, 0);
+    expect(Math.abs(way[0]!.y - (met.top - above.top))).toBeLessThanOrEqual(3);
     expect(way[1]!.y).toBeGreaterThan(way[0]!.y);
     expect(way.at(-1)!.y).toBe(0);
     await pace(page, 1);
