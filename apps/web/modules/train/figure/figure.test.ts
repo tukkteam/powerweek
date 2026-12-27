@@ -3,7 +3,7 @@ import { ease } from "@/lib/motion";
 import { MOVE_ROWS } from "../moves-data";
 import { problems } from "./checks";
 import { EXERCISES, FAMILIES, hasFigure, poseAt, viewOf } from "./library";
-import { BODY, bendTo, blendPose, size, skeleton, sub, type Pose, type Vec } from "./rig";
+import { BODY, bendTo, blendPose, cross, size, skeleton, sub, type Pose, type Vec } from "./rig";
 import { CANVAS, draw, frame, nearer, project } from "./scene";
 
 const far = (a: Vec, b: Vec) => size(sub(a, b));
@@ -168,6 +168,29 @@ describe("the exercises", () => {
       expect(problems(exercise, sway), slug).toEqual([]);
     }
   });
+
+  it.each(["burpee", "half-burpee", "squat-thrust", "sprawl"])(
+    "%s keeps both knees bending forward and clear of the floor throughout the kick",
+    (slug) => {
+      const exercise = EXERCISES[slug]!;
+      const view = viewOf(exercise);
+      const frames = 156; // One 2.6 s loop at 60 fps, including both directions.
+      for (let frame = 0; frame <= frames; frame++) {
+        const s = skeleton(poseAt(exercise, frame / frames, sway));
+        for (const side of ["L", "R"] as const) {
+          const knee = s[`knee${side}`];
+          const at = `${slug} ${side} at frame ${frame}`;
+          // Seen from the right, the thigh turns clockwise into the shin (screen y goes down).
+          const hip = project(s[`hip${side}`], view);
+          const joint = project(knee, view);
+          const ankle = project(s[`ankle${side}`], view);
+          const turn = cross(sub(joint, hip), sub(ankle, joint));
+          expect(turn[2], at).toBeGreaterThanOrEqual(0);
+          expect(knee[1], at).toBeGreaterThanOrEqual(BODY.leg);
+        }
+      }
+    },
+  );
 
   it("are each laid out in one family", () => {
     const slugs = Object.values(FAMILIES).flatMap((family) => Object.keys(family));

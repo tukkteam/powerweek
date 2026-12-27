@@ -31,34 +31,42 @@ const PISTOL = { flex: 112, bend: 128 } as const;
 
 /** Where the hands go on the floor, and the feet when they shoot back. */
 const HANDS_DOWN: Vec = [13, 3.7, 28];
-const FEET_BACK = -42;
-/**
- * The way the knees point, in the body's own terms: up it and forward of it while it is
- * upright, up it and behind it once it is face down, so that as the feet shoot back the knees
- * come through towards the chest and never towards the floor.
- */
-const KNEES_UP: Vec = [0.1, 1, 1];
-const KNEES_OVER: Vec = [0.1, 1, -1];
+const FEET_BACK = -41.8;
 const UPRIGHT: Pose = {
   at: [0, 49.6, 0],
-  ...planted([6, ANKLE, 0], [-6, ANKLE, 0], KNEES_UP),
+  ...planted([6, ANKLE, 0], [-6, ANKLE, 0]),
   ...hands([15, 46.5, 2]),
 };
 const IN_THE_AIR: Pose = {
   at: [0, 63, 0],
-  ...planted([6, 17, 0], [-6, 17, 0], KNEES_UP),
+  ...planted([6, 17.3, 0], [-6, 17.3, 0]),
   ...hands([9, 123, 4]),
+};
+const LAND: Pose = {
+  at: [0, 45, -4],
+  lean: 18,
+  ...planted([6, ANKLE, 0], [-6, ANKLE, 0]),
+  ...hands([16, 79, 35]),
 };
 const CROUCH: Pose = {
   at: [0, 22, -6],
   lean: 65,
-  ...planted([6, ANKLE, 0], [-6, ANKLE, 0], KNEES_UP),
+  ...planted([6, ANKLE, 0], [-6, ANKLE, 0]),
+  ...hands(HANDS_DOWN),
+};
+// Keep the knees pointing forward in the hips' frame throughout the kick. With the
+// hands planted, lift the ankles and hips together to make room for the bent knees.
+const KICK_BACK: Pose = {
+  at: [0, 33, -4],
+  pitch: 48,
+  lean: 36,
+  ...planted([6, 17, -25], [-6, 17, -25]),
   ...hands(HANDS_DOWN),
 };
 const PLANK: Pose = {
   at: [0, 22.6, 0],
   pitch: 66,
-  ...planted([6, ANKLE, FEET_BACK], [-6, ANKLE, FEET_BACK], KNEES_OVER),
+  ...planted([6, ANKLE, FEET_BACK], [-6, ANKLE, FEET_BACK]),
   ...hands(HANDS_DOWN),
 };
 
@@ -351,25 +359,27 @@ const family: Family = {
   },
 
   // ── Down to the floor and back ────────────────────────────────────────────────────────────
-  burpee: { view: { yaw: 74 }, keys: [IN_THE_AIR, CROUCH, PLANK] },
-  "squat-thrust": { view: { yaw: 74 }, keys: [UPRIGHT, CROUCH, PLANK] },
-  "half-burpee": { view: { yaw: 74 }, keys: [PLANK, CROUCH] },
+  burpee: { view: { yaw: 74 }, keys: [IN_THE_AIR, LAND, CROUCH, KICK_BACK, PLANK] },
+  "squat-thrust": { view: { yaw: 74 }, keys: [UPRIGHT, CROUCH, KICK_BACK, PLANK] },
+  "half-burpee": { view: { yaw: 74 }, keys: [PLANK, KICK_BACK, CROUCH] },
   sprawl: {
     view: { yaw: 74 },
     keys: [
-      // On guard, the hands come down, and the legs shoot back with the hips to the floor.
+      // Shoot the legs back before dropping the hips, so the knees clear the floor.
       {
         at: [0, 42, 0],
         lean: 22,
-        ...planted([9, ANKLE, 0], [-9, ANKLE, 0], KNEES_UP),
+        ...planted([9, ANKLE, 0], [-9, ANKLE, 0]),
         ...hands([8, 72, 24]),
       },
       CROUCH,
+      KICK_BACK,
+      PLANK,
       {
         at: [0, 9, 4],
         pitch: 90,
         lean: -55,
-        ...planted([6, ANKLE, -41.5], [-6, ANKLE, -41.5], KNEES_OVER),
+        ...planted([6, ANKLE, -41.5], [-6, ANKLE, -41.5]),
         ...hands([13, 3.7, 27]),
       },
     ],
