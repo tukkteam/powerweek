@@ -178,6 +178,8 @@ test("the week highlight slides between modes unless motion is reduced", async (
     const left = await pill.evaluate((el) =>
       parseFloat(getComputedStyle(el).getPropertyValue("--pill-left")),
     );
-    expect(left).toBe(await target.evaluate((el) => el.offsetLeft));
+    expect(left).toBe(
+      await target.evaluate((el) => (el instanceof HTMLElement ? el.offsetLeft : null)),
+    );
   }
 });
