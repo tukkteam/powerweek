@@ -208,7 +208,7 @@ const WORDS = ["One", "Two", "Three", "Four", "Five", "Six", "Seven"];
 /** All that a list needs to be put in order by hand. (By keyboard as well: see `ModuleDesk`.) */
 function Movable() {
   const [order, setOrder] = useState(WORDS);
-  /** The order of the page while one is in hand: what is pressed must not move in it. */
+  /** The order of the page while one is in hand, when it must not change. */
   const [origin, setOrigin] = useState<string[] | null>(null);
   const [top, setTop] = useState<string | null>(null);
   const tiles = useRef(new Map<string, HTMLLIElement>());

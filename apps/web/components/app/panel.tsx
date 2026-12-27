@@ -210,7 +210,7 @@ export function Panel({
   const nameOf = (id: string) => entries.get(id)?.t.name ?? id;
   const inHand = dragging ?? pulling;
   // In reading order: the order a screen reader and the keyboard go through the cards. It waits
-  // while a card is in hand: the browser drops the press of a card that moves in the page.
+  // while a card is in hand: one that moves in the page loses the pointer, and what is under way in it.
   const reading = draft && !draft.done ? draft.origin : places;
   const order = useMemo(
     () =>

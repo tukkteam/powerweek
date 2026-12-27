@@ -11,7 +11,11 @@ import {
   touchOn,
 } from "./session";
 
-/** The tiles of the desk, in the order they are drawn. */
+/** The modules on the desk, in the order of the page: what a screen reader goes through. */
+const pageOrder = (page: Page) =>
+  page.locator("li:has(> * [aria-pressed]) .type-heading").allTextContents();
+
+/** The same, in the order they are drawn. */
 const deskOrder = (page: Page) =>
   page.locator("li:has(> * [aria-pressed])").evaluateAll((tiles) =>
     tiles
@@ -56,6 +60,7 @@ test.describe("a new account", () => {
     await hand.carry(last.x, last.y);
     await expect(status(page)).toHaveText("Agenda, posición 3 de 3.");
     expect(await deskOrder(page)).toEqual(["Comidas", "Notas", "Agenda"]);
+    expect(await pageOrder(page)).toEqual(["Agenda", "Comidas", "Notas"]);
     // Escape puts it back, and then letting go does nothing.
     await page.keyboard.press("Escape");
     await expect(status(page)).toHaveText(/^Cancelado: .* Agenda a la posición 1 de 3\.$/);
@@ -67,6 +72,7 @@ test.describe("a new account", () => {
     await hand.carry(last.x, last.y);
     await hand.release();
     await expect(status(page)).toHaveText("Has dejado Agenda en la posición 3 de 3.");
+    expect(await pageOrder(page)).toEqual(["Comidas", "Notas", "Agenda"]);
     expect(await inHand(page)).toBe(false);
     // What is pressed next is pressed, however soon.
     await page.getByRole("button", { name: "Empezar" }).click();

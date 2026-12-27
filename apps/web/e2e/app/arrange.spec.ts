@@ -1,9 +1,11 @@
 import type { Page } from "@playwright/test";
 import {
+  atRest,
   cardBoxes,
   cardOrder,
   expect,
   frameOf,
+  inHand,
   resizeCard,
   startWith,
   test,
@@ -127,9 +129,9 @@ test.describe("the panel, arranged in place", () => {
     await expect.poll(inSight).toBe(true);
     await page.keyboard.press("Home");
     await expect.poll(inSight).toBe(true);
-    // Back before the page has got there: it turns round too.
+    // Back before the page has got there: it turns round too, though the card is in sight still.
+    await page.evaluate(() => scrollBy(0, -150));
     await page.keyboard.press("End");
-    await page.waitForTimeout(60);
     await page.keyboard.press("Home");
     await expect.poll(inSight).toBe(true);
   });
@@ -222,6 +224,21 @@ test.describe("the panel, arranged in place", () => {
     await page.mouse.move(grab.x + 20, notes.y + notes.height + 60, { steps: 12 });
     await page.mouse.up();
     await expect.poll(() => cardOrder(page)).toEqual(["notes", "agenda"]);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // Nor when the drag is called off with the mouse still over it.
+    await atRest(page);
+    await add.scrollIntoViewIfNeeded();
+    const again = (await add.boundingBox())!;
+    const middle = { x: again.x + 20, y: again.y + again.height / 2 };
+    await page.mouse.move(middle.x, middle.y);
+    await page.mouse.down();
+    await page.mouse.move(middle.x, middle.y + 24, { steps: 4 });
+    await page.mouse.move(middle.x, middle.y, { steps: 4 });
+    expect(await inHand(page)).toBe(true);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await atRest(page);
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 

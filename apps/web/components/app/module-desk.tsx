@@ -55,8 +55,8 @@ export function ModuleDesk({
   const [desk, setDesk] = useState<Desk>({ order: initial, hand: null, top: null });
   const [said, setSaid] = useState("");
   const { order, hand } = desk;
-  // The page keeps the order it had while one is in hand, which the browser would let go of if it
-  // moved in it: until then only CSS puts the tiles in their new places.
+  // The page keeps the order it had while one is in hand: an element that moves in it loses the
+  // pointer, and whatever is under way in it. Until the drop only CSS puts the tiles in their places.
   const page = hand?.origin ?? order;
 
   /** The desk as of the last change, drawn or not: a drag is faster than the screen. */
@@ -64,7 +64,7 @@ export function ModuleDesk({
   const grid = useRef<HTMLUListElement>(null);
   const tiles = useRef(new Map<string, HTMLLIElement>());
   const grips = useRef(new Map<string, HTMLButtonElement>());
-  /** What had the focus before the last change. */
+  /** What had the focus when the last change was made. */
   const focused = useRef<Element | null>(null);
 
   const info = useMemo(
@@ -126,13 +126,10 @@ export function ModuleDesk({
   useLayoutEffect(() => {
     drag.settle();
     if (hand?.keys) drag.reveal(hand.id);
-    // A tile that React moves in the page loses the focus: it goes back to where it was. When that
-    // button has nowhere else to take the tile, it goes to the tile's grip.
+    // A button that took its tile as far as it goes can do no more: the focus goes to the grip.
     const was = focused.current;
     focused.current = null;
-    if (!(was instanceof HTMLElement) || !was.isConnected) return;
-    if (was.matches(":disabled")) was.closest("li")?.querySelector("button")?.focus();
-    else if (document.activeElement === document.body) was.focus({ preventScroll: true });
+    if (was?.matches(":disabled")) was.closest("li")?.querySelector("button")?.focus();
   }, [order, hand, drag]);
 
   /** A press on a tile, or on its grip, which a finger drags at once. The rest of its buttons press. */

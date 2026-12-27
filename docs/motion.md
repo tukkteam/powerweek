@@ -217,7 +217,7 @@ useLayoutEffect(() => drag.settle(), [order, origin, drag]);
 - **Letting go.** It goes home at the speed of the hand, so it can be thrown a little. Caught on the way, it stops there and is in the hand at once. Escape puts it back.
 - **Reduced motion.** It still goes with the hand, which is what moves it. Nothing rises or glides.
 
-Two things to keep in mind. While something is in hand the page must keep its order, because the browser lets go of an element that moves in it: put things in their new places with CSS (a grid cell, `order`) and reorder the page on the drop. And the keyboard is the screen's own: `pressKey` moves a card on a grid and `placeForKey` a tile in a list (`lib/arrange.ts`), `drag.rise(id, true)` gives what the keys hold the same look, `drag.reveal(id)` keeps it in sight, and each step is said in a live region.
+Two things to keep in mind. While something is in hand the page must keep its order, because an element that moves in it loses the pointer, the focus and whatever is under way in it: put things in their new places with CSS (a grid cell, `order`) and reorder the page on the drop. And the keyboard is the screen's own: `pressKey` moves a card on a grid and `placeForKey` a tile in a list (`lib/arrange.ts`), `drag.rise(id, true)` gives what the keys hold the same look, `drag.reveal(id)` keeps it in sight, and each step is said in a live region.
 
 `placeOver` tells which place of a list something is over. The smallest complete example is `Movable` in `components/dev/motion-lab.tsx` (`/es/dev/motion`); with the keyboard, `ModuleDesk`.
 
