@@ -102,8 +102,12 @@ export function WeekView() {
   const startHover = useCallback(
     (day: DayKey, module: string, element: HTMLElement) => {
       clearHover();
+      // Firefox may deliver the final scroll event after pointerenter. Only actual
+      // movement since entering the card should cancel a pending preview.
+      const scrollY = window.scrollY;
       hoverTimer.current = window.setTimeout(() => {
-        if (element.isConnected)
+        hoverTimer.current = null;
+        if (element.isConnected && window.scrollY === scrollY)
           setPeek((current) =>
             current?.mode === "sheet"
               ? current
@@ -114,25 +118,29 @@ export function WeekView() {
     [clearHover],
   );
 
+  const hidePreview = useCallback(() => {
+    setPeek((current) => (current?.mode === "hover" ? null : current));
+  }, []);
+
   const endHover = useCallback(() => {
     clearHover();
-    setPeek((current) => (current?.mode === "hover" ? null : current));
-  }, [clearHover]);
+    hidePreview();
+  }, [clearHover, hidePreview]);
 
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") endHover();
     };
     window.addEventListener("keydown", escape);
-    window.addEventListener("scroll", endHover, { passive: true });
+    window.addEventListener("scroll", hidePreview, { passive: true });
     window.addEventListener("resize", endHover);
     return () => {
       clearHover();
       window.removeEventListener("keydown", escape);
-      window.removeEventListener("scroll", endHover);
+      window.removeEventListener("scroll", hidePreview);
       window.removeEventListener("resize", endHover);
     };
-  }, [endHover, clearHover]);
+  }, [endHover, clearHover, hidePreview]);
 
   // Nothing on screen yet: the person chooses what they want to organise, as on Today.
   if (shown.length === 0 && !doc.layouts)

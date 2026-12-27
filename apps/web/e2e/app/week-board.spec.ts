@@ -17,11 +17,17 @@ async function crowded(page: Page) {
       notes: { background: "dots" },
     },
   };
-  await page.route("**/rpc/my_plan*", async (route) => {
-    const response = await route.fetch();
-    const [row] = await response.json();
-    await route.fulfill({ response, json: [{ ...row, doc }] });
-  });
+  // Substitute just the document after the real request. Cross-origin route
+  // interception can miss this request in WebKit.
+  await page.addInitScript((plan) => {
+    const request = window.fetch;
+    window.fetch = async (...args) => {
+      const response = await request(...args);
+      if (!response.ok || !response.url.includes("/rpc/my_plan")) return response;
+      const [row] = await response.json();
+      return Response.json([{ ...row, doc: plan }]);
+    };
+  }, doc);
   await page.goto("/es/app/week");
   await expect(page.getByRole("heading", { name: "Tu semana" })).toBeVisible();
 }
@@ -59,7 +65,10 @@ test("both views use the day’s cards, custom look and a local preference", asy
 test("preview and keyboard inspection leave the week in place", async ({ app: page }) => {
   await crowded(page);
   const cell = page.getByRole("button", { name: "Trabajo del lunes" });
+  await page.getByRole("heading", { name: "Tu semana" }).hover();
   await cell.hover();
+  // A late scroll notification without any further movement (Firefox).
+  await page.evaluate(() => window.dispatchEvent(new Event("scroll")));
   await expect(page.getByRole("tooltip")).toContainText("Dentista");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("tooltip")).toHaveCount(0);
