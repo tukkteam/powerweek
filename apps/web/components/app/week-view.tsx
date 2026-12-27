@@ -1,7 +1,9 @@
 "use client";
 
+import { panelFor } from "@tukkteam/modules";
 import {
   DAY_KEYS,
+  eachDay,
   DEFAULT_WINDOW,
   isoWeek,
   position,
@@ -70,13 +72,16 @@ export function WeekView() {
   const [peek, setPeek] = useState<Peek | null>(null);
   const hoverTimer = useRef<number | null>(null);
 
-  const shown = useMemo(() => shownModules(doc, lang), [doc, lang]);
-  const loads = useMemo(() => weekLoads(kernel, doc), [doc]);
-  /** Modules that draw a box in the board. */
-  const columns = useMemo(
-    () => shown.filter((entry) => viewsOf(entry.module.id)?.WeekCell),
-    [shown],
+  const byDay = useMemo(
+    () => eachDay((day) => shownModules(panelFor(doc, day), lang)),
+    [doc, lang],
   );
+  const shown = [
+    ...new Map(
+      DAY_KEYS.flatMap((day) => byDay[day]).map((entry) => [entry.module.id, entry]),
+    ).values(),
+  ];
+  const loads = useMemo(() => weekLoads(kernel, doc), [doc]);
 
   const open = useCallback(
     (day: DayKey) => {
@@ -117,7 +122,7 @@ export function WeekView() {
   }, [endHover, clearHover]);
 
   // Nothing on screen yet: the person chooses what they want to organise, as on Today.
-  if (shown.length === 0)
+  if (shown.length === 0 && !doc.layouts)
     return (
       <ModuleDesk
         key={JSON.stringify(doc.layout)}
@@ -158,6 +163,7 @@ export function WeekView() {
         </div>
         <WeekStack
           shown={shown}
+          byDay={byDay}
           loads={loads}
           todayKey={today.dayKey}
           onSelect={(day) =>
@@ -181,7 +187,7 @@ export function WeekView() {
             <DayRow
               key={day}
               dayKey={day}
-              columns={columns}
+              columns={byDay[day].filter((entry) => viewsOf(entry.module.id)?.WeekCell)}
               load={loads[day]}
               date={dates[day]}
               isToday={relation === "today"}

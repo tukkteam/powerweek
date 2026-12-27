@@ -2,6 +2,7 @@
 
 import {
   DOC_VERSION,
+  sharingPanel,
   type Change,
   type Doc,
   type Operation,
@@ -53,7 +54,25 @@ export interface Profile {
   displayName: string | null;
 }
 
+interface PanelEdit {
+  before: Doc;
+  operation: Operation;
+  day: DayKey;
+  days: DayKey[];
+  only: boolean;
+  revised: boolean;
+}
+
+// Scope changes replay the original gesture against its starting point. Never replay a
+// stale snapshot over a newer version from this device or another one.
+const scopedOperation = (panel: PanelEdit) => {
+  const { operation, before, day, days, only } = panel;
+  if (only) return { ...operation, days: [day] };
+  return before.layouts?.[day] ? { ...operation, days } : operation;
+};
+
 export interface Receipt {
+  panel?: PanelEdit;
   id: number;
   source: "assistant" | "manual";
   changes: Change[];
@@ -92,7 +111,8 @@ interface AppValue {
    * Apply operations made by hand. Resolves true once what could be applied is saved, and also
    * when there was nothing to change; false when nothing could be done or the save failed.
    */
-  edit: (operations: Operation[]) => Promise<boolean>;
+  changeScope: (only: boolean) => Promise<void>;
+  edit: (operations: Operation[], panelDay?: DayKey) => Promise<boolean>;
   ask: (input: string) => Promise<boolean>;
   thinking: boolean;
   listening: boolean;
@@ -294,6 +314,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       nextVersion: number | null,
       reply = "",
       skipped: ReturnType<typeof unmet> = { count: 0, problem: null },
+      panel?: PanelEdit,
     ) => {
       counter.current += 1;
       updateReceipt({
@@ -304,6 +325,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         reply,
         skipped: skipped.count,
         problem: skipped.problem,
+        panel,
       });
     },
     [updateReceipt],
@@ -363,11 +385,56 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [supabase, user, commit, reload, explain]);
 
+  const changeScope = useCallback(
+    (only: boolean) =>
+      enqueue(async () => {
+        const current = receiptRef.current;
+        if (
+          !current?.panel ||
+          !current.version ||
+          current.version !== versionRef.current ||
+          current.panel.only === only
+        )
+          return;
+        const panel = { ...current.panel, only, revised: true };
+        const operations = [scopedOperation(panel)];
+        const result = kernel.apply(panel.before, operations, { lang });
+        if (!result.changes.length) return;
+        try {
+          const saved = await savePlan(supabase, {
+            doc: result.doc,
+            expectedVersion: current.version,
+            source: "manual",
+            operations,
+            changes: result.changes,
+          });
+          commit(result.doc, saved);
+          if (receiptRef.current === current)
+            updateReceipt({ ...current, version: saved, changes: result.changes, panel });
+        } catch (error) {
+          await handleSaveError(error);
+        }
+      }),
+    [enqueue, lang, supabase, commit, updateReceipt, handleSaveError],
+  );
+
   const edit = useCallback(
-    (operations: Operation[]) =>
+    (requested: Operation[], panelDay?: DayKey) =>
       enqueue(async () => {
         const before = docRef.current;
         const expected = versionRef.current;
+        const panel =
+          panelDay && requested.length === 1
+            ? {
+                before,
+                day: panelDay,
+                days: sharingPanel(before, panelDay),
+                operation: requested[0]!,
+                only: false,
+                revised: false,
+              }
+            : undefined;
+        const operations = panel ? [scopedOperation(panel)] : requested;
         const result = kernel.apply(before, operations, { lang });
         // Nothing to save. Asking for what is already so is not a failure.
         if (result.changes.length === 0)
@@ -388,6 +455,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             saved,
             "",
             unmet({ changes: result.changes.length, rejected: result.rejected, dropped: 0 }),
+            panel,
           );
           return true;
         } catch (error) {
@@ -485,7 +553,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const target = receiptRef.current?.version;
         if (!target) return;
         try {
-          await undoPlan(supabase, target);
+          const panel = receiptRef.current?.panel;
+          // Changing the scope saved another revision. One Undo must still undo the gesture.
+          if (panel?.revised) {
+            await savePlan(supabase, {
+              doc: panel.before,
+              expectedVersion: target,
+              source: "manual",
+              operations: [],
+              changes: [],
+            });
+          } else await undoPlan(supabase, target);
           await reload();
           updateReceipt(null);
           notify(dict.receipt.undone, "info");
@@ -573,6 +651,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       selectDay: setSelectedDay,
       recordsOf,
       edit,
+      changeScope,
       ask,
       thinking,
       listening,
@@ -600,6 +679,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       selectedDay,
       recordsOf,
       edit,
+      changeScope,
       ask,
       thinking,
       listening,

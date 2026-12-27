@@ -75,6 +75,10 @@ A tone has four jobs, and [`scripts/tones.mjs`](../packages/design-tokens/script
 
 One pair is a known exception: by Day, Training (`volt`) and Meals (`orange`) are hard to tell apart with red-green colour blindness (4.6). Both colours predate the check, and changing either is a brand decision. Tones are never the only cue: every module also has an icon and a name.
 
+### Daily panels
+
+After moving, resizing, adding or hiding a card, the receipt offers the group and the selected weekday. A dot marks days with their own panel in the pulse. Press the panel heading to include or remove weekdays, or the reset arrow to go back to the default. The week board follows each grid in reading order. Both themes use the same controls.
+
 ### Card backgrounds
 
 A card can have one of eleven backgrounds, or none, which is how every module comes ([ADR 0020](adr/0020-card-backgrounds.md)). The browser draws them in the module's own tone, from a few lines each in [`modules/background.tsx`](../apps/web/modules/background.tsx): nothing is downloaded and nothing moves.

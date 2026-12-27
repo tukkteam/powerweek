@@ -1,6 +1,7 @@
 "use client";
 
 import type { Change, Doc } from "@tukkteam/modules";
+import { panelName } from "./panel-days";
 import { Undo2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useApp } from "@/components/app/app-provider";
@@ -15,13 +16,13 @@ const VISIBLE = 5;
 
 /** Proof of every edit: what changed, in which day, and one tap to undo it. */
 export function ChangeReceipt() {
-  const { doc, receipt, dismissReceipt, undo, dates } = useApp();
+  const { doc, receipt, dismissReceipt, undo, dates, changeScope } = useApp();
   const { lang, dict } = useLocale();
   const [hold, setHold] = useState(false);
 
   useEffect(() => {
     if (!receipt || hold) return;
-    const ms = receipt.source === "assistant" ? 9000 : 5000;
+    const ms = receipt.source === "assistant" || receipt.panel ? 9000 : 5000;
     const id = window.setTimeout(dismissReceipt, ms);
     return () => window.clearTimeout(id);
   }, [receipt, hold, dismissReceipt]);
@@ -42,17 +43,38 @@ export function ChangeReceipt() {
         onBlurCapture={() => setHold(false)}
         className="pw-rise flex w-max max-w-full items-center gap-3 self-center rounded-full border border-line bg-surface-raised py-1 pr-1 pl-4 shadow-float"
       >
-        <span className="type-caption truncate">
+        <span className={receipt.panel ? "sr-only" : "type-caption truncate"}>
           {panelChange(receipt.changes, dict, lang, doc)}
         </span>
+        {receipt.panel ? (
+          <div
+            role="group"
+            aria-label={dict.panels.scope}
+            className="-ml-3 flex min-w-0 items-center gap-0.5"
+          >
+            {(receipt.panel.days.length > 1 ? [false, true] : [false]).map((only) => (
+              <button
+                key={String(only)}
+                type="button"
+                aria-pressed={receipt.panel!.only === only}
+                className="min-h-11 rounded-full px-2 text-xs leading-tight font-bold text-ink-muted transition-colors aria-pressed:bg-volt aria-pressed:text-on-volt"
+                onClick={() => void changeScope(only)}
+              >
+                {panelName(only ? [receipt.panel!.day] : receipt.panel!.days, dict, lang)}
+              </button>
+            ))}
+          </div>
+        ) : null}
         {receipt.version ? (
           <button
             type="button"
             onClick={() => void undo()}
-            className="flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-[0.875rem] font-bold hover:bg-surface"
+            className="flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-[0.875rem] font-bold hover:bg-surface"
           >
             <Undo2 size={16} strokeWidth={2} aria-hidden="true" />
-            {dict.common.undo}
+            <span className={receipt.panel ? "sr-only sm:not-sr-only" : ""}>
+              {dict.common.undo}
+            </span>
           </button>
         ) : null}
       </div>

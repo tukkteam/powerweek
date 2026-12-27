@@ -110,6 +110,8 @@ export function describeChange(
 ): string {
   if (change.module === "app") {
     const t = dict.modules.receipt;
+    if (change.data?.reset) return dict.panels.reset;
+    if (change.data?.shared) return dict.panels.shared;
     const order = change.data?.order;
     // The order may hold a module this build does not know (another device shows it): the
     // line names the ones on this screen.
@@ -147,7 +149,8 @@ export function whereChanged(
   lang: Locale,
   onScreen: Record<string, string>,
 ): string {
-  if (change.scope === "app") return dict.modules.receipt.screen;
+  if (change.scope === "app")
+    return isDayKey(change.day) ? dict.days.long[change.day] : dict.modules.receipt.screen;
   if (change.scope === "week" || !isDayKey(change.day)) return dict.receipt.week;
   if (change.date && onScreen[change.day] !== change.date)
     return `${dict.days.short[change.day]} ${shortDate(change.date, lang)}`;

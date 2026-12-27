@@ -1,3 +1,4 @@
+import { dayRecord, type DayKey } from "./week/days";
 import { z } from "zod";
 import { MODULE_ID_PATTERN, type ModuleId } from "./module";
 import { GRID_COLUMNS, MAX_HEIGHT, MAX_ROW, stack, type Place } from "./grid";
@@ -79,6 +80,7 @@ export const DocSchema = z
   .object({
     schemaVersion: z.literal(DOC_VERSION),
     layout: z.array(PlaceSchema).max(MAX_LAYOUT),
+    layouts: dayRecord(z.array(PlaceSchema).max(MAX_LAYOUT)).partial().optional(),
     modules: z.record(ModuleIdSchema, ModuleEntrySchema),
     looks: z.record(ModuleIdSchema, LookSchema).optional(),
   })
@@ -101,6 +103,7 @@ export interface ModuleEntry {
 export interface Doc {
   schemaVersion: typeof DOC_VERSION;
   layout: Place[];
+  layouts?: Partial<Record<DayKey, Place[]>>;
   modules: Record<ModuleId, ModuleEntry>;
   /** How the person sees the modules whose look they changed. */
   looks?: Record<ModuleId, OwnLook>;

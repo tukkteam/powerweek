@@ -1,3 +1,4 @@
+import { DAY_KEYS, DayKeySchema, type DayKey } from "./week/days";
 import { z } from "zod";
 import { MAX_LAYOUT, isOnScreen, layoutIds, type Doc } from "./doc";
 import { looseInt, opt } from "./fields";
@@ -23,6 +24,69 @@ import {
 } from "./grid";
 import type { SystemContext, SystemOperationSpec } from "./kernel";
 import type { AnyInput, AnyModule, ModuleId } from "./module";
+
+/** An empty override is an intentionally empty day. Equal custom grids share edits in the UI. */
+export function panelFor(doc: Doc, day: DayKey): Doc {
+  const layout = doc.layouts?.[day];
+  return layout ? { ...doc, layout } : doc;
+}
+
+export function sharingPanel(doc: Doc, day: DayKey): DayKey[] {
+  const own = doc.layouts?.[day];
+  return DAY_KEYS.filter((key) => {
+    const other = doc.layouts?.[key];
+    return own ? !!other && samePlaces(own, other) : !other;
+  });
+}
+
+function assignPanel(doc: Doc, day: DayKey, layout: Place[] | undefined) {
+  if (!layout || samePlaces(layout, doc.layout)) {
+    if (doc.layouts) delete doc.layouts[day];
+  } else (doc.layouts ??= {})[day] = layout;
+}
+
+function compact(doc: Doc) {
+  if (!doc.layouts) return;
+  if (!Object.keys(doc.layouts).length) delete doc.layouts;
+  else if (doc.layouts.mon && sharingPanel(doc, "mon").length === 7) {
+    doc.layout = doc.layouts.mon;
+    delete doc.layouts;
+  }
+}
+
+const days = z
+  .array(DayKeySchema)
+  .min(1)
+  .max(7)
+  .refine((list) => new Set(list).size === list.length);
+
+/** Apply a normal grid operation independently to each requested day. The kernel rolls the
+ * entire operation back if any target fails. Without days only the default changes. */
+function scoped<M extends AnyModule>(
+  spec: SystemOperationSpec<M, AnyInput>,
+): SystemOperationSpec<M, AnyInput> {
+  return {
+    ...spec,
+    input: z.intersection(
+      spec.input,
+      z.object({ days: days.optional(), day: z.never().optional() }),
+    ),
+    apply(doc, input, ctx) {
+      if (!input.days) return spec.apply(doc, input, ctx);
+      for (const day of input.days as DayKey[]) {
+        const view = { ...panelFor(doc, day) };
+        const reason = spec.apply(view, input, {
+          ...ctx,
+          change: (change) => ctx.change({ ...change, day }),
+        });
+        if (reason === "noop") continue;
+        if (reason) return reason;
+        assignPanel(doc, day, view.layout);
+      }
+      compact(doc);
+    },
+  };
+}
 
 /** A module named by its id ("fuel") or by its name in any language ("Comidas"). */
 const reference = z.string().trim().min(1).max(64);
@@ -383,13 +447,57 @@ export function layoutOperations<M extends AnyModule>(): Record<
   };
 
   return {
-    "layout.add": add,
-    "layout.remove": remove,
-    "layout.move": move,
-    "layout.place": place,
-    "layout.resize": resize,
-    "layout.set": set,
-    "layout.arrange": arrange,
+    "layout.reset": {
+      input: z.object({ days }),
+      examples: [{ fields: { days: ["sat"] }, hint: "make Saturday like the other days again" }],
+      apply(doc, { days }: { days: DayKey[] }, ctx) {
+        for (const day of days)
+          if (doc.layouts?.[day]) {
+            assignPanel(doc, day, undefined);
+            ctx.change({
+              kind: "update",
+              module: "app",
+              scope: "app",
+              day,
+              label: "",
+              data: { reset: true },
+            });
+          }
+        compact(doc);
+      },
+    },
+    "layout.share": {
+      input: z.object({ from: DayKeySchema, days }),
+      examples: [
+        {
+          fields: { from: "sat", days: ["sun"] },
+          hint: "give Sunday Saturday's panel, keeping all content",
+        },
+      ],
+      apply(doc, { from, days }: { from: DayKey; days: DayKey[] }, ctx) {
+        const source = doc.layouts?.[from];
+        for (const day of days) {
+          if (day === from) continue;
+          assignPanel(doc, day, source);
+          ctx.change({
+            kind: "update",
+            module: "app",
+            scope: "app",
+            day,
+            label: "",
+            data: { shared: from },
+          });
+        }
+        compact(doc);
+      },
+    },
+    "layout.add": scoped(add),
+    "layout.remove": scoped(remove),
+    "layout.move": scoped(move),
+    "layout.place": scoped(place),
+    "layout.resize": scoped(resize),
+    "layout.set": scoped(set),
+    "layout.arrange": scoped(arrange),
   };
 }
 

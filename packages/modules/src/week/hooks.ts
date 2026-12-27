@@ -1,3 +1,4 @@
+import { panelFor } from "../layout";
 import { z } from "zod";
 import { layoutIds, type Doc } from "../doc";
 import { opt } from "../fields";
@@ -93,7 +94,7 @@ export function dayOperations<M extends AnyWeekModule>(): Record<
       },
     ],
     apply(doc, input, ctx) {
-      const targets = chosen(doc, input.modules, ctx);
+      const targets = chosen(panelFor(doc, input.day), input.modules, ctx);
       if (input.modules && targets.length === 0) return "not_found";
       for (const module of targets) {
         if (!module.week?.clearDay) continue;
@@ -116,15 +117,20 @@ export function dayOperations<M extends AnyWeekModule>(): Record<
       },
     ],
     apply(doc, input, ctx) {
-      const targets = chosen(doc, input.modules, ctx).filter((module) => module.week?.copyDay);
+      const targets = chosen(panelFor(doc, input.from), input.modules, ctx).filter(
+        (module) => module.week?.copyDay,
+      );
       if (input.modules && targets.length === 0) return "not_found";
       for (const to of input.to) {
         if (to === input.from) continue;
-        for (const module of targets) {
+        const visible = targets.filter((module) =>
+          layoutIds(panelFor(doc, to)).includes(module.id),
+        );
+        for (const module of visible) {
           const slot = ctx.open(module.id);
           if (slot) module.week!.clearDay?.(slot.state, to, slot.ctx);
         }
-        for (const module of targets) {
+        for (const module of visible) {
           const slot = ctx.open(module.id);
           if (slot) module.week!.copyDay!(slot.state, input.from, to, slot.ctx);
         }
@@ -158,11 +164,10 @@ export function weekLoads<M extends AnyWeekModule>(
   kernel: Kernel<M>,
   doc: Doc,
 ): Record<DayKey, DayLoad> {
-  const shown = kernel.onScreen(doc);
   const out = {} as Record<DayKey, DayLoad>;
   for (const day of DAY_KEYS) {
     const parts: DayLoad["parts"] = [];
-    for (const module of shown) {
+    for (const module of kernel.onScreen(panelFor(doc, day))) {
       if (!module.week?.load) continue;
       let count = 0;
       try {

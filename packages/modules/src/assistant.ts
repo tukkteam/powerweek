@@ -106,6 +106,11 @@ export function userPrompt<M extends AnyModule>(
 ): string {
   const { doc } = args;
   const shown = kernel.onScreen(doc);
+  const extra = Object.entries(doc.layouts ?? {}).map(([day, layout]) => {
+    const view = { ...doc, layout };
+    for (const module of kernel.onScreen(view)) if (!shown.includes(module)) shown.push(module);
+    return day + ": " + (describeScreen(view, (id) => kernel.get(id)?.id) || "empty");
+  });
   const hidden = kernel.modules.filter((module) => !isOnScreen(doc, module.id));
   const broken = kernel.unreadable(doc);
   const plan: Record<string, unknown> = {};
@@ -135,6 +140,9 @@ export function userPrompt<M extends AnyModule>(
         (id) => kernel.sizesOf(id),
       ) || "none"
     }.${hidden.length ? ` Not on screen: ${ids(hidden)}.` : ""}`,
+    extra.length
+      ? "The grid above is the default. Day panels override it: " + extra.join(" | ")
+      : "",
     kernel.palette.tones.length > 0 ? `How each module looks: ${looks.join("; ")}.` : "",
     `Current plan as json:\n${JSON.stringify(plan)}`,
     `Request from the user: ${JSON.stringify(args.input)}`,

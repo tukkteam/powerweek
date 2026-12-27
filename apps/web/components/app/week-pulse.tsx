@@ -6,6 +6,7 @@ import { useLocale } from "@/components/i18n/locale-provider";
 import { dayOfMonth } from "@/lib/format";
 
 interface WeekPulseProps {
+  layouts?: Partial<Record<DayKey, unknown>>;
   /** How busy each day is, from the modules on screen. */
   loads: Record<DayKey, DayLoad>;
   todayKey: DayKey;
@@ -32,6 +33,7 @@ interface WeekPulseProps {
  */
 export function WeekPulse({
   loads,
+  layouts,
   todayKey,
   selected,
   onSelect,
@@ -78,7 +80,10 @@ export function WeekPulse({
             onClick={() => onSelect(day)}
             aria-pressed={isSelected}
             aria-current={isToday ? "date" : undefined}
-            aria-label={dict.app.pulseDay(dict.days.long[day], count, isToday)}
+            aria-label={
+              dict.app.pulseDay(dict.days.long[day], count, isToday) +
+              (layouts?.[day] ? ", " + dict.panels.own : "")
+            }
             className="group relative flex flex-col items-center gap-2 rounded-xl pt-1 pb-0.5 lg:min-h-10 lg:flex-1 lg:flex-row lg:gap-3 lg:rounded-[10px] lg:px-2.5 lg:py-0 lg:transition-colors lg:hover:bg-surface-raised"
           >
             <span className="flex h-24 w-full items-end justify-center lg:h-3.5 lg:flex-1 lg:items-center lg:justify-start">
@@ -94,6 +99,12 @@ export function WeekPulse({
                 isSelected ? "text-volt-ink" : isToday ? "text-ink" : "text-ink-muted"
               }`}
             >
+              {layouts?.[day] ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute right-0.5 bottom-2 size-1.5 rounded-full bg-volt-ink lg:top-1/2 lg:right-1 lg:-translate-y-1/2"
+                />
+              ) : null}
               <span className="lg:hidden">{dict.days.initial[day]}</span>
               <span className="hidden lg:inline">
                 {dict.days.short[day]} {dayOfMonth(dates[day])}
