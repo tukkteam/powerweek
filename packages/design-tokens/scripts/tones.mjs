@@ -92,6 +92,7 @@ for (const theme of themes) {
     // A plain card, one with this tone behind it, at its strongest, and a box on either.
     const surface = resolve("surface", theme);
     const grounds = {
+      "a quiet meal": resolve("quiet-meal", theme),
       "a plain card": surface,
       "its own wash": over(hex, surface, tint(tone.replace("tone-", "wash-"), theme)),
       "a box": over(hex, surface, tint("tint-box", theme)),

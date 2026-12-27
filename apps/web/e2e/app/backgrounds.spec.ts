@@ -165,6 +165,12 @@ for (const theme of ["dark", "light"] as const)
 
     await show(page, wear("aurora"));
     await expect(page.locator('[data-drawn="aurora"]')).toHaveCount(MODULES.length);
+    const meal = page.locator("#module-fuel .pw-quiet-meal.bg-box").first();
+    await expect(meal).toHaveCSS(
+      "background-color",
+      theme === "dark" ? "rgb(11, 11, 12)" : "rgb(255, 254, 251)",
+    );
+    await expect(meal).not.toHaveCSS("box-shadow", "none");
     await expectReadable(page, "on an aurora");
 
     // As strong as any can be: all of the wash, everywhere.

@@ -104,7 +104,7 @@ To add one:
 
 It needs no migration: the database checks only that it is shaped like a name.
 
-**What sits on a card.** A box with text in it is `bg-box` (`bg-box-soft` when what it says is over or undecided) and the ring of a tick is `border-mark`. On a card with a background those boxes are opaque, so that no drawing runs through the text. Never make text fainter with `opacity`: what is checked is `ink`, `ink-muted` and the tone as they are. [`e2e/app/backgrounds.spec.ts`](../apps/web/e2e/app/backgrounds.spec.ts) measures every text, icon and tick of the five cards against the pixels under it, in both themes.
+**What sits on a card.** A box with text in it is `bg-box` (`bg-box-soft` when what it says is over or undecided) and the ring of a tick is `border-mark`. On a card with a background those boxes are opaque, so that no drawing runs through the text. Unlit meal capsules use a neutral ground (`quiet-meal`) with a fine edge in the tone to keep them distinct even on a solid wash. Empty slots keep their dashed edge. Never make text fainter with `opacity`: what is checked is `ink`, `ink-muted` and the tone as they are. [`e2e/app/backgrounds.spec.ts`](../apps/web/e2e/app/backgrounds.spec.ts) measures every text, icon and tick of the five cards against the pixels under it, in both themes.
 
 **More contrast.** For someone who asks their system for more contrast, or uses forced colours, there is no drawing, and the edge of the card takes the whole tone.
 

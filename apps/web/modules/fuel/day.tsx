@@ -333,7 +333,7 @@ function Capsule({
     <>
       <div
         className={`relative isolate flex items-center rounded-[22px] ${full ? "text-bg" : ""} ${
-          lit ? "" : QUIET[eaten ? "eaten" : facts.state]
+          lit ? "" : `pw-quiet-meal ${QUIET[eaten ? "eaten" : facts.state]}`
         }`}
         style={{
           gap: CAPSULE.gap,

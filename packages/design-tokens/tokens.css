@@ -4,6 +4,7 @@
 [data-theme="dark"] {
   color-scheme: dark;
   --bg: #0b0b0c;
+  --quiet-meal: var(--bg);
   --surface: #151517;
   --surface-raised: #1e1e21;
   --line: #2c2c31;
@@ -40,6 +41,7 @@
 [data-theme="light"] {
   color-scheme: light;
   --bg: #f2f0e9;
+  --quiet-meal: #fffefb;
   --surface: #fbfaf6;
   --surface-raised: #ffffff;
   --line: #ddd9ce;
@@ -73,6 +75,7 @@
   [data-theme="system"] {
     color-scheme: light;
     --bg: #f2f0e9;
+    --quiet-meal: #fffefb;
     --surface: #fbfaf6;
     --surface-raised: #ffffff;
     --line: #ddd9ce;
