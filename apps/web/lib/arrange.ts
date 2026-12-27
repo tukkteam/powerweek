@@ -196,16 +196,76 @@ export function cellAt(
   };
 }
 
+/**
+ * Which place of a list laid out in rows something is over, by its middle and theirs: the closest
+ * row, and the closest place in it. So in the empty room after the last one it is the last, not the
+ * one above.
+ */
+export function closestTo(
+  at: { x: number; y: number },
+  middles: readonly { x: number; y: number }[],
+): number {
+  const nearest = (values: number[], to: number) =>
+    values.reduce((best, one) => (Math.abs(one - to) < Math.abs(best - to) ? one : best));
+  const y = nearest(
+    middles.map((place) => place.y),
+    at.y,
+  );
+  const row = middles.filter((place) => place.y === y);
+  const x = nearest(
+    row.map((place) => place.x),
+    at.x,
+  );
+  return middles.findIndex((place) => place.x === x && place.y === y);
+}
+
+/** A list with one of its items taken to another place in it. */
+export function moveInList<T>(list: readonly T[], item: T, to: number): T[] {
+  const rest = list.filter((other) => other !== item);
+  return [...rest.slice(0, to), item, ...rest.slice(to)];
+}
+
+/**
+ * Where a key takes the item at `index` of a list laid out in rows of `columns`: a place earlier or
+ * later, a row up or down, or to either end. Null for a key that does nothing here; the same place
+ * at an edge, where the key is still ours, so that the page does not scroll under what is in hand.
+ */
+export function placeForKey(
+  key: string,
+  index: number,
+  length: number,
+  columns: number,
+): number | null {
+  const last = length - 1;
+  const row = (at: number) => Math.floor(at / columns);
+  switch (key) {
+    case "ArrowLeft":
+      return Math.max(0, index - 1);
+    case "ArrowRight":
+      return Math.min(last, index + 1);
+    case "ArrowUp":
+      return index >= columns ? index - columns : index;
+    case "ArrowDown":
+      return row(index) < row(last) ? Math.min(last, index + columns) : index;
+    case "Home":
+      return 0;
+    case "End":
+      return last;
+    default:
+      return null;
+  }
+}
+
 /** How close to an edge of the free part of the window a dragged card starts scrolling. */
 const EDGE = 88;
 /** How far a drag that starts inside an edge zone goes towards that edge before it scrolls. */
 const NUDGE = 24;
-/** The fastest the page scrolls under a dragged card, in pixels per frame. */
+/** The fastest the page scrolls under a dragged card, in pixels per frame of a 60 Hz screen. */
 const SPEED = 18;
 
 /**
- * How much the page scrolls in this frame under a card dragged to `y`: negative is up, faster
- * the closer to the edge. `free` is the part of the window cards show in (below the toolbar once
+ * How much the page scrolls in a sixtieth of a second under a card dragged to `y`: negative is up,
+ * faster the closer to the edge. `free` is the part of the window cards show in (below the toolbar once
  * it sticks, above the dock). A drag that starts inside a zone does not scroll until it moves
  * towards that edge, so picking up a card near the bottom does not send the page away. In a
  * window too short for both zones, each takes its half.

@@ -1,6 +1,7 @@
 import { animate } from "motion";
 import { physics, reducedMotion } from "@/lib/motion";
-import { leaves, resist, speedometer, strain } from "@/lib/pull";
+import { leaves, resist, strain } from "@/lib/pull";
+import { speedometer } from "@/lib/speedometer";
 
 /** How far a finger may drift and still be pressing something, in pixels: what iOS allows. */
 const SLOP = 10;
@@ -141,7 +142,7 @@ export function pullable(dialog: HTMLDialogElement, { ready, free, onLeave }: Pu
     // A dialog opened from this one is inside it, and pulls for itself.
     if (on.closest("dialog") !== dialog || outside(dialog, touch)) return;
     speed = speedometer();
-    speed.add(touch.clientY, event.timeStamp);
+    speed.add(touch.clientX, touch.clientY, event.timeStamp);
     if (settling) return take(touch);
     finger = {
       id: touch.identifier,
@@ -156,7 +157,7 @@ export function pullable(dialog: HTMLDialogElement, { ready, free, onLeave }: Pu
     const id = held?.id ?? finger?.id;
     const touch = [...event.touches].find((one) => one.identifier === id);
     if (!touch) return;
-    speed.add(touch.clientY, event.timeStamp);
+    speed.add(touch.clientX, touch.clientY, event.timeStamp);
     if (finger) {
       const { x, y, at, on } = finger;
       const right = touch.clientX - x;
@@ -187,7 +188,7 @@ export function pullable(dialog: HTMLDialogElement, { ready, free, onLeave }: Pu
     // It was a pull, not a press on whatever was under the finger.
     if (event.cancelable) event.preventDefault();
     if (event.type === "touchcancel" || !may || reach < 0) return settle();
-    const pace = speed.read(event.timeStamp);
+    const pace = speed.read(event.timeStamp).y;
     if (!leaves(reach + before, pace, height)) return settle(pace * 1000);
     held = null;
     onLeave(pace * 1000);

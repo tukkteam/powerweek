@@ -25,10 +25,15 @@ async function deleteAccount(page: Page) {
   await expect(page).toHaveURL(/\/es$/);
 }
 
-/** From the welcome desk of a new account, put these modules on screen, in this order. */
-export async function startWith(page: Page, names: string[]) {
+/** On the welcome desk of a new account, choose these modules, in this order. */
+export async function choose(page: Page, names: string[]) {
   await expect(page.getByRole("heading", { name: "¿Qué quieres organizar?" })).toBeVisible();
   for (const name of names) await page.getByRole("button", { name: `Añadir ${name}` }).click();
+}
+
+/** From the welcome desk of a new account, put these modules on screen, in this order. */
+export async function startWith(page: Page, names: string[]) {
+  await choose(page, names);
   await page.getByRole("button", { name: "Empezar" }).click();
   await expect(page.getByRole("list", { name: "En tu pantalla" })).toBeVisible();
   // The receipt comes once the plan is saved.
@@ -100,4 +105,72 @@ export async function touchOn(page: Page) {
       touchPoints: type === "touchEnd" ? [] : [{ x, y }, ...others],
       ...(at === undefined ? {} : { timestamp: at / 1000 }),
     });
+}
+
+/** Whether something is raised in the hand (components/app/use-drag.ts). */
+export const inHand = (page: Page) =>
+  page.evaluate(() =>
+    document
+      .getAnimations()
+      .some((one) => one.id === "pw-drag-rise" && one.effect?.getTiming().fill === "forwards"),
+  );
+
+/** Waits until everything let go of, or pushed aside, is in its place. */
+export const atRest = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(() => document.getAnimations().some((one) => one.constructor === Animation)),
+    )
+    .toBe(false);
+
+/**
+ * What drags things on this device: a finger, which rests on a thing until it lifts, or a mouse,
+ * which lifts it as it starts to move. `at` is when it happened, in milliseconds, as in `touchOn`:
+ * how fast a hand goes must not depend on how fast the machine is.
+ */
+export async function handOn(page: Page, isMobile: boolean) {
+  const touch = await touchOn(page);
+  const cdp = await page.context().newCDPSession(page);
+  const mouse = (
+    type: "mousePressed" | "mouseMoved" | "mouseReleased",
+    x: number,
+    y: number,
+    at?: number,
+  ) =>
+    cdp.send("Input.dispatchMouseEvent", {
+      type,
+      x,
+      y,
+      button: "left",
+      buttons: type === "mouseReleased" ? 0 : 1,
+      clickCount: 1,
+      ...(at === undefined ? {} : { timestamp: at / 1000 }),
+    });
+  const last = { x: 0, y: 0 };
+  const hand = {
+    async press(x: number, y: number, at?: number) {
+      Object.assign(last, { x, y });
+      await (isMobile ? touch("touchStart", x, y, at) : mouse("mousePressed", x, y, at));
+    },
+    async move(x: number, y: number, at?: number) {
+      Object.assign(last, { x, y });
+      await (isMobile ? touch("touchMove", x, y, at) : mouse("mouseMoved", x, y, at));
+    },
+    async release(at?: number) {
+      await (isMobile ? touch("touchEnd", 0, 0, at) : mouse("mouseReleased", last.x, last.y, at));
+    },
+    /** Presses on a thing until it is in the hand. */
+    async pick(x: number, y: number) {
+      await hand.press(x, y);
+      if (!isMobile) await hand.move(x + 7, y);
+      await expect.poll(() => inHand(page)).toBe(true);
+    },
+    /** In a few steps, as a hand moves. */
+    async carry(x: number, y: number) {
+      const from = { ...last };
+      for (let i = 1; i <= 8; i += 1)
+        await hand.move(from.x + ((x - from.x) * i) / 8, from.y + ((y - from.y) * i) / 8);
+    },
+  };
+  return hand;
 }

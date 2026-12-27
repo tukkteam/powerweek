@@ -1,19 +1,22 @@
 import type { Place } from "@tukkteam/modules";
 import { describe, expect, it } from "vitest";
 import {
+  type Arrangement,
   boxOf,
   cellAt,
+  closestTo,
   edgeScroll,
   lowestRow,
+  moveInList,
   moveOnGrid,
+  pixelsOf,
+  placeForKey,
   pressKey,
   pushedBy,
-  pixelsOf,
   resizeStep,
   rubberBand,
   sizeForPull,
   sizeStepOf,
-  type Arrangement,
 } from "./arrange";
 
 const box = (module: string, x: number, y: number, w: number, h: number): Place => ({
@@ -214,6 +217,56 @@ describe("lowestRow", () => {
     expect(lowestRow(places, "notes")).toBe(10);
     const grid = { left: 0, top: 0, cell: 85, row: 88, gap: 12 };
     expect(cellAt(0, 5000, { w: 4 }, grid, lowestRow(places, "train"))).toEqual({ x: 0, y: 5 });
+  });
+});
+
+describe("a list laid out in rows", () => {
+  // Five tiles, three to a row, 100 px apart.
+  const middles = [0, 1, 2, 3, 4].map((i) => ({ x: 50 + (i % 3) * 100, y: i < 3 ? 40 : 140 }));
+
+  it("finds the place something is over: the closest one, even from outside", () => {
+    expect(closestTo({ x: 52, y: 38 }, middles)).toBe(0);
+    // Halfway to the next one it changes, and not before.
+    expect(closestTo({ x: 98, y: 40 }, middles)).toBe(0);
+    expect(closestTo({ x: 102, y: 40 }, middles)).toBe(1);
+    expect(closestTo({ x: 150, y: 95 }, middles)).toBe(4);
+    // In the empty room after the last one, right under another; and far off the desk.
+    expect(closestTo({ x: 250, y: 140 }, middles)).toBe(4);
+    expect(closestTo({ x: 270, y: 100 }, middles)).toBe(4);
+    expect(closestTo({ x: 270, y: 80 }, middles)).toBe(2);
+    expect(closestTo({ x: -500, y: -500 }, middles)).toBe(0);
+  });
+
+  it("takes one to another place and leaves the rest in their order", () => {
+    const list = ["a", "b", "c", "d"];
+    expect(moveInList(list, "a", 2)).toEqual(["b", "c", "a", "d"]);
+    expect(moveInList(list, "d", 0)).toEqual(["d", "a", "b", "c"]);
+    expect(moveInList(list, "b", 1)).toEqual(list);
+    expect(moveInList(list, "b", 99)).toEqual(["a", "c", "d", "b"]);
+    expect(list).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("follows the arrow keys through the rows", () => {
+    const go = (key: string, index: number) => placeForKey(key, index, 5, 3);
+    expect(go("ArrowRight", 0)).toBe(1);
+    expect(go("ArrowRight", 2)).toBe(3);
+    expect(go("ArrowLeft", 3)).toBe(2);
+    expect(go("ArrowDown", 1)).toBe(4);
+    // Nothing under the third one: the last place there is, in the row below.
+    expect(go("ArrowDown", 2)).toBe(4);
+    expect(go("ArrowUp", 4)).toBe(1);
+    expect(go("Home", 4)).toBe(0);
+    expect(go("End", 1)).toBe(4);
+  });
+
+  it("stays put at the edges, and leaves every other key to the browser", () => {
+    const go = (key: string, index: number) => placeForKey(key, index, 5, 3);
+    expect(go("ArrowLeft", 0)).toBe(0);
+    expect(go("ArrowRight", 4)).toBe(4);
+    expect(go("ArrowUp", 2)).toBe(2);
+    expect(go("ArrowDown", 3)).toBe(3);
+    expect(go("Tab", 1)).toBeNull();
+    expect(go("a", 1)).toBeNull();
   });
 });
 

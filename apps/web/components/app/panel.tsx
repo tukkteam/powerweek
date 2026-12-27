@@ -30,11 +30,11 @@ import { AddModule } from "@/components/app/add-module";
 import { useApp } from "@/components/app/app-provider";
 import { LookDialog } from "@/components/app/look-dialog";
 import { ModuleSlot } from "@/components/app/module-slot";
+import { CONTROL, swallowClick, useDrag } from "@/components/app/use-drag";
 import { useLocale } from "@/components/i18n/locale-provider";
 import {
   boxOf,
   cellAt,
-  edgeScroll,
   lowestRow,
   moveOnGrid,
   pixelsOf,
@@ -46,35 +46,21 @@ import {
   sizeForPull,
   sizeStepOf,
 } from "@/lib/arrange";
+import { glide, halt, whereabouts } from "@/lib/glide";
 import { buzz } from "@/lib/haptics";
-import { reducedMotion, springEasing, springs } from "@/lib/motion";
+import { reducedMotion } from "@/lib/motion";
 import { PANEL_GRID, placeStyle } from "@/lib/panel-grid";
 import { markHintSeen } from "@/lib/panel-hint";
+import { speedometer } from "@/lib/speedometer";
+import type { Swing } from "@/lib/spring";
 import { kernel } from "@/modules";
 import type { Shown } from "@/modules/board";
 import { toneStyle } from "@/modules/look";
 
-/** How far a mouse moves before it counts as a drag rather than a click. */
-const DRAG_SLOP = 6;
-/** The same when it goes down on something with a click of its own, which is easy to nudge. */
-const CONTROL_SLOP = 10;
-/** How long a finger rests on a card before it lifts; moving sooner scrolls the page. */
-const LONG_PRESS = 400;
-/** The same on a card already selected: it is about to be moved. */
-const SELECTED_PRESS = 180;
 /** Moved with the keyboard, a card is saved once the keys rest this long. */
 const KEYS_REST = 1500;
-/** The app's header covers the top of the window, and the Voice Dock the bottom. */
-const HEADER = 64;
-const DOCK = 104;
 /** Rows for the outline of the next module, under the last card. */
 const ADD_ROWS = 2;
-
-/** What does something of its own when pressed: a click on it never selects the card. */
-const CONTROL =
-  "button, a, input, textarea, select, label, summary, [role=button], [role=checkbox], [role=radio], [role=slider]";
-/** Where a press is never the card's: what is typed in, slid or in a window of its own. */
-const NEVER = "dialog, input, textarea, select, [role=slider], [contenteditable=true]";
 
 /** A screen the person is changing, not saved yet, and the one it started from. */
 interface Draft {
@@ -84,26 +70,12 @@ interface Draft {
   done: boolean;
 }
 
-interface Drag {
-  id: string;
-  pointerId: number;
-  /** A finger on the card: it must rest before lifting, so the page can still scroll. */
-  waits: boolean;
-  slop: number;
-  timer: number | null;
-  active: boolean;
-  grabX: number;
-  grabY: number;
-  startX: number;
-  startY: number;
-  x: number;
-  y: number;
+/** A card in hand: the drag itself is `useDrag`'s. */
+interface Hand {
   /** The screen when the card was picked up: every move makes room from it again. */
   origin: Place[];
   /** The cell the card's top left corner is over. */
   cell: { x: number; y: number };
-  move: (event: PointerEvent) => void;
-  end: (event: PointerEvent) => void;
 }
 
 /** A card being pulled bigger or smaller by its corner. */
@@ -123,6 +95,8 @@ interface Pull {
   /** The frame when the pull started: which way it goes, mostly down or mostly sideways. */
   start: { w: number; h: number };
   size: Size;
+  /** How fast the frame grows or shrinks: it is let go of at that speed. */
+  speed: ReturnType<typeof speedometer>;
   /** The card itself, inside its place in the grid: the part that stretches. */
   shell: HTMLElement;
   move: (event: PointerEvent) => void;
@@ -139,13 +113,7 @@ interface Keys {
   timer: number;
 }
 
-/** Where a card was after the last change, on the grid, in pixels. */
-interface Rest {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+const STILL: Swing = { at: 0, speed: 0 };
 
 /** The outline of the next module moves on the grid like a card. */
 const ADD = "+";
@@ -213,21 +181,23 @@ export function Panel({
   const placesRef = useRef(places);
   const knownRef = useRef(known);
   const selectedRef = useRef(selected);
-  const drag = useRef<Drag | null>(null);
+  const hand = useRef<Hand | null>(null);
   const pull = useRef<Pull | null>(null);
   const keys = useRef<Keys | null>(null);
   /** The draft already on its way to be saved. */
   const sent = useRef<Draft | null>(null);
-  /** A card let go that glides into its place once the grid has settled. */
-  const settleNext = useRef<{ shell: HTMLElement; from: DOMRect } | null>(null);
-  const scrolling = useRef<number | null>(null);
+  /** A card whose corner was let go of: it glides into its place once the grid has settled. */
+  const landing = useRef<{
+    shell: HTMLElement;
+    from: DOMRect;
+    speed: { x: number; y: number };
+  } | null>(null);
   const grid = useRef<HTMLUListElement>(null);
   const tiles = useRef(new Map<string, HTMLLIElement>());
   const frames = useRef(new Map<string, HTMLButtonElement>());
   const addButton = useRef<HTMLButtonElement>(null);
-  /** Where cards are drawn just before a change, mid-glide or not. */
-  const before = useRef(new Map<string, DOMRect>());
-  const rest = useRef<{ width: number; at: Map<string, Rest> }>({ width: 0, at: new Map() });
+  /** How big each card was after the last change, in pixels, on a grid of this width. */
+  const sizes = useRef<{ width: number; of: Map<string, Size> }>({ width: 0, of: new Map() });
   /** Whose frame gets the focus after the next change, or the button that adds. */
   const focusNext = useRef<string | null>(null);
   /** A module just added: brought into view once it is drawn. */
@@ -240,7 +210,7 @@ export function Panel({
   const nameOf = (id: string) => entries.get(id)?.t.name ?? id;
   const inHand = dragging ?? pulling;
   // In reading order: the order a screen reader and the keyboard go through the cards. It waits
-  // while a card is in hand: the browser drops the press of a card that moves in the page.
+  // while a card is in hand: one that moves in the page loses the pointer, and what is under way in it.
   const reading = draft && !draft.done ? draft.origin : places;
   const order = useMemo(
     () =>
@@ -259,11 +229,8 @@ export function Panel({
     ? Math.max(bottom, bottomOf(origin) + Math.max(ADD_ROWS, boxOf(origin, inHand)?.h ?? 0))
     : bottom;
 
-  /** A new screen, with every card's place noted first so the others can glide to theirs. */
+  /** A new screen. The cards glide to their places in it once it is drawn. */
   const change = useCallback((next: Draft | null) => {
-    before.current = new Map(
-      [...tiles.current].map(([id, node]) => [id, node.getBoundingClientRect()]),
-    );
     placesRef.current = next?.places ?? knownRef.current;
     setDraft(next);
   }, []);
@@ -329,173 +296,50 @@ export function Panel({
 
   // ── Dragging ────────────────────────────────────────────────────────────────────────────
 
-  /** Keep the dragged card under the pointer, whatever place the grid gives it. */
-  const follow = useCallback(() => {
-    const current = drag.current;
-    const node = current?.active ? tiles.current.get(current.id) : null;
-    const frame = grid.current?.getBoundingClientRect();
-    if (!current || !node || !frame) return;
-    const x = current.x - current.grabX - (frame.left + node.offsetLeft);
-    const y = current.y - current.grabY - (frame.top + node.offsetTop);
-    // Only the position here, every move, so the card stays exactly under the pointer. The lift
-    // (a little larger, a deeper shadow) is a spring on the card inside.
-    node.style.transform = `translate(${x}px, ${y}px)`;
-  }, []);
-
-  /** Make room in the cell the card is over, starting again from where everything was. */
-  const hover = () => {
-    const current = drag.current;
-    const at = metrics();
-    const box = current ? boxOf(current.origin, current.id) : undefined;
-    if (!current?.active || !at || !box) return;
-    const cell = cellAt(
-      current.x - current.grabX,
-      current.y - current.grabY,
-      box,
-      at,
-      lowestRow(current.origin, current.id),
-    );
-    if (cell.x === current.cell.x && cell.y === current.cell.y) return;
-    current.cell = cell;
-    const next = moveOnGrid(current.origin, current.id, cell.x, cell.y);
-    change({ places: next, origin: current.origin, done: false });
-    sayMoved(current.id, current.origin, next);
-  };
-
-  /** Near the top or bottom edge the page scrolls under the card, so any place is reachable. */
-  const scrollAtEdges = () => {
-    const current = drag.current;
-    if (!current?.active) {
-      scrolling.current = null;
-      return;
-    }
-    const free = { top: HEADER, bottom: window.innerHeight - DOCK };
-    const by = edgeScroll(current.y, current.startY, free, window.innerHeight);
-    if (by !== 0) {
-      const from = window.scrollY;
-      // As far as the page itself goes. A card dragged past its end makes the page scroll
-      // further, and following it there would never stop.
-      const end = Math.max(from, document.body.offsetHeight - window.innerHeight);
-      window.scrollTo(0, Math.min(from + by, end));
-      if (window.scrollY !== from) {
-        follow();
-        hover();
-      }
-    }
-    scrolling.current = requestAnimationFrame(scrollAtEdges);
-  };
-
-  const lift = () => {
-    const current = drag.current;
-    if (!current || current.active) return;
-    current.active = true;
-    current.timer = null;
-    if (current.waits) buzz("hold");
-    // The receipt of the last change leaves: on a phone it covers the cards.
-    dismissReceipt();
-    select(current.id);
-    setDragging(current.id);
-    change({ places: [...placesRef.current], origin: current.origin, done: false });
-    setSaid(t.announce.picked(nameOf(current.id), cellText(current.id)));
-    follow();
-    scrolling.current ??= requestAnimationFrame(scrollAtEdges);
-  };
-
-  const stopDrag = (put: "here" | "back") => {
-    const current = drag.current;
-    if (!current) return;
-    drag.current = null;
-    if (current.timer !== null) window.clearTimeout(current.timer);
-    window.removeEventListener("pointermove", current.move);
-    window.removeEventListener("pointerup", current.end);
-    window.removeEventListener("pointercancel", current.end);
-    if (scrolling.current !== null) cancelAnimationFrame(scrolling.current);
-    scrolling.current = null;
-    if (!current.active) return;
-    const node = tiles.current.get(current.id);
-    if (node) {
-      // Settle into the place instead of snapping to it.
-      const from = node.style.transform;
-      node.style.transform = "";
-      if (!reducedMotion())
-        node.animate([{ transform: from }, { transform: "none" }], {
-          duration: springs.bouncy.duration,
-          easing: springEasing("bouncy"),
-        });
-    }
-    if (put === "here") finish(placesRef.current, current.origin);
-    else change(null);
-    setDragging(null);
-    setSaid(
-      t.announce[put === "here" ? "dropped" : "cancelled"](
-        nameOf(current.id),
-        cellText(current.id),
-      ),
-    );
-  };
+  const drag = useDrag({
+    tiles,
+    onLift: (id) => {
+      // What the keys did is saved first: the drag starts from there.
+      stopKeys("here");
+      const origin = [...placesRef.current];
+      const { x, y } = boxOf(origin, id)!;
+      hand.current = { origin, cell: { x, y } };
+      // The receipt of the last change leaves: on a phone it covers the cards.
+      dismissReceipt();
+      select(id);
+      setDragging(id);
+      change({ places: origin, origin, done: false });
+      setSaid(t.announce.picked(nameOf(id), cellText(id)));
+    },
+    // Room in the cell the card is over, made again from where everything was.
+    onMove: (id, left, top) => {
+      const now = hand.current;
+      const at = metrics();
+      const box = now ? boxOf(now.origin, id) : undefined;
+      if (!now || !at || !box) return;
+      const cell = cellAt(left, top, box, at, lowestRow(now.origin, id));
+      if (cell.x === now.cell.x && cell.y === now.cell.y) return;
+      now.cell = cell;
+      const next = moveOnGrid(now.origin, id, cell.x, cell.y);
+      change({ places: next, origin: now.origin, done: false });
+      sayMoved(id, now.origin, next);
+    },
+    onDrop: (id, put) => {
+      const now = hand.current;
+      if (!now) return;
+      hand.current = null;
+      if (put === "here") finish(placesRef.current, now.origin);
+      else change(null);
+      setDragging(null);
+      setSaid(t.announce[put === "here" ? "dropped" : "cancelled"](nameOf(id), cellText(id)));
+    },
+  });
 
   /** A press on a card, or on its bar (`grip`), which a finger drags at once. */
   const startDrag = (id: string, grip: boolean) => (event: ReactPointerEvent<HTMLElement>) => {
-    if (event.button !== 0 || !event.isPrimary || drag.current || pull.current) return;
     const target = event.target as Element;
-    // A dialog opened from a card is inside it, for React and for the page.
-    if (target.closest(NEVER)) return;
-    if (!grip && target.closest("[data-panel-control]")) return;
-    const node = tiles.current.get(id);
-    const box = boxOf(placesRef.current, id);
-    if (!node || !box) return;
-    const rect = node.getBoundingClientRect();
-    const waits = !grip && event.pointerType !== "mouse";
-    const current: Drag = {
-      id,
-      pointerId: event.pointerId,
-      waits,
-      slop: target.closest(CONTROL) ? CONTROL_SLOP : DRAG_SLOP,
-      timer: null,
-      active: false,
-      grabX: event.clientX - rect.left,
-      grabY: event.clientY - rect.top,
-      startX: event.clientX,
-      startY: event.clientY,
-      x: event.clientX,
-      y: event.clientY,
-      origin: [...placesRef.current],
-      cell: { x: box.x, y: box.y },
-      move: (move) => {
-        if (move.pointerId !== current.pointerId) return;
-        current.x = move.clientX;
-        current.y = move.clientY;
-        if (!current.active) {
-          const far = Math.hypot(current.x - current.startX, current.y - current.startY);
-          if (far < current.slop) return;
-          // A finger that moves before the card lifts is scrolling the page: let it.
-          if (current.waits) return stopDrag("here");
-          stopKeys("here");
-          current.origin = [...placesRef.current];
-          lift();
-        }
-        follow();
-        hover();
-      },
-      end: (end) => {
-        if (end.pointerId !== current.pointerId) return;
-        if (current.active) swallowClick();
-        stopDrag(end.type === "pointercancel" ? "back" : "here");
-      },
-    };
-    drag.current = current;
-    if (waits)
-      current.timer = window.setTimeout(
-        () => {
-          stopKeys("here");
-          current.origin = [...placesRef.current];
-          lift();
-        },
-        selectedRef.current === id ? SELECTED_PRESS : LONG_PRESS,
-      );
-    window.addEventListener("pointermove", current.move);
-    window.addEventListener("pointerup", current.end);
-    window.addEventListener("pointercancel", current.end);
+    if (pull.current || (!grip && target.closest("[data-panel-control]"))) return;
+    drag.press(event, id, { ready: selectedRef.current === id, grip });
   };
 
   // ── Resizing ────────────────────────────────────────────────────────────────────────────
@@ -513,7 +357,8 @@ export function Panel({
     style.height = `${current.frame.h}px`;
   };
 
-  const stopPull = (put: "here" | "back") => {
+  /** Lets go of the corner. `at` is when the hand did, which a busy phone may tell late. */
+  const stopPull = (put: "here" | "back", at?: number) => {
     const current = pull.current;
     if (!current) return;
     pull.current = null;
@@ -524,7 +369,11 @@ export function Panel({
     setPulling(null);
     const next = put === "here" ? placesRef.current : current.origin;
     // It glides from the pulled frame into its place, once the grid has it.
-    settleNext.current = { shell: current.shell, from: current.shell.getBoundingClientRect() };
+    landing.current = {
+      shell: current.shell,
+      from: current.shell.getBoundingClientRect(),
+      speed: current.speed.read(at),
+    };
     finish(next, current.origin);
     if (put === "back") setSaid(t.announce.cancelled(nameOf(current.id), cellText(current.id)));
   };
@@ -535,7 +384,7 @@ export function Panel({
    * is closest (a short buzz each time), and the card settles into it when let go.
    */
   const startPull = (id: string) => (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (event.button !== 0 || drag.current || pull.current) return;
+    if (event.button !== 0 || drag.busy() || pull.current) return;
     const node = tiles.current.get(id);
     const shell = node?.firstElementChild;
     const box = boxOf(placesRef.current, id);
@@ -546,16 +395,19 @@ export function Panel({
     dismissReceipt();
     select(id);
     stopKeys("here");
-    const rect = node.getBoundingClientRect();
+    // As it is drawn: taken again while it settles, it goes on from there.
+    const rect = shell.getBoundingClientRect();
+    halt(shell);
+    halt(node);
     const allowed = kernel.sizesOf(id);
-    const sizes = allowed.map((size) => pixelsOf(size, at));
+    const boxes = allowed.map((size) => pixelsOf(size, at));
     const smallest = {
-      w: Math.min(...sizes.map((f) => f.w)),
-      h: Math.min(...sizes.map((f) => f.h)),
+      w: Math.min(...boxes.map((f) => f.w)),
+      h: Math.min(...boxes.map((f) => f.h)),
     };
     const largest = {
-      w: Math.max(...sizes.map((f) => f.w)),
-      h: Math.max(...sizes.map((f) => f.h)),
+      w: Math.max(...boxes.map((f) => f.w)),
+      h: Math.max(...boxes.map((f) => f.h)),
     };
     // As far right as the grid goes: a wider size grows to the left once the edge is reached.
     const room = at.left + GRID_COLUMNS * at.cell + (GRID_COLUMNS - 1) * at.gap - rect.left;
@@ -571,6 +423,7 @@ export function Panel({
       frame: { w: rect.width, h: rect.height },
       start: { w: rect.width, h: rect.height },
       size: started,
+      speed: speedometer(),
       shell,
       move: (move) => {
         if (move.pointerId !== current.pointerId) return;
@@ -583,6 +436,7 @@ export function Panel({
           w: rubberBand(w, smallest.w, Math.min(largest.w, room)),
           h: rubberBand(h, smallest.h, largest.h),
         };
+        current.speed.add(current.frame.w, current.frame.h, move.timeStamp);
         placeShell(current);
         const size = sizeForPull(current.frame, current.size, allowed, now, room, current.start, {
           w,
@@ -599,10 +453,11 @@ export function Panel({
       end: (end) => {
         if (end.pointerId !== current.pointerId) return;
         swallowClick();
-        stopPull(end.type === "pointercancel" ? "back" : "here");
+        stopPull(end.type === "pointercancel" ? "back" : "here", end.timeStamp);
       },
     };
     pull.current = current;
+    current.speed.add(rect.width, rect.height, event.timeStamp);
     setPulling(id);
     change({ places: [...placesRef.current], origin: current.origin, done: false });
     document.documentElement.style.setProperty("cursor", "nwse-resize");
@@ -642,7 +497,7 @@ export function Panel({
   };
 
   const onFrameKey = (id: string) => (event: ReactKeyboardEvent<HTMLButtonElement>) => {
-    if (drag.current || pull.current) return;
+    if (drag.busy() || pull.current) return;
     const mine = selectedRef.current === id;
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -684,7 +539,7 @@ export function Panel({
     if (!(next instanceof Element) || event.currentTarget.contains(next)) return;
     // A dialog opened from its bar: the card is still the one in hand when it closes.
     if (next.closest("dialog")) return;
-    if (selectedRef.current === id && !drag.current && !pull.current) select(null);
+    if (selectedRef.current === id && !drag.busy() && !pull.current) select(null);
   };
 
   // ── Selecting ───────────────────────────────────────────────────────────────────────────
@@ -707,7 +562,7 @@ export function Panel({
 
   /** Off the screen. What was under it rises into the room it leaves. */
   const remove = (id: string) => {
-    if (pull.current || drag.current?.active) return;
+    if (pull.current || drag.busy()) return;
     const index = order.indexOf(id);
     const left = order.filter((other) => other !== id);
     const name = nameOf(id);
@@ -727,15 +582,12 @@ export function Panel({
     finish([...from, box], [...from]);
   };
 
-  // Escape puts back what is in hand; then what the keys did; then it lets go of the card. In a
-  // dialog it is the dialog's.
+  // Escape puts back a corner being pulled; then what the keys did; then it lets go of the card. A
+  // card in hand is `useDrag`'s to put back, and in a dialog it is the dialog's.
   const onEscape = useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
     if (pull.current) stopPull("back");
-    else if (drag.current?.active) {
-      swallowClick();
-      stopDrag("back");
-    } else if (keys.current) stopKeys("back");
+    else if (keys.current) stopKeys("back");
     else if (selectedRef.current) select(null);
   });
   // A press anywhere else lets go of the selected card.
@@ -754,10 +606,7 @@ export function Panel({
     };
   }, []);
 
-  // Once a card is lifted by a finger, the finger moves the card, not the page, and letting go
-  // presses nothing. The listeners must exist before the touch starts and must not be passive.
   const leave = useEffectEvent(() => {
-    stopDrag("back");
     stopPull("back");
     const current = keys.current;
     if (!current) return;
@@ -767,25 +616,13 @@ export function Panel({
     if (!samePlaces(placesRef.current, knownRef.current))
       void edit([{ op: "layout.arrange", places: placesRef.current }]);
   });
-  useEffect(() => {
-    const hold = (event: TouchEvent) => {
-      if (drag.current?.active && event.cancelable) event.preventDefault();
-    };
-    const options = { passive: false, capture: true } as const;
-    window.addEventListener("touchmove", hold, options);
-    window.addEventListener("touchend", hold, options);
-    return () => {
-      window.removeEventListener("touchmove", hold, options);
-      window.removeEventListener("touchend", hold, options);
-      leave();
-    };
-  }, []);
+  useEffect(() => () => leave(), []);
 
   // The screen changed under a card in hand (by voice, or on another device): it is put back.
   const drop = useEffectEvent(() => {
-    const going = drag.current?.origin ?? pull.current?.origin ?? keys.current?.first;
+    const going = hand.current?.origin ?? pull.current?.origin ?? keys.current?.first;
     if (!going || samePlaces(going, known)) return;
-    stopDrag("back");
+    drag.cancel();
     stopPull("back");
     if (keys.current) window.clearTimeout(keys.current.timer);
     keys.current = null;
@@ -795,48 +632,37 @@ export function Panel({
     drop();
   }, [known]);
 
-  // After the screen changes, every other card glides from where it was to its new place, and the
-  // focus stays on (or moves to) the frame that should have it.
+  // After the screen changes, or the order of the page does, every other card glides from where it
+  // is drawn to its new place and, if it has another size, to its new frame.
   useLayoutEffect(() => {
     placesRef.current = places;
-    follow();
-    const still = reducedMotion();
-    const glide = { duration: springs.bouncy.duration, easing: springEasing("bouncy") };
+    drag.settle(pull.current?.id);
     const width = grid.current?.offsetWidth ?? 0;
-    const known = rest.current.width === width ? rest.current.at : new Map<string, Rest>();
-    const at = new Map<string, Rest>();
-    const settling = settleNext.current;
-    settleNext.current = null;
+    const known = sizes.current.width === width ? sizes.current.of : new Map<string, Size>();
+    const of = new Map<string, Size>();
+    const { shell: landed, from, speed } = landing.current ?? {};
+    landing.current = null;
     for (const [id, node] of tiles.current) {
-      const now = {
-        x: node.offsetLeft,
-        y: node.offsetTop,
-        w: node.offsetWidth,
-        h: node.offsetHeight,
-      };
-      at.set(id, now);
+      const now = { w: node.offsetWidth, h: node.offsetHeight };
+      of.set(id, now);
       const was = known.get(id);
-      if (!was || still || id === drag.current?.id || id === pull.current?.id) continue;
-      if (was.x !== now.x || was.y !== now.y) {
-        // From where it is drawn, which mid-glide is not where the grid had it.
-        const drawn = before.current.get(id);
-        for (const animation of node.getAnimations()) animation.cancel();
-        const to = node.getBoundingClientRect();
-        const dx = drawn ? drawn.left - to.left : was.x - now.x;
-        const dy = drawn ? drawn.top - to.top : was.y - now.y;
-        node.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], glide);
-      }
       const shell = node.firstElementChild;
-      if ((was.w !== now.w || was.h !== now.h) && shell instanceof HTMLElement)
-        if (shell !== settling?.shell)
-          stretch(shell, { left: 0, top: 0, width: was.w, height: was.h });
+      if (!was || sameSize(was, now) || !(shell instanceof HTMLElement)) continue;
+      if (id === pull.current?.id || shell === landed) continue;
+      const [left = STILL, top = STILL, w = STILL, h = STILL] = whereabouts(shell) ?? [];
+      stretch(shell, [
+        left,
+        top,
+        { at: was.w - now.w + w.at, speed: w.speed },
+        { at: was.h - now.h + h.at, speed: h.speed },
+      ]);
     }
-    rest.current = { width, at };
-    before.current = new Map();
+    sizes.current = { width, of };
 
     if (pull.current) placeShell(pull.current);
-    if (settling) settle(settling.shell, settling.from);
-  }, [places, follow]);
+    if (landed && from && speed) land(landed, from, speed);
+    if (keys.current) drag.reveal(keys.current.id);
+  }, [places, order, drag]);
 
   // React moves a card in the page when the reading order changes, and a moved one loses the focus.
   useLayoutEffect(() => {
@@ -914,10 +740,6 @@ export function Panel({
                   zIndex: lifted ? 15 : mine ? 10 : undefined,
                 }}
                 onPointerDown={startDrag(id, false)}
-                onContextMenu={(event) => {
-                  // A finger resting on a card lifts it: no menu over it.
-                  if (drag.current?.waits) event.preventDefault();
-                }}
                 onClick={(event) => {
                   if (onItself(event)) select(id);
                 }}
@@ -927,14 +749,11 @@ export function Panel({
                 onBlur={onCardBlur(id)}
                 className={`group/card relative min-h-0 min-w-0 ${lifted ? "cursor-grabbing" : ""}`}
               >
+                {/* What rises in the hand (`useDrag`), and stretches from its corner. */}
                 <div
-                  className={`@container relative h-full rounded-[14px] ${
-                    lifted ? `shadow-float ${pulling === id ? "" : "motion-safe:scale-[1.02]"}` : ""
+                  className={`@container relative h-full rounded-[14px] transition-shadow duration-(--duration-quick) ${
+                    pulling === id ? "shadow-float" : ""
                   }`}
-                  style={{
-                    transition:
-                      "scale var(--spring-bouncy-duration) var(--spring-bouncy), box-shadow var(--duration-quick) var(--easing-standard)",
-                  }}
                 >
                   {/* The card's edge, and what the keyboard holds it by. It lets presses through:
                       they are the card's. */}
@@ -1119,56 +938,40 @@ function BarButton({
   );
 }
 
-/** The click the browser sends after a drag presses nothing. */
-function swallowClick() {
-  const stop = (event: MouseEvent) => {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  };
-  window.addEventListener("click", stop, { capture: true, once: true });
-  window.setTimeout(() => window.removeEventListener("click", stop, { capture: true }), 60);
-}
-
-/** A card let go glides from the frame it was pulled to into its place in the grid. */
-function settle(shell: HTMLElement, from: DOMRect) {
+/** A card whose corner is let go of glides from that frame into its place, at the hand's speed. */
+function land(shell: HTMLElement, from: DOMRect, speed: { x: number; y: number }) {
   for (const key of ["position", "left", "top", "width", "height"] as const) shell.style[key] = "";
-  const place = shell.parentElement;
-  if (!place) return;
-  const to = place.getBoundingClientRect();
-  stretch(shell, {
-    left: from.left - to.left,
-    top: from.top - to.top,
-    width: from.width,
-    height: from.height,
-  });
+  const to = shell.parentElement?.getBoundingClientRect();
+  if (!to) return;
+  stretch(shell, [
+    { at: from.left - to.left, speed: 0 },
+    { at: from.top - to.top, speed: 0 },
+    { at: from.width - to.width, speed: speed.x * 1000 },
+    { at: from.height - to.height, speed: speed.y * 1000 },
+  ]);
 }
 
-/** Take a card from a frame, measured from its place, to its place. */
-function stretch(
-  shell: HTMLElement,
-  from: { left: number; top: number; width: number; height: number },
-) {
-  const place = shell.parentElement;
-  if (!place || reducedMotion()) return;
+/**
+ * Takes a card from another frame to its place's: how far from it its left and top edges, its
+ * width and its height are, and how fast each one goes.
+ */
+function stretch(shell: HTMLElement, from: readonly Swing[]) {
+  const place = shell.parentElement?.getBoundingClientRect();
+  if (!place) return;
+  halt(shell);
   shell.style.position = "absolute";
-  const glide = shell.animate(
-    [
-      {
-        left: `${from.left}px`,
-        top: `${from.top}px`,
-        width: `${from.width}px`,
-        height: `${from.height}px`,
-      },
-      {
-        left: "0px",
-        top: "0px",
-        width: `${place.offsetWidth}px`,
-        height: `${place.offsetHeight}px`,
-      },
-    ],
-    { duration: springs.bouncy.duration, easing: springEasing("bouncy") },
+  glide(
+    shell,
+    "bouncy",
+    from,
+    ([left = 0, top = 0, wider = 0, taller = 0]) => ({
+      left: `${left}px`,
+      top: `${top}px`,
+      width: `${place.width + wider}px`,
+      height: `${place.height + taller}px`,
+    }),
+    () => {
+      shell.style.position = "";
+    },
   );
-  glide.onfinish = glide.oncancel = () => {
-    shell.style.position = "";
-  };
 }
