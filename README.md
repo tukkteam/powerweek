@@ -47,7 +47,7 @@ A module is one folder: what it stores, which changes it accepts and how it draw
 | -------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | ![Choosing modules on a blank plan](docs/images/modules-welcome.png) | ![A card dragged to another place on the panel](docs/images/modules-arrange.png) |
 
-![Giving Training the name "Gym" and another colour, with its own card showing each choice; and a phone where Habits is "Mis rutinas", in violet](docs/images/modules-look.png)
+![Giving Training the name "Gym", another colour and a background, with its own card showing each choice; and a phone where every card has its own background](docs/images/modules-look.png)
 
 Every change arrives with a **Change Receipt** (what was added, changed, moved or removed) and one-tap **Undo**. The **Week Pulse**, seven bars as tall as each day is busy, keeps the whole week in view, and the **Day Bar** shows the day itself filling up from morning to midnight.
 
