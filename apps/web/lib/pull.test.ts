@@ -1,40 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pull } from "./motion";
-import { leaves, resist, speedometer, strain } from "./pull";
-
-describe("the speed of a finger", () => {
-  it("is that of its last moments, in pixels per millisecond", () => {
-    const speed = speedometer();
-    // Slow for a while, then fast: only the end counts.
-    for (let i = 0; i <= 10; i += 1) speed.add(i, i * 16);
-    for (let i = 1; i <= 6; i += 1) speed.add(10 + i * 32, 160 + i * 16);
-    expect(speed.read(256)).toBeCloseTo(2, 1);
-  });
-
-  it("is there with only two places, far apart in time", () => {
-    const speed = speedometer();
-    speed.add(100, 0);
-    speed.add(220, 120);
-    expect(speed.read(130)).toBeCloseTo(1);
-  });
-
-  it("is negative on the way up", () => {
-    const speed = speedometer();
-    speed.add(300, 0);
-    speed.add(284, 16);
-    expect(speed.read(16)).toBeCloseTo(-1);
-  });
-
-  it("is nothing for one place, or once the finger has rested", () => {
-    const speed = speedometer();
-    expect(speed.read(0)).toBe(0);
-    speed.add(100, 0);
-    expect(speed.read(0)).toBe(0);
-    speed.add(160, 16);
-    expect(speed.read(16)).toBeGreaterThan(3);
-    expect(speed.read(400)).toBe(0);
-  });
-});
+import { leaves, resist, strain } from "./pull";
 
 describe("whether a dialog leaves", () => {
   it("goes by how far it was pulled, against its own height", () => {

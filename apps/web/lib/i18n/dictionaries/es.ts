@@ -217,6 +217,9 @@ export const es = {
       "Espacio o Intro para seleccionar la tarjeta. Seleccionada, las flechas la mueven y, con Mayúsculas, cambian su tamaño; Inicio la lleva arriba del todo y Fin, al final. Espacio o Intro para dejarla, Escape para volver atrás.",
     grab: (name: string) => `Mover ${name}`,
     cell: (column: number, row: number) => `columna ${column}, fila ${row}`,
+    position: (place: number, of: number) => `posición ${place} de ${of}`,
+    orderHint:
+      "Espacio o Intro para coger el módulo. Ya en la mano, las flechas lo mueven; Inicio lo lleva al principio y Fin, al final. Espacio o Intro para dejarlo, Escape para volver atrás.",
     resize: (name: string) => `Cambiar el tamaño de ${name}`,
     announce: {
       picked: (name: string, cell: string) => `Has cogido ${name}. Está en la ${cell}.`,

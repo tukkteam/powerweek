@@ -1,9 +1,11 @@
 import type { Page } from "@playwright/test";
 import {
+  atRest,
   cardBoxes,
   cardOrder,
   expect,
   frameOf,
+  inHand,
   resizeCard,
   startWith,
   test,
@@ -111,6 +113,29 @@ test.describe("the panel, arranged in place", () => {
     await expect.poll(() => cardBoxes(page)).toEqual(moved);
   });
 
+  test("keeps in sight a card that the keys take out of the window", async ({ app: page }) => {
+    await startWith(page, ["Notas", "Agenda", "Comidas"]);
+    /** The page has stopped with all of the card between the header and the dock. */
+    const inSight = async () => {
+      const at = () => page.evaluate(() => scrollY);
+      const was = await at();
+      await page.waitForTimeout(100);
+      const { y, height } = (await page.locator("#module-notes").boundingBox())!;
+      return (await at()) === was && y >= 64 && y + height <= page.viewportSize()!.height - 104;
+    };
+    await frameOf(page, "Notas").focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("End");
+    await expect.poll(inSight).toBe(true);
+    await page.keyboard.press("Home");
+    await expect.poll(inSight).toBe(true);
+    // Back before the page has got there: it turns round too, though the card is in sight still.
+    await page.evaluate(() => scrollBy(0, -150));
+    await page.keyboard.press("End");
+    await page.keyboard.press("Home");
+    await expect.poll(inSight).toBe(true);
+  });
+
   test("Escape puts back what the keys moved, then lets go", async ({ app: page }) => {
     await startWith(page, ["Agenda", "Notas"]);
     const start = await cardBoxes(page);
@@ -199,6 +224,21 @@ test.describe("the panel, arranged in place", () => {
     await page.mouse.move(grab.x + 20, notes.y + notes.height + 60, { steps: 12 });
     await page.mouse.up();
     await expect.poll(() => cardOrder(page)).toEqual(["notes", "agenda"]);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // Nor when the drag is called off with the mouse still over it.
+    await atRest(page);
+    await add.scrollIntoViewIfNeeded();
+    const again = (await add.boundingBox())!;
+    const middle = { x: again.x + 20, y: again.y + again.height / 2 };
+    await page.mouse.move(middle.x, middle.y);
+    await page.mouse.down();
+    await page.mouse.move(middle.x, middle.y + 24, { steps: 4 });
+    await page.mouse.move(middle.x, middle.y, { steps: 4 });
+    expect(await inHand(page)).toBe(true);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await atRest(page);
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
