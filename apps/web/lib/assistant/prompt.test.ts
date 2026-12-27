@@ -63,6 +63,13 @@ describe("assistant prompt", () => {
     );
   });
 
+  it("says in plain words what every tone and background is, so that a request finds it", () => {
+    const [system] = buildMessages({ ...at, lang: "es", doc: blank }, "x");
+    const rule = system!.content.split("\n").find((line) => line.includes("How a module looks"));
+    for (const name of [...TONES, ...BACKGROUNDS])
+      expect(rule).toMatch(new RegExp(`\\b${name}\\b`));
+  });
+
   it("sends the move library only while Training is on screen", () => {
     const [withTraining] = buildMessages({ ...at, lang: "es", doc: blank }, "x");
     const [without] = buildMessages({ ...at, lang: "es", doc: kernel.empty(["agenda"]) }, "x");
