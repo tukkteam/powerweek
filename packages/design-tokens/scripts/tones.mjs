@@ -6,7 +6,10 @@
  *   1. read as text on bg, surface and surface-raised (WCAG 4.5:1 or more);
  *   2. carry text in the bg colour when used as a fill (4.5:1 or more);
  *   3. stay apart from every other tone: OKLab ΔE×100 of 8 or more under simulated
- *      protanopia and deuteranopia, and 15 or more for full colour vision.
+ *      protanopia and deuteranopia, and 15 or more for full colour vision;
+ *   4. leave a card readable, plain or with this tone behind it: with all of its wash there, every
+ *      text on the card at 4.5:1 or more and the ring of a tick at 3:1 or more, and the same
+ *      inside a box of the card.
  *
  * The thresholds and the simulation (Machado, Oliveira and Fernandes 2009, severity 1) are the
  * ones commonly used to validate categorical palettes. Pairs listed in KNOWN are accepted
@@ -14,11 +17,11 @@
  *
  *   node scripts/tones.mjs    exit 1 when a tone breaks a rule
  */
-import { readFileSync } from "node:fs";
-
-const tokens = JSON.parse(readFileSync(new URL("../tokens.json", import.meta.url), "utf8"));
+import { colours, contrast, over, resolve, themes, tint, toLinear } from "./colour.mjs";
 
 const TEXT_MIN = 4.5;
+/** For what is not text but has to be seen: the edge of a control (WCAG 1.4.11). */
+const MARK_MIN = 3;
 const CVD_MIN = 8;
 const NORMAL_MIN = 15;
 
@@ -40,21 +43,6 @@ const MACHADO = {
     [0.280085, 0.672501, 0.047413],
     [-0.01182, 0.04294, 0.968881],
   ],
-};
-
-const toLinear = (hex) =>
-  [0, 2, 4]
-    .map((i) => parseInt(hex.replace(/^#/, "").slice(i, i + 2), 16) / 255)
-    .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-
-const luminance = (hex) => {
-  const [r, g, b] = toLinear(hex);
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-};
-
-const contrast = (a, b) => {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
 };
 
 const oklab = ([r, g, b]) => {
@@ -83,17 +71,10 @@ const distance = (a, b, kind) => {
   return 100 * Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
 };
 
-const colours = new Map(tokens.color.tokens.map((token) => [token.name, token.value]));
-const resolve = (name, theme) => {
-  const value = colours.get(name)?.[theme];
-  const alias = /^\{([^}]+)\}$/.exec(value ?? "");
-  return alias ? resolve(alias[1], theme) : value;
-};
-
 const tones = [...colours.keys()].filter((name) => name.startsWith("tone-"));
 const problems = [];
 
-for (const theme of tokens.color.themes.map((entry) => entry.id)) {
+for (const theme of themes) {
   const bg = resolve("bg", theme);
   for (const tone of tones) {
     const hex = resolve(tone, theme);
@@ -107,6 +88,29 @@ for (const theme of tokens.color.themes.map((entry) => entry.id)) {
     const under = contrast(bg, hex);
     if (under < TEXT_MIN)
       problems.push(`${theme}: bg text on ${tone} is ${under.toFixed(2)}:1, under ${TEXT_MIN}:1`);
+
+    // A plain card, one with this tone behind it, at its strongest, and a box on either.
+    const surface = resolve("surface", theme);
+    const grounds = {
+      "a quiet meal": resolve("quiet-meal", theme),
+      "a plain card": surface,
+      "its own wash": over(hex, surface, tint(tone.replace("tone-", "wash-"), theme)),
+      "a box": over(hex, surface, tint("tint-box", theme)),
+    };
+    for (const [where, ground] of Object.entries(grounds)) {
+      for (const text of ["ink", "ink-muted", tone]) {
+        const ratio = contrast(resolve(text, theme), ground);
+        if (ratio < TEXT_MIN)
+          problems.push(
+            `${theme}: ${text} on ${where} (${tone}) is ${ratio.toFixed(2)}:1, under ${TEXT_MIN}:1`,
+          );
+      }
+      const ring = contrast(over(hex, ground, tint("tint-mark", theme)), ground);
+      if (ring < MARK_MIN)
+        problems.push(
+          `${theme}: the ring of a tick on ${where} (${tone}) is ${ring.toFixed(2)}:1, under ${MARK_MIN}:1`,
+        );
+    }
   }
 
   const known = KNOWN[theme] ?? [];
@@ -134,4 +138,6 @@ if (problems.length > 0) {
   );
   process.exit(1);
 }
-console.log(`Module tones: ${tones.length} tones pass contrast and separation in every theme.`);
+console.log(
+  `Module tones: ${tones.length} tones pass contrast, separation and as a card's background in every theme.`,
+);

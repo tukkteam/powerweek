@@ -35,7 +35,7 @@ Every operation belongs to a module, or to the screen. Nobody maintains a catalo
 | `layout.add` / `layout.remove` / `layout.move` / `layout.set`            | Put a module on screen, take it off (its data is kept), move it, or set the whole order                                                                    |
 | `layout.place` / `layout.arrange`                                        | Put a module's top left corner in a cell (what is there moves down), or the whole grid                                                                     |
 | `layout.resize`                                                          | A step bigger or smaller (1×1, 2×2, 4×2, 4×4, 4×6, 4×8), or the size closest to some columns and rows, within the range the module allows (by default any) |
-| `look.set` / `look.reset`                                                | Give a module another name, colour or icon, or give back what it came with. A colour or an icon that is not in the list is refused                         |
+| `look.set` / `look.reset`                                                | Give a module another name, colour, icon or background, or give back what it came with. One that is not in the list is refused                             |
 | `day.clear` / `day.copy`                                                 | Clear a day, or copy it onto other days, in every module on screen or only in some                                                                         |
 
 The names from before modules (`workout.set`, `meal.set`, `meal.pick`, `day.note`…) are still understood.
@@ -62,7 +62,7 @@ The system prompt is composed in three layers:
 - **Each module** (`assistant` in its `module.ts`): what it holds and how its data is laid out, one line per operation with an example, and its own rules. Each module is listed with the name the person sees, so "Comidas" finds its way to `fuel`, and one they renamed with both: `train (the user calls it "Gym", their own name for "Entreno")`.
 - **Reference texts** of the modules on screen only, such as the move library.
 
-The user message says which modules are on screen and in what order, the tone and icon of every module (and how it came, where the person changed it), gives the data of those on screen as JSON (days with nothing are left out) and quotes the request.
+The user message says which modules are on screen and in what order, the tone, icon and background of every module (and how it came, where the person changed it), gives the data of those on screen as JSON (days with nothing are left out) and quotes the request.
 
 ### Linking exercises to illustrations
 

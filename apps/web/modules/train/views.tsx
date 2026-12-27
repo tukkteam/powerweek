@@ -3,6 +3,7 @@
 import { Check, ChevronRight, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { Ahead } from "@/components/app/ahead";
+import { CardSurface } from "@/components/app/card-surface";
 import { EditorDialog, Field, fieldClass } from "@/components/app/editor-dialog";
 import { FitList } from "@/components/app/fit-list";
 import { cardPadding, CellHeader, ModuleCard } from "@/components/app/module-card";
@@ -201,7 +202,7 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
       }}
       className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-full text-[0.9375rem] font-bold transition-colors ${
         compact ? "-my-1.5 -mr-1.5 size-9" : roomy ? "h-11 px-4" : "-my-1 h-9 px-3"
-      } ${done ? "bg-tone text-bg" : "border border-tone/60 text-tone hover:bg-tone/10"}`}
+      } ${done ? "bg-tone text-bg" : "border border-mark text-tone hover:bg-box"}`}
     >
       {done ? (
         <Check
@@ -288,12 +289,9 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
 
   return (
     <>
-      <section
-        className={`flex h-full min-h-0 flex-col overflow-hidden transition-colors ${cardPadding(room)} ${
-          room.bounded
-            ? `rounded-[14px] border bg-surface ${done ? "border-tone/60" : "border-line"}`
-            : ""
-        }`}
+      <CardSurface
+        edge={done ? "border-tone/60" : undefined}
+        className={`flex h-full min-h-0 flex-col overflow-hidden transition-colors ${cardPadding(room)}`}
       >
         {/* The header gives its room to the workout: in a wide card, the module's icon, the
             title and the done switch in words; otherwise the switch beside the label and the
@@ -376,7 +374,7 @@ function TrainCard({ data, t, day, records, dispatch }: CardProps<Train, TrainMe
             </>
           )}
         </div>
-      </section>
+      </CardSurface>
       {editors}
     </>
   );

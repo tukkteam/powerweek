@@ -36,4 +36,4 @@
 
 ## Going back
 
-Vercel can put an earlier build back in seconds, but the plans stay as the newer one saved them, and a build refuses a plan that has something it does not know: the person is asked to reload a page that will not get any newer. So never go back past a release that added to the plan document; fix forward instead. Those releases are the ones with a new `schemaVersion` or a new part of the document (the last one is `looks`, [ADR 0019](adr/0019-a-module-wears-the-look-its-person-gives-it.md)).
+Vercel can put an earlier build back in seconds, but the plans stay as the newer one saved them, and a build refuses a plan that has something it does not know: the person is asked to reload a page that will not get any newer. So never go back past a release that added to the plan document; fix forward instead. Those releases are the ones with a new `schemaVersion` or a new part of the document (the last ones are `looks`, [ADR 0019](adr/0019-a-module-wears-the-look-its-person-gives-it.md), and the `background` in them, [ADR 0020](adr/0020-card-backgrounds.md)).

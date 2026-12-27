@@ -23,3 +23,4 @@ Short records of decisions that shape the codebase: the context, the decision an
 | [0017](0017-meals-next-first.md)                            | Meals leads with the next one; meal times are optional                  | Accepted           |
 | [0018](0018-select-in-place.md)                             | Cards are selected and arranged in place, with no edit mode             | Accepted           |
 | [0019](0019-a-module-wears-the-look-its-person-gives-it.md) | A person gives a module its name, colour and icon, from a checked list  | Accepted           |
+| [0020](0020-card-backgrounds.md)                            | A card can have a background, drawn in its module's own colour          | Accepted           |

@@ -2,7 +2,7 @@ import type { Change, ChangeKind, Doc, Json, Look } from "@tukkteam/modules";
 import { isDayKey } from "@tukkteam/modules/week";
 import type { Dictionary, Locale } from "@/lib/i18n";
 import { kernel } from "@/modules";
-import type { Tone } from "@/modules/palette";
+import type { BackgroundName, Tone } from "@/modules/palette";
 
 const intlLocale: Record<Locale, string> = { es: "es-ES", en: "en-GB" };
 
@@ -63,7 +63,7 @@ export const OP_CLASS: Record<ChangeKind, string> = {
   remove: "text-danger",
 };
 
-/** Where the names, icons and colours the person gave their modules are. */
+/** Where what the person chose of how their modules look is. */
 type Looks = Pick<Doc, "looks">;
 
 /**
@@ -88,9 +88,13 @@ function describeLook(change: Change, name: string, dict: Dictionary): string {
   if (Object.keys(is).length > 1) return t.restyled(name);
   // The new name first: a long line is cut at its end.
   if (is.name && was.name) return t.renamed(is.name, was.name);
-  return is.tone
-    ? t.toned(name, dict.modules.look.tones[is.tone as Tone] ?? is.tone)
-    : t.iconed(name);
+  if (is.tone) return t.toned(name, dict.modules.look.tones[is.tone as Tone] ?? is.tone);
+  if (is.background === null) return t.bare(name);
+  if (is.background) {
+    const { backgrounds } = dict.modules.look;
+    return t.backed(name, backgrounds[is.background as BackgroundName] ?? is.background);
+  }
+  return t.iconed(name);
 }
 
 /**

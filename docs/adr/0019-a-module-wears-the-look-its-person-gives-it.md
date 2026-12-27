@@ -23,4 +23,4 @@ A module comes with a name, a tone and an icon, and for everybody they were the 
 - For the same reason the app cannot go back to a build from before this one once somebody has saved a look: that build could not open their plan. Fix forward ([deployment](../deployment.md#going-back)).
 - A new tone or icon needs no migration. A look with one that a build does not have (a newer one wrote it) is kept as it is and drawn as the module's own.
 - The icons of the list are in the app's bundle whether or not a module uses them.
-- Backgrounds for cards ([#24](https://github.com/tukkteam/powerweek/issues/24)) have their place: one more part of a look, in the same dialog.
+- Backgrounds for cards have their place: one more part of a look, in the same dialog ([0020](0020-card-backgrounds.md)).

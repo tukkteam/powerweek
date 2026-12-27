@@ -92,6 +92,66 @@ test.describe("how a module looks", () => {
     await expect.poll(() => toneOf(page, "habits")).toBe(teal);
   });
 
+  test("puts something behind a card, and takes it away", async ({ app: page }) => {
+    await startWith(page, ["Agenda", "Notas"]);
+    const behind = page.locator("#module-notes [data-drawn]");
+    await openLook(page, "Notas");
+    const dialog = look(page, "Notas");
+    const choice = dialog.getByRole("group", { name: "Fondo" }).getByRole("radio");
+    await expect(choice).toHaveCount(12);
+    await expect(dialog.getByRole("radio", { name: "Ninguno" })).toBeChecked();
+    // Each one as it is seen, in the colour the module has at that moment.
+    const wash = () =>
+      dialog
+        .locator('label [data-drawn="waves"]')
+        .evaluate((node) => getComputedStyle(node).getPropertyValue("--wash"));
+    const sand = await wash();
+    await dialog.getByRole("radio", { name: "Azul" }).check();
+    await expect.poll(wash).not.toBe(sand);
+    await dialog.getByRole("radio", { name: "Ondas" }).check();
+    await expect(dialog.locator('[data-preview] [data-drawn="waves"]')).toBeVisible();
+    await expect(behind).toHaveCount(0);
+
+    const operations = async () => {
+      const saving = page.waitForRequest(/\/rpc\/save_plan/);
+      await dialog.getByRole("button", { name: "Guardar" }).click();
+      const sent = (await saving).postDataJSON().p_operations;
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      return sent;
+    };
+    expect(await operations()).toEqual([
+      { op: "look.set", module: "notes", tone: "blue", background: "waves" },
+    ]);
+    await expect(receipt(page)).toHaveText(/^Notas, con otro aspecto/);
+    await expect(behind).toHaveAttribute("data-drawn", "waves");
+    await page.reload();
+    await expect(behind).toHaveAttribute("data-drawn", "waves");
+    // The whole module is a sheet to read, not a card.
+    await page.getByRole("button", { name: "Abrir Notas entero" }).click();
+    await expect(page.getByRole("dialog", { name: "Notas, entero" })).toBeVisible();
+    await expect(page.locator("dialog [data-drawn]")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // Another one, by itself, and none: each a change that can be undone.
+    await openLook(page, "Notas");
+    await dialog.getByRole("radio", { name: "Puntos" }).check();
+    expect(await operations()).toEqual([{ op: "look.set", module: "notes", background: "dots" }]);
+    await expect(receipt(page)).toHaveText(/^Notas, con el fondo «Puntos»/);
+    // The card is still in hand, with its bar.
+    await page.getByRole("button", { name: "Cambiar el aspecto de Notas" }).click();
+    await dialog.getByRole("radio", { name: "Ninguno" }).check();
+    expect(await operations()).toEqual([{ op: "look.set", module: "notes", background: null }]);
+    await expect(receipt(page)).toHaveText(/^Notas, sin fondo/);
+    await expect(behind).toHaveCount(0);
+    await page.getByRole("button", { name: "Deshacer" }).click();
+    await expect(behind).toHaveAttribute("data-drawn", "dots");
+
+    // Asked for more contrast, a card is plain, with its colour on its edge.
+    await page.emulateMedia({ contrast: "more" });
+    await expect(behind).toBeHidden();
+  });
+
   test("two modules never share a name", async ({ app: page }) => {
     await startWith(page, ["Agenda", "Notas"]);
     await openLook(page, "Notas");

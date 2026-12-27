@@ -4,6 +4,7 @@
 [data-theme="dark"] {
   color-scheme: dark;
   --bg: #0b0b0c;
+  --quiet-meal: var(--bg);
   --surface: #151517;
   --surface-raised: #1e1e21;
   --line: #2c2c31;
@@ -17,11 +18,22 @@
   --tone-volt: var(--volt-ink);
   --tone-orange: #ff9150;
   --tone-sand: #ffdfb4;
-  --tone-violet: #bd58ff;
+  --tone-violet: #bf61ff;
   --tone-rose: #ff53a8;
   --tone-teal: #36f2ff;
   --danger: #ff6b6b;
   --focus: #d4ff3a;
+  --tint-box: 10%;
+  --tint-box-soft: 5%;
+  --tint-edge: 30%;
+  --tint-mark: 80%;
+  --wash-blue: 22%;
+  --wash-volt: 16.5%;
+  --wash-orange: 20%;
+  --wash-sand: 16.5%;
+  --wash-violet: 16%;
+  --wash-rose: 20%;
+  --wash-teal: 18%;
   --shadow-float: 0 16px 48px rgba(0, 0, 0, 0.55);
   --glow-volt: 0 0 0 8px rgba(212, 255, 58, 0.16);
 }
@@ -29,6 +41,7 @@
 [data-theme="light"] {
   color-scheme: light;
   --bg: #f2f0e9;
+  --quiet-meal: #fffefb;
   --surface: #fbfaf6;
   --surface-raised: #ffffff;
   --line: #ddd9ce;
@@ -40,13 +53,20 @@
   --volt-ink: #4c6e00;
   --tone-blue: #2a56d6;
   --tone-volt: var(--volt-ink);
-  --tone-orange: #b8430a;
+  --tone-orange: #af400a;
   --tone-sand: #4d3202;
   --tone-violet: #370088;
   --tone-rose: #830051;
-  --tone-teal: #00768b;
+  --tone-teal: #016e81;
   --danger: #c92a2a;
   --focus: #121213;
+  --wash-blue: 15%;
+  --wash-volt: 16%;
+  --wash-orange: 15%;
+  --wash-sand: 15%;
+  --wash-violet: 14%;
+  --wash-rose: 15%;
+  --wash-teal: 15%;
   --shadow-float: 0 16px 40px rgba(18, 18, 19, 0.14);
   --glow-volt: 0 0 0 8px rgba(76, 110, 0, 0.16);
 }
@@ -55,6 +75,7 @@
   [data-theme="system"] {
     color-scheme: light;
     --bg: #f2f0e9;
+    --quiet-meal: #fffefb;
     --surface: #fbfaf6;
     --surface-raised: #ffffff;
     --line: #ddd9ce;
@@ -66,13 +87,20 @@
     --volt-ink: #4c6e00;
     --tone-blue: #2a56d6;
     --tone-volt: var(--volt-ink);
-    --tone-orange: #b8430a;
+    --tone-orange: #af400a;
     --tone-sand: #4d3202;
     --tone-violet: #370088;
     --tone-rose: #830051;
-    --tone-teal: #00768b;
+    --tone-teal: #016e81;
     --danger: #c92a2a;
     --focus: #121213;
+    --wash-blue: 15%;
+    --wash-volt: 16%;
+    --wash-orange: 15%;
+    --wash-sand: 15%;
+    --wash-violet: 14%;
+    --wash-rose: 15%;
+    --wash-teal: 15%;
     --shadow-float: 0 16px 40px rgba(18, 18, 19, 0.14);
     --glow-volt: 0 0 0 8px rgba(76, 110, 0, 0.16);
   }

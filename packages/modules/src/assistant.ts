@@ -120,8 +120,11 @@ export function userPrompt<M extends AnyModule>(
   const looks = kernel.modules.map(({ id }) => {
     const [is, came] = [kernel.look(id, doc), kernel.look(id)];
     const own = is.tone !== came.tone || is.icon !== came.icon;
+    const behind = is.background ? `${is.background} background` : "no background";
     // Without how it came, a model asked to put it back cannot tell that there is anything to do.
-    return `${id} ${is.tone}, ${is.icon}${own ? ` (it came ${came.tone}, ${came.icon})` : ""}`;
+    return `${id} ${is.tone}, ${is.icon}${kernel.palette.backgrounds.length > 0 ? `, ${behind}` : ""}${
+      own ? ` (it came ${came.tone}, ${came.icon})` : ""
+    }`;
   });
   return [
     args.header,
@@ -132,7 +135,7 @@ export function userPrompt<M extends AnyModule>(
         (id) => kernel.sizesOf(id),
       ) || "none"
     }.${hidden.length ? ` Not on screen: ${ids(hidden)}.` : ""}`,
-    kernel.palette.tones.length > 0 ? `Tone and icon of each module: ${looks.join("; ")}.` : "",
+    kernel.palette.tones.length > 0 ? `How each module looks: ${looks.join("; ")}.` : "",
     `Current plan as json:\n${JSON.stringify(plan)}`,
     `Request from the user: ${JSON.stringify(args.input)}`,
     "Respond with the json object only.",

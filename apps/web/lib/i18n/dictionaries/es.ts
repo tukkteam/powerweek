@@ -1,6 +1,6 @@
 import type { ChangeKind, RejectionReason } from "@tukkteam/modules";
 import type { DayKey } from "@tukkteam/modules/week";
-import type { IconName, Tone } from "@/modules/palette";
+import type { BackgroundName, IconName, Tone } from "@/modules/palette";
 import { plural } from "../plural";
 
 export const es = {
@@ -245,6 +245,7 @@ export const es = {
       of: (name: string) => `Cambiar el aspecto de ${name}`,
       name: "Nombre",
       tone: "Color",
+      background: "Fondo",
       icon: "Icono",
       restore: "Restaurar",
       taken: "Ese nombre ya es de otro módulo.",
@@ -257,6 +258,20 @@ export const es = {
         blue: "Azul",
         violet: "Violeta",
       } satisfies Record<Tone, string>,
+      backgrounds: {
+        none: "Ninguno",
+        tint: "Tinte",
+        halo: "Halo",
+        aurora: "Aurora",
+        horizon: "Horizonte",
+        stripes: "Franjas",
+        dots: "Puntos",
+        grid: "Cuadrícula",
+        capsules: "Cápsulas",
+        track: "Pista",
+        relief: "Relieve",
+        waves: "Ondas",
+      } satisfies Record<BackgroundName | "none", string>,
       icons: {
         "calendar-clock": "Calendario con reloj",
         "calendar-days": "Calendario",
@@ -340,6 +355,8 @@ export const es = {
       renamed: (is: string, was: string) => `${is}, antes ${was}`,
       toned: (name: string, tone: string) => `${name}, en ${tone.toLowerCase()}`,
       iconed: (name: string) => `${name}, con otro icono`,
+      backed: (name: string, background: string) => `${name}, con el fondo «${background}»`,
+      bare: (name: string) => `${name}, sin fondo`,
       restyled: (name: string) => `${name}, con otro aspecto`,
       restored: (name: string) => `${name}, como venía`,
     },

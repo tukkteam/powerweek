@@ -69,10 +69,10 @@ The document is an envelope of modules ([ADR 0010](adr/0010-modules.md)):
     },
     "notes": { "v": 1, "data": { "days": { "sat": "Rest day" } } },
   },
-  // How the person sees a module, only where it differs from how it comes. Optional. See ADR 0019.
+  // How the person sees a module, only where it differs from how it comes. Optional. See ADR 0019 and 0020.
   "looks": {
     "train": { "name": "Gym" },
-    "notes": { "tone": "rose", "icon": "book-open" },
+    "notes": { "tone": "rose", "icon": "book-open", "background": "waves" },
   },
 }
 ```
@@ -83,7 +83,7 @@ The document is an envelope of modules ([ADR 0010](adr/0010-modules.md)):
 
 **Plans from before the grid** have `schemaVersion: 2` and `layout` as a list of ids in order. The kernel reads that list as one column in the same order, each module full width at its own height, and the plan is saved as version 3 with its next change; from then on an app from before the grid cannot overwrite it and asks for a reload instead. Boxes that overlap or leave the grid are put right on reading, moving down what overlaps. A version 1 plan that does not validate whole is not upgraded piece by piece: the app reports that it cannot read it and saves nothing.
 
-**Looks.** A name of up to 24 characters that no other module has, one of the app's tones and one of its icons ([`modules/palette.ts`](../apps/web/modules/palette.ts)). The database checks the length of the name and that the other two are shaped like a name; the kernel checks the rest when they are chosen. A tone or an icon a build does not have is kept and shown as the module's own.
+**Looks.** A name of up to 24 characters that no other module has, one of the app's tones, one of its icons and one of its backgrounds ([`modules/palette.ts`](../apps/web/modules/palette.ts)); no `background` is a plain card. The database checks the length of the name and that the other three are shaped like a name; the kernel checks the rest when they are chosen. A tone or an icon a build does not have is kept and shown as the module's own, and a background, as none.
 
 **Agenda.** Up to 40 items per day, titles up to 140 characters; timed items are sorted by time, untimed ones keep their order at the end.
 

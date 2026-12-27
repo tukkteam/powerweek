@@ -41,37 +41,72 @@ Every text pair passes WCAG AA in both themes; the palette was checked with a co
 
 ## Signature components
 
-| Component      | Where                                               | Notes                                                                                                                                                                                                |
-| -------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Week Pulse     | `components/app/week-pulse.tsx`                     | Seven capsules, Monday first, length = day load; today in volt; pulses while listening. Phones: a row above the day. Desktop: a column beside the Day Bar, same height, so tall days stay balanced   |
-| Week Stack     | `components/app/week-stack.tsx`                     | The Week Pulse split by module: what each module on screen plans, stacked in each capsule in its tone                                                                                                |
-| Day Bar        | `components/app/day-bar.tsx`                        | The day as one progress bar (06:00–24:00): a volt rail fills with the clock; any module places blocks and markers on it                                                                              |
-| Agenda bars    | `modules/agenda/views.tsx`                          | Timed items are progress bars from start to end with a status (Ahora, En 2 h, Hecho); untimed items keep a round tick                                                                                |
-| Meal capsules  | `modules/fuel/day.tsx`                              | Every meal is the same capsule, its name, dish and tick in the same columns. The next one is lit in the full tone; ticked, its light travels to the one after. Dashed: nothing decided               |
-| Training board | `modules/train/views.tsx`, `exercise-sheet.tsx`     | Muscle map + one illustrated tile per exercise, sets drawn as volt pills, one "workout done" button. No per-exercise ticks                                                                           |
-| Move art       | `modules/train/move-art.tsx`                        | Exercise line drawings used as CSS masks, so they paint in the current colour. Animated: frames 1 → 2 → 3 → 2 with cross-fades                                                                       |
-| Muscle map     | `modules/train/muscle-map.tsx`                      | Low-poly front and back figures; muscles glow in four steps of volt by training volume                                                                                                               |
-| Week board     | `components/app/week-view.tsx`                      | One big box per day with one box per module inside, in fixed columns. Hover or press and hold to peek                                                                                                |
-| Panel          | `components/app/panel.tsx`                          | The cards, always live and always in reach. A click on an empty part selects one: its edge lights up, with a bar (open, look, take off) and a corner to pull. Drag to move; each change saves itself |
-| Module desk    | `components/app/module-desk.tsx`                    | The welcome for a blank screen: tiles that tremble, tap to add, move by hand or with the keys, "Start" saves                                                                                         |
-| Module look    | `components/app/look-dialog.tsx`                    | A module's name, one of seven colours and one of 56 icons, with its real card above, wearing every choice as it is made. Saved as one change                                                         |
-| Module card    | `components/app/module-card.tsx`, `module-slot.tsx` | The chrome module cards share, and the slot that gives a module its tone and contains its failures                                                                                                   |
-| Voice Dock     | `components/app/voice-dock.tsx`                     | The one primary input per screen: orb + field; states idle, listening, thinking                                                                                                                      |
-| Change Receipt | `components/app/change-receipt.tsx`                 | `+` added, `~` changed, `→` moved, `−` removed; Undo; auto-dismiss unless hovered or focused                                                                                                         |
+| Component      | Where                                                       | Notes                                                                                                                                                                                                |
+| -------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Week Pulse     | `components/app/week-pulse.tsx`                             | Seven capsules, Monday first, length = day load; today in volt; pulses while listening. Phones: a row above the day. Desktop: a column beside the Day Bar, same height, so tall days stay balanced   |
+| Week Stack     | `components/app/week-stack.tsx`                             | The Week Pulse split by module: what each module on screen plans, stacked in each capsule in its tone                                                                                                |
+| Day Bar        | `components/app/day-bar.tsx`                                | The day as one progress bar (06:00–24:00): a volt rail fills with the clock; any module places blocks and markers on it                                                                              |
+| Agenda bars    | `modules/agenda/views.tsx`                                  | Timed items are progress bars from start to end with a status (Ahora, En 2 h, Hecho); untimed items keep a round tick                                                                                |
+| Meal capsules  | `modules/fuel/day.tsx`                                      | Every meal is the same capsule, its name, dish and tick in the same columns. The next one is lit in the full tone; ticked, its light travels to the one after. Dashed: nothing decided               |
+| Training board | `modules/train/views.tsx`, `exercise-sheet.tsx`             | Muscle map + one illustrated tile per exercise, sets drawn as volt pills, one "workout done" button. No per-exercise ticks                                                                           |
+| Move art       | `modules/train/move-art.tsx`                                | Exercise line drawings used as CSS masks, so they paint in the current colour. Animated: frames 1 → 2 → 3 → 2 with cross-fades                                                                       |
+| Muscle map     | `modules/train/muscle-map.tsx`                              | Low-poly front and back figures; muscles glow in four steps of volt by training volume                                                                                                               |
+| Week board     | `components/app/week-view.tsx`                              | One big box per day with one box per module inside, in fixed columns. Hover or press and hold to peek                                                                                                |
+| Panel          | `components/app/panel.tsx`                                  | The cards, always live and always in reach. A click on an empty part selects one: its edge lights up, with a bar (open, look, take off) and a corner to pull. Drag to move; each change saves itself |
+| Module desk    | `components/app/module-desk.tsx`                            | The welcome for a blank screen: tiles that tremble, tap to add, move by hand or with the keys, "Start" saves                                                                                         |
+| Module look    | `components/app/look-dialog.tsx`                            | A module's name, one of seven colours, one of eleven backgrounds or none, and one of 56 icons, with its real card above, wearing every choice as it is made. Saved as one change                     |
+| Module card    | `components/app/module-card.tsx`, `module-slot.tsx`         | The chrome module cards share, and the slot that gives a module its tone and contains its failures                                                                                                   |
+| Card surface   | `components/app/card-surface.tsx`, `modules/background.tsx` | What every card stands on: its ground, its edge and what its person put behind it                                                                                                                    |
+| Voice Dock     | `components/app/voice-dock.tsx`                             | The one primary input per screen: orb + field; states idle, listening, thinking                                                                                                                      |
+| Change Receipt | `components/app/change-receipt.tsx`                         | `+` added, `~` changed, `→` moved, `−` removed; Undo; auto-dismiss unless hovered or focused                                                                                                         |
 
 ### Module tones
 
-Every module keeps one colour everywhere. A module names a **tone** and the host sets it on the element that wraps the module (`toneStyle` in [`modules/look.tsx`](../apps/web/modules/look.tsx)); inside, views never name a colour: they write `text-tone`, `bg-tone`, `bg-tone/15`. That is what lets a new module, or a person, pick a colour without touching a view. The tone a module names is only the one it comes with: each person can choose another of the seven, another icon and another name ([ADR 0019](adr/0019-a-module-wears-the-look-its-person-gives-it.md)).
+Every module keeps one colour everywhere. A module names a **tone** and the host sets it on the element that wraps the module (`toneStyle` in [`modules/look.tsx`](../apps/web/modules/look.tsx)); inside, views never name a colour: they write `text-tone`, `bg-tone`, `bg-tone/15`. That is what lets a new module, or a person, pick a colour without touching a view. The tone a module names is only the one it comes with: each person can choose another of the seven, another icon and another name ([ADR 0019](adr/0019-a-module-wears-the-look-its-person-gives-it.md)), and something behind its card ([Card backgrounds](#card-backgrounds)).
 
-There are seven tones: `blue` (Agenda), `volt` (Training, the brand colour), `orange` (Meals), `sand` (Notes), `teal` (Habits), `violet` and `rose`. Each is a pair of colours, Night and Day. Boxes use a 7 % tint of the tone as ground and a 30 % edge; bars and fills use the full tone.
+There are seven tones: `blue` (Agenda), `volt` (Training, the brand colour), `orange` (Meals), `sand` (Notes), `teal` (Habits), `violet` and `rose`. Each is a pair of colours, Night and Day. A box with text in it is a tint of the tone (`bg-box`, `bg-box-soft`), the ring of a tick most of it (`border-mark`), and bars and fills the full tone; how much each takes is in the `tint` tokens.
 
-A tone has three jobs, and [`scripts/tones.mjs`](../packages/design-tokens/scripts/tones.mjs) checks all three on every build:
+A tone has four jobs, and [`scripts/tones.mjs`](../packages/design-tokens/scripts/tones.mjs) checks them all on every build:
 
 - **Text:** at least 4.5:1 on `bg`, `surface` and `surface-raised`.
 - **Fill:** at least 4.5:1 under text in the `bg` colour.
 - **Next to another tone:** every pair stays apart for people with red-green colour blindness (OKLab ΔE×100 of 8 or more under simulated protanopia and deuteranopia) and for full colour vision (15 or more). That is why there are seven tones and not more: the four added to the brand's three were computed, not picked by eye, and a tone that sits too close to another fails the build.
+- **Behind a card:** with all of its wash there, every text at 4.5:1 or more and the ring of a tick at 3:1 or more, and the same in a box and on a plain card.
 
 One pair is a known exception: by Day, Training (`volt`) and Meals (`orange`) are hard to tell apart with red-green colour blindness (4.6). Both colours predate the check, and changing either is a brand decision. Tones are never the only cue: every module also has an icon and a name.
+
+### Card backgrounds
+
+A card can have one of eleven backgrounds, or none, which is how every module comes ([ADR 0020](adr/0020-card-backgrounds.md)). The browser draws them in the module's own tone, from a few lines each in [`modules/background.tsx`](../apps/web/modules/background.tsx): nothing is downloaded and nothing moves.
+
+| Name       | In the app         | What it is                                                 |
+| ---------- | ------------------ | ---------------------------------------------------------- |
+| `tint`     | Tinte, Tint        | The plain colour, a little less at the foot                |
+| `halo`     | Halo               | A glow from the corner where the name is                   |
+| `aurora`   | Aurora             | Three glows, of its tone and the two next to it            |
+| `horizon`  | Horizonte, Horizon | The light over the edge of a planet, at the foot           |
+| `stripes`  | Franjas, Stripes   | Three bands across, each narrower, as on a sports shirt    |
+| `dots`     | Puntos, Dots       | Dots that grow towards the far corner                      |
+| `grid`     | Cuadrícula, Grid   | Squared paper, fainter away from the top corner            |
+| `capsules` | Cápsulas, Capsules | The Week Pulse, at the foot                                |
+| `track`    | Pista, Track       | The lanes of a running track, taking the bend              |
+| `relief`   | Relieve, Contours  | The contour lines of a map, clearer towards the far corner |
+| `waves`    | Ondas, Waves       | Three waves, one over another, at the foot                 |
+
+**The rule: a background is a shape cut out of the wash.** The wash of a tone is the most of it that can be behind a card and leave its text readable: a token per tone and theme (`wash-*` in `tokens.json`), checked on every build. A drawing takes its colour from `var(--wash)`, all of it or part, and never another colour, so it is right in seven tones, by Night and by Day, without checking each one. Only `aurora` takes two more tones, and `background.test.ts` checks every point of it.
+
+To add one:
+
+1. Its name goes in `BACKGROUNDS` ([`modules/palette.ts`](../apps/web/modules/palette.ts)), and what people read, in both dictionaries (`modules.look.backgrounds`). The types ask for them all.
+2. Its drawing goes in `DRAWN`: a `background` of gradients of the wash, or a `mask` that says which part of it to keep. Measure it in pixels from the foot or a corner, so that it stays the same size while a card is resized, and end it well at any size: repeat it, or let it fade before it runs out.
+3. A few words in the assistant's rule about looks ([`lib/assistant/prompt.ts`](../apps/web/lib/assistant/prompt.ts)) say what it looks like, so that "the map with lines" finds it.
+4. Look at it on the smallest card and on one as wide as a desktop, in both themes: `/es/dev/cards?background=<name>&tone=<tone>` (`pnpm dev`).
+
+It needs no migration: the database checks only that it is shaped like a name.
+
+**What sits on a card.** A box with text in it is `bg-box` (`bg-box-soft` when what it says is over or undecided) and the ring of a tick is `border-mark`. On a card with a background those boxes are opaque, so that no drawing runs through the text. Unlit meal capsules use a neutral ground (`quiet-meal`) with a fine edge in the tone to keep them distinct even on a solid wash. Empty slots keep their dashed edge. Never make text fainter with `opacity`: what is checked is `ink`, `ink-muted` and the tone as they are. [`e2e/app/backgrounds.spec.ts`](../apps/web/e2e/app/backgrounds.spec.ts) measures every text, icon and tick of the five cards against the pixels under it, in both themes.
+
+**More contrast.** For someone who asks their system for more contrast, or uses forced colours, there is no drawing, and the edge of the card takes the whole tone.
 
 ### Bars all the way down
 

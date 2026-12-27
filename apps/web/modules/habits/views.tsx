@@ -423,7 +423,7 @@ function WeekDays({
         <span
           key={key}
           className={`flex flex-col items-center gap-1 rounded-[8px] py-0.5 ${
-            key === current ? "bg-tone/10" : ""
+            key === current ? "bg-box" : ""
           }`}
         >
           {labels ? (
@@ -478,7 +478,7 @@ function WeekBoard({
           <span
             key={key}
             className={`type-label flex h-full items-center justify-center rounded-t-[8px] ${
-              key === day ? "bg-tone/10 text-tone" : "text-ink-muted"
+              key === day ? "bg-box text-tone" : "text-ink-muted"
             }`}
           >
             {t.days[key]}
@@ -545,7 +545,7 @@ function BoardRow({
           key={key}
           aria-hidden="true"
           className={`flex h-full items-center justify-center ${
-            key === day ? `bg-tone/10 ${last ? "rounded-b-[8px]" : ""}` : ""
+            key === day ? `bg-box ${last ? "rounded-b-[8px]" : ""}` : ""
           }`}
         >
           <DayMark
@@ -651,7 +651,7 @@ function Amount({
       role="img"
       aria-label={done ? t.done : t.notDone}
       className={`flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
-        done ? "border-tone bg-tone text-bg" : "border-tone/60"
+        done ? "border-tone bg-tone text-bg" : "border-mark"
       }`}
     >
       {done ? (

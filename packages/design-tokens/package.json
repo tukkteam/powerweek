@@ -7,7 +7,8 @@
   "exports": {
     "./tokens.css": "./tokens.css",
     "./tokens.json": "./tokens.json",
-    "./motion": "./motion.ts"
+    "./motion": "./motion.ts",
+    "./colour": "./scripts/colour.mjs"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
