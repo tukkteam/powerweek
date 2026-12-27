@@ -223,10 +223,16 @@ export function AddButton({ label, onClick }: { label: string; onClick: () => vo
 
 /** The first line of a module's box in the week board: its name and one small fact. */
 export function CellHeader({ title, extra }: { title: string; extra?: ReactNode }) {
+  const { icon } = useLook();
   return (
-    <span className="type-label flex items-center justify-between gap-2 text-tone">
-      <span className="truncate">{title}</span>
-      {extra !== undefined ? <span className="shrink-0 text-ink-muted">{extra}</span> : null}
+    <span className="flex items-center justify-between gap-2 text-tone">
+      <span className="flex min-w-0 items-center gap-2 font-bold">
+        <ModuleIcon name={icon} size={19} className="shrink-0" />
+        <span className="line-clamp-2 [overflow-wrap:anywhere]">{title}</span>
+      </span>
+      {extra !== undefined ? (
+        <span className="type-numeric shrink-0 text-sm text-ink-muted">{extra}</span>
+      ) : null}
     </span>
   );
 }

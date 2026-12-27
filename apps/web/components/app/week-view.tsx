@@ -11,21 +11,16 @@ import {
   type DayKey,
   type DayLoad,
 } from "@tukkteam/modules/week";
-import { ArrowRight, Plus, X } from "lucide-react";
+import { ArrowRight, LayoutGrid, Plus, Rows3, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useApp } from "@/components/app/app-provider";
+import { CardSurface } from "@/components/app/card-surface";
+import { LookProvider } from "@/components/app/look";
 import { ModuleBoundary } from "@/components/app/module-boundary";
 import { ModuleCount } from "@/components/app/module-count";
 import { ModuleDesk } from "@/components/app/module-desk";
+import { glanceOf } from "@/components/app/module-face";
 import { slideTo } from "@/components/app/page-slide";
 import { relationOf, useNowMinutes } from "@/components/app/use-day-clock";
 import { useDialogMotion } from "@/components/app/use-dialog-motion";
@@ -34,9 +29,10 @@ import { WeekStack } from "@/components/app/week-stack";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import { dateRange, dayOfMonth } from "@/lib/format";
+import { reducedMotion } from "@/lib/motion";
 import { kernel } from "@/modules";
 import { loadOf, shownModules, summaries, type Shown } from "@/modules/board";
-import { toneStyle } from "@/modules/look";
+import { ModuleIcon, toneStyle } from "@/modules/look";
 import { viewsOf } from "@/modules/views";
 
 interface Peek {
@@ -60,15 +56,22 @@ function hasDay(entry: Shown, day: DayKey): boolean {
 const HOVER_DELAY = 320;
 
 /**
- * The week as a board: a big box per day, and inside it one box per module on screen, in fixed
- * columns, so each module reads down the week in its own colour. Hover (mouse) or press and
- * hold (touch) a box to see everything in it; click or tap to open the day.
+ * Reading gives each card room to wrap. Overview uses the same glance as a small Today card.
+ * The day button always opens Today. In Overview each filled card opens its detail in place.
  */
 export function WeekView() {
   const { doc, today, dates, selectDay, edit, thinking } = useApp();
   const { lang, dict } = useLocale();
   const router = useRouter();
   const now = useNowMinutes();
+  // A local reading preference. Switching views never edits the plan.
+  const [compact, setCompact] = useState(() => {
+    try {
+      return localStorage.getItem("pw-week-view") === "overview";
+    } catch {
+      return false;
+    }
+  });
   const [peek, setPeek] = useState<Peek | null>(null);
   const hoverTimer = useRef<number | null>(null);
 
@@ -100,7 +103,12 @@ export function WeekView() {
     (day: DayKey, module: string, element: HTMLElement) => {
       clearHover();
       hoverTimer.current = window.setTimeout(() => {
-        setPeek({ day, module, rect: element.getBoundingClientRect(), mode: "hover" });
+        if (element.isConnected)
+          setPeek((current) =>
+            current?.mode === "sheet"
+              ? current
+              : { day, module, rect: element.getBoundingClientRect(), mode: "hover" },
+          );
       }, HOVER_DELAY);
     },
     [clearHover],
@@ -112,10 +120,15 @@ export function WeekView() {
   }, [clearHover]);
 
   useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") endHover();
+    };
+    window.addEventListener("keydown", escape);
     window.addEventListener("scroll", endHover, { passive: true });
     window.addEventListener("resize", endHover);
     return () => {
       clearHover();
+      window.removeEventListener("keydown", escape);
       window.removeEventListener("scroll", endHover);
       window.removeEventListener("resize", endHover);
     };
@@ -139,13 +152,13 @@ export function WeekView() {
     `${dict.days.long[current.day]} ${dayOfMonth(dates[current.day])}`;
 
   return (
-    <div className="flex flex-col gap-8">
-      <section className="grid items-end gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,36rem)]">
+    <div className="flex flex-col gap-6">
+      <section className="grid items-center gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,43%)]">
         <div className="flex flex-col gap-3">
           <p className="type-label text-ink-muted">
             {dict.app.weekEyebrow(isoWeek(today.isoDate), dateRange(dates.mon, dates.sun, lang))}
           </p>
-          <h1 tabIndex={-1} className="type-display outline-none">
+          <h1 tabIndex={-1} className="type-display outline-none max-[360px]:text-[1.875rem]">
             {dict.app.weekTitle}
           </h1>
           <ul className="flex flex-wrap gap-x-4 gap-y-1">
@@ -157,36 +170,72 @@ export function WeekView() {
               </li>
             ))}
           </ul>
-          <p className="type-caption hidden text-ink-muted [@media(hover:none)]:block">
-            {dict.week.peekHint}
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label={dict.week.density}
+              className="flex rounded-full border border-line bg-surface p-1"
+            >
+              {[false, true].map((small) => {
+                const Icon = small ? Rows3 : LayoutGrid;
+                return (
+                  <button
+                    key={String(small)}
+                    type="button"
+                    aria-pressed={compact === small}
+                    onClick={() => {
+                      endHover();
+                      setCompact(small);
+                      try {
+                        localStorage.setItem("pw-week-view", small ? "overview" : "reading");
+                      } catch {
+                        /* The switch also works without storage. */
+                      }
+                    }}
+                    className="flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-bold text-ink-muted transition-colors hover:text-ink aria-pressed:bg-ink aria-pressed:text-bg"
+                  >
+                    <Icon aria-hidden="true" size={16} />
+                    {small ? dict.week.overview : dict.week.reading}
+                  </button>
+                );
+              })}
+            </div>
+            {!compact ? (
+              <p className="type-caption hidden text-ink-muted [@media(hover:none)]:block">
+                {dict.week.peekHint}
+              </p>
+            ) : null}
+          </div>
         </div>
-        <WeekStack
-          shown={shown}
-          byDay={byDay}
-          loads={loads}
-          todayKey={today.dayKey}
-          onSelect={(day) =>
-            document
-              .getElementById(`day-${day}`)
-              ?.scrollIntoView({ behavior: "smooth", block: "start" })
-          }
-        />
+        <div className={compact ? "hidden lg:block" : ""}>
+          <WeekStack
+            shown={shown}
+            byDay={byDay}
+            loads={loads}
+            todayKey={today.dayKey}
+            onSelect={(day) =>
+              document
+                .getElementById(`day-${day}`)
+                ?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" })
+            }
+          />
+        </div>
       </section>
 
-      <ol className="flex flex-col gap-3">
+      <ol
+        className={
+          compact ? "-mt-2 flex flex-col gap-1.5 max-[360px]:-mx-3 sm:gap-2" : "flex flex-col gap-7"
+        }
+      >
         {DAY_KEYS.map((day) => {
           const relation = relationOf(day, today.dayKey);
-          const progress =
-            relation === "past"
-              ? 1
-              : relation === "future" || now === null
-                ? 0
-                : position(now, DEFAULT_WINDOW);
+          const progress = relation === "today" && now !== null ? position(now, DEFAULT_WINDOW) : 0;
           return (
             <DayRow
               key={day}
               dayKey={day}
+              compact={compact}
+              now={now}
               columns={byDay[day].filter((entry) => viewsOf(entry.module.id)?.WeekCell)}
               load={loads[day]}
               date={dates[day]}
@@ -229,8 +278,12 @@ function DayPeek({ entry, dayKey, title }: { entry: Shown; dayKey: DayKey; title
   const { lang, dict } = useLocale();
   const Peek = viewsOf(entry.module.id)?.Peek;
   return (
-    <div className="flex flex-col gap-3" style={toneStyle(entry.look.tone)}>
-      <p className="type-label text-tone">
+    <div
+      className="flex flex-col gap-3 [overflow-wrap:anywhere]"
+      style={toneStyle(entry.look.tone)}
+    >
+      <p className="flex items-center gap-2 font-bold text-tone">
+        <ModuleIcon name={entry.look.icon} className="shrink-0" size={19} />
         {entry.t.name} · {title}
       </p>
       {Peek ? (
@@ -255,6 +308,8 @@ function DayPeek({ entry, dayKey, title }: { entry: Shown; dayKey: DayKey; title
 function DayRow({
   dayKey,
   columns,
+  compact,
+  now,
   load,
   date,
   isToday,
@@ -266,6 +321,8 @@ function DayRow({
 }: {
   dayKey: DayKey;
   columns: readonly Shown[];
+  compact: boolean;
+  now: number | null;
   load: DayLoad;
   date: string;
   isToday: boolean;
@@ -280,92 +337,109 @@ function DayRow({
   const name = dict.days.long[dayKey];
   const filled = columns.map((entry) => hasDay(entry, dayKey));
   const empty = load.count === 0 && !filled.some(Boolean);
-  // Each module keeps the same column down the week, as wide as it asked for.
-  const template = columns
-    .map((entry) => `minmax(0, ${viewsOf(entry.module.id)?.weekWeight ?? 3}fr)`)
-    .join(" ");
-
   return (
     <li id={`day-${dayKey}`} className="scroll-mt-24">
       <article
         aria-label={name}
-        className={`grid grid-cols-[minmax(0,1fr)] gap-3 rounded-[20px] border p-3 sm:p-4 lg:grid-cols-[10.5rem_minmax(0,1fr)] lg:gap-4 ${
-          isToday ? "border-volt-ink bg-surface-raised" : "border-line bg-surface"
-        }`}
+        data-week={compact ? "summary" : "reading"}
+        className={
+          compact
+            ? "grid grid-cols-[2.75rem_minmax(0,1fr)] items-stretch gap-1 sm:grid-cols-[5.5rem_minmax(0,1fr)] sm:gap-3"
+            : "flex flex-col gap-2"
+        }
       >
         <button
           type="button"
           onClick={onOpen}
+          aria-current={isToday ? "date" : undefined}
           aria-label={`${dict.week.openDay}: ${name}`}
-          className="flex items-center justify-between gap-4 rounded-[12px] text-left lg:flex-col lg:items-stretch lg:justify-between lg:py-1"
+          className={`group flex min-h-11 items-center rounded-xl text-left ${compact ? "flex-col justify-center gap-1 hover:bg-surface" : "gap-3"} ${isToday ? "text-volt-ink" : ""}`}
         >
-          <span className="flex items-baseline gap-2.5 lg:flex-col lg:gap-1">
-            <span
-              className={`font-display stretch-wide text-[1.375rem] leading-none font-black uppercase lg:text-[1.1875rem] ${
-                isToday ? "text-volt-ink" : ""
-              }`}
-            >
-              {name}
-            </span>
-            <span className={`type-numeric ${isToday ? "text-volt-ink" : "text-ink-muted"}`}>
-              {dayOfMonth(date)}
-              {isToday ? ` · ${dict.app.navToday}` : ""}
-            </span>
+          <span
+            className={
+              compact
+                ? "type-label"
+                : "font-display stretch-wide text-xl leading-none font-black uppercase sm:text-2xl"
+            }
+          >
+            {compact ? dict.days.short[dayKey] : name}
           </span>
-          <span className="flex w-24 min-w-6 flex-col gap-2 lg:w-full">
-            <span aria-hidden="true" className="block h-1.5 overflow-hidden rounded-full bg-ink/10">
+          <span
+            className={`type-numeric ${compact ? "text-xl" : "text-lg"} ${isToday ? "" : "text-ink-muted"}`}
+          >
+            {dayOfMonth(date)}
+          </span>
+          {!compact ? (
+            <>
+              {isToday ? (
+                <span className="type-label rounded-full bg-volt px-2 py-1 text-on-volt">
+                  {dict.app.navToday}
+                </span>
+              ) : null}
+              <span aria-hidden="true" className="h-px flex-1 bg-line" />
+              <span className="type-label hidden text-ink-muted group-hover:text-ink sm:block">
+                {dict.week.openDay}
+              </span>
+              <ArrowRight size={18} aria-hidden="true" />
+            </>
+          ) : null}
+          {isToday ? (
+            <span
+              aria-hidden="true"
+              className={`${compact ? "w-8" : "hidden w-20 md:block"} h-1 overflow-hidden rounded-full bg-ink/10`}
+            >
               <span
                 className="pw-fill block h-full rounded-full bg-volt-ink"
                 style={{ width: `${progress * 100}%` }}
               />
             </span>
-            <span className="type-label hidden items-center gap-1 text-ink-muted lg:flex">
-              {dict.week.openDay}
-              <ArrowRight size={12} strokeWidth={2.5} aria-hidden="true" />
-            </span>
-          </span>
+          ) : null}
         </button>
-
         {empty || columns.length === 0 ? (
           <button
             type="button"
             onClick={onOpen}
-            className="type-body flex min-h-14 items-center justify-between rounded-[14px] border border-dashed border-line px-4 text-ink-muted hover:border-line-strong lg:min-h-28"
+            className="type-body flex min-h-14 items-center justify-between rounded-[14px] border border-dashed border-line px-4 text-ink-muted hover:border-line-strong"
           >
             {dict.week.freeDay}
-            <Plus size={18} strokeWidth={2} aria-hidden="true" />
+            <Plus size={18} aria-hidden="true" />
           </button>
         ) : (
-          <div
-            className="grid grid-cols-[minmax(0,1fr)] gap-2.5 md:[grid-template-columns:var(--columns)]"
-            style={{ "--columns": template } as CSSProperties}
-          >
+          <div className={compact ? "flex flex-wrap gap-1 sm:gap-2" : "flex flex-wrap gap-3"}>
             {columns.map((entry, index) => {
               const WeekCell = viewsOf(entry.module.id)!.WeekCell!;
               const has = filled[index]!;
               return (
                 <Cell
                   key={entry.module.id}
-                  tone={entry.look.tone}
-                  title={entry.t.name}
+                  entry={entry}
+                  compact={compact}
                   filled={has}
                   label={dict.week.openCell(entry.t.name, name)}
                   onOpen={onOpen}
                   onHoverStart={(element) => onHoverStart(entry.module.id, element)}
                   onHoverEnd={onHoverEnd}
                   onLongPress={(element) => onLongPress(entry.module.id, element)}
-                  className={has ? "" : "max-md:hidden"}
+                  className={
+                    compact
+                      ? "basis-11"
+                      : `${has ? "" : "max-md:hidden"} ${columns.length === 4 ? "basis-[max(18rem,40%)]" : "basis-[19rem]"}`
+                  }
                 >
                   {/* A module that fails to draw leaves its box empty; the rest of the week stays. */}
                   <ModuleBoundary resetKey={version} fallback={null}>
-                    <WeekCell
-                      data={entry.state}
-                      t={entry.t}
-                      lang={lang}
-                      day={dayKey}
-                      today={today.dayKey}
-                      records={recordsOf(entry.module.id)}
-                    />
+                    {compact ? (
+                      <WeekGlance entry={entry} day={dayKey} now={now} />
+                    ) : (
+                      <WeekCell
+                        data={entry.state}
+                        t={entry.t}
+                        lang={lang}
+                        day={dayKey}
+                        today={today.dayKey}
+                        records={recordsOf(entry.module.id)}
+                      />
+                    )}
                   </ModuleBoundary>
                 </Cell>
               );
@@ -377,9 +451,55 @@ function DayRow({
   );
 }
 
+/** Same short fact as a small Today card. A narrow box keeps the icon and the figure. */
+function WeekGlance({ entry, day, now }: { entry: Shown; day: DayKey; now: number | null }) {
+  const { today, recordsOf, edit } = useApp();
+  const { lang } = useLocale();
+  const { module, look, state, t } = entry;
+  const relation = relationOf(day, today.dayKey);
+  const glance = glanceOf(
+    viewsOf(module.id)!,
+    {
+      data: state,
+      t,
+      lang,
+      day,
+      today: today.dayKey,
+      records: recordsOf(module.id),
+      relation,
+      now: relation === "today" ? now : null,
+      size: { w: 1, h: 1 },
+      dispatch: edit,
+      focus: null,
+    },
+    entry,
+  );
+  const item = glance.items?.[0];
+  const line =
+    glance.text ??
+    (item
+      ? [item.time !== glance.value ? item.time : null, item.text].filter(Boolean).join(" ")
+      : (glance.lines?.[0] ?? glance.label));
+  return (
+    <>
+      <span className="flex w-full min-w-0 items-center justify-center gap-1.5 text-tone @min-[8rem]:justify-start">
+        <ModuleIcon name={look.icon} size={17} className="shrink-0" />
+        <span className="hidden min-w-0 flex-1 truncate text-sm font-bold @min-[8rem]:block">
+          {t.name}
+        </span>
+        <span className="type-numeric hidden text-xs @min-[8rem]:block">{glance.value}</span>
+      </span>
+      <span className="hidden w-full truncate text-sm font-medium @min-[8rem]:block">{line}</span>
+      <span className="type-numeric max-w-full truncate text-xs @min-[8rem]:hidden">
+        {glance.value || "•••"}
+      </span>
+    </>
+  );
+}
+
 function Cell({
-  tone,
-  title,
+  entry,
+  compact,
   filled,
   label,
   onOpen,
@@ -389,8 +509,8 @@ function Cell({
   className,
   children,
 }: {
-  tone: string;
-  title: string;
+  entry: Shown;
+  compact: boolean;
   filled: boolean;
   label: string;
   onOpen: () => void;
@@ -401,70 +521,105 @@ function Cell({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
-  const press = useLongPress(
-    filled
-      ? () => {
-          if (ref.current) onLongPress(ref.current);
-        }
-      : null,
-  );
-
+  const { dict } = useLocale();
+  const { look } = entry;
+  // Suppress a second preview when the sheet returns focus to its origin.
+  const returning = useRef(false);
+  const inspect = () => {
+    returning.current = true;
+    onHoverEnd();
+    if (ref.current) onLongPress(ref.current);
+  };
+  const press = useLongPress(filled ? inspect : null);
   return (
-    <button
-      ref={ref}
-      type="button"
-      aria-label={label}
-      data-pressing={press.pressing}
-      style={toneStyle(tone)}
-      onClick={() => {
-        if (press.consumeClick()) return;
-        onOpen();
-      }}
-      onPointerEnter={(event) => {
-        if (event.pointerType === "mouse" && filled) onHoverStart(event.currentTarget);
-      }}
-      onPointerLeave={() => {
-        press.cancel();
-        onHoverEnd();
-      }}
-      {...press.handlers}
-      className={`pw-press group flex flex-col gap-2.5 rounded-[14px] border p-3 text-left md:min-h-[7.25rem] select-none [-webkit-touch-callout:none] hover:-translate-y-0.5 hover:shadow-float ${
-        filled
-          ? "border-tone/30 bg-tone/[0.07] hover:border-tone/80"
-          : "border-dashed border-line hover:border-line-strong"
-      } ${className}`}
-    >
-      {filled ? (
-        children
-      ) : (
-        <>
-          <span className="type-label text-ink-muted">{title}</span>
-          <Plus
-            size={18}
-            strokeWidth={2}
-            className="mt-auto self-end text-ink-muted opacity-0 transition-opacity group-hover:opacity-100"
-            aria-hidden="true"
-          />
-        </>
-      )}
-    </button>
+    <LookProvider look={look}>
+      <CardSurface
+        as="button"
+        ref={ref}
+        type="button"
+        aria-label={label}
+        aria-haspopup={filled && compact ? "dialog" : undefined}
+        aria-keyshortcuts={filled ? "Space" : undefined}
+        aria-description={filled ? dict.week.details : undefined}
+        data-pressing={press.pressing}
+        style={{
+          ...toneStyle(look.tone),
+          flexGrow: compact ? 1 : (viewsOf(entry.module.id)?.weekWeight ?? 3),
+        }}
+        onClick={() => {
+          if (press.consumeClick()) return;
+          if (compact && filled) inspect();
+          else {
+            onHoverEnd();
+            onOpen();
+          }
+        }}
+        onKeyDown={(event) => {
+          if (filled && event.key === " ") {
+            event.preventDefault();
+            if (!event.repeat) inspect();
+          }
+        }}
+        onFocus={(event) => {
+          if (returning.current) {
+            returning.current = false;
+            return;
+          }
+          if (filled && event.currentTarget.matches(":focus-visible"))
+            onHoverStart(event.currentTarget);
+        }}
+        onBlur={onHoverEnd}
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse" && filled) onHoverStart(event.currentTarget);
+        }}
+        onPointerLeave={() => {
+          press.cancel();
+          onHoverEnd();
+        }}
+        {...press.handlers}
+        edge={
+          filled
+            ? "border-edge hover:border-tone"
+            : "border-dashed border-edge hover:border-line-strong"
+        }
+        className={`pw-press group flex min-w-0 flex-col text-left select-none [-webkit-touch-callout:none] hover:shadow-float ${compact ? "@container min-h-14 items-center justify-center gap-1 px-0.5 py-2 sm:px-2 lg:px-3" : "gap-3 p-4 sm:p-5"} ${className}`}
+      >
+        {filled ? (
+          children
+        ) : (
+          <span className="flex w-full min-w-0 items-center justify-center gap-2 text-tone">
+            <ModuleIcon name={look.icon} size={18} className="shrink-0" />
+            <span
+              className={`${compact ? "hidden @min-[8rem]:block" : ""} min-w-0 flex-1 truncate font-bold`}
+            >
+              {entry.t.name}
+            </span>
+            <Plus
+              size={18}
+              className={`${compact ? "hidden @min-[8rem]:block" : ""} shrink-0 text-ink-muted`}
+              aria-hidden="true"
+            />
+          </span>
+        )}
+      </CardSurface>
+    </LookProvider>
   );
 }
 
 /** A floating detail card next to the hovered box. Informational only, so it never takes the pointer. */
 function HoverCard({ rect, children }: { rect: DOMRect; children: ReactNode }) {
-  const width = Math.min(420, Math.max(320, rect.width + 48));
+  const width = Math.min(window.innerWidth - 24, 440, Math.max(360, rect.width + 48));
   const left = Math.min(
     Math.max(12, rect.left + rect.width / 2 - width / 2),
     window.innerWidth - width - 12,
   );
-  const spaceBelow = window.innerHeight - rect.bottom - 22;
+  const spaceBelow = window.innerHeight - rect.bottom - 110;
   const spaceAbove = rect.top - 22 - 64;
   const below = spaceBelow >= 360 || spaceBelow >= spaceAbove;
   return (
     <div
       role="tooltip"
-      className="pw-rise pointer-events-none fixed z-50 overflow-hidden rounded-[18px] border border-line bg-surface-raised p-4 text-ink shadow-float"
+      className="pw-rise pointer-events-none fixed z-50 overflow-hidden [overflow-wrap:anywhere] rounded-[18px] border border-line bg-surface-raised p-4 text-ink shadow-float"
       style={{
         width,
         left,
@@ -513,7 +668,7 @@ function PeekSheet({
       className="mx-auto mt-auto mb-0 max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-b-0 border-line bg-surface-raised p-0 text-ink shadow-float sm:mb-auto sm:rounded-3xl sm:border-b"
     >
       {peek && entry ? (
-        <div className="pw-stagger flex flex-col gap-4 p-5 pb-[max(20px,env(safe-area-inset-bottom))]">
+        <div className="pw-stagger flex flex-col gap-4 [overflow-wrap:anywhere] p-5 pb-[max(20px,env(safe-area-inset-bottom))]">
           <div className="flex items-center justify-between gap-3">
             <span
               className="mx-auto block h-1 w-10 rounded-full bg-line-strong sm:hidden"

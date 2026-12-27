@@ -156,7 +156,7 @@ export function ModuleFace({
  * count for the day and its short summary; failing that, its name. Never throws: it is drawn
  * outside the card, where a failure would reach the whole screen.
  */
-function glanceOf(
+export function glanceOf(
   views: NonNullable<ReturnType<typeof viewsOf>>,
   card: CardProps<unknown>,
   entry: Shown,

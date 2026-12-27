@@ -186,13 +186,17 @@ export const es = {
     spanLabel: (title: string, range: string) => `${title}, ${range}`,
   },
   week: {
+    density: "Vista de semana",
+    reading: "Lectura",
+    overview: "Resumen",
+    details: "Espacio para ver el detalle",
     stackLabel: "Carga de tu semana por módulo",
     stackDay: (day: string, parts: string) => `${day}: ${parts || "sin elementos"}`,
     freeDay: "Día libre",
     more: (n: number) => `+${n}`,
     openDay: "Abrir el día",
     openCell: (category: string, day: string) => `${category} del ${day.toLowerCase()}`,
-    peekHint: "Mantén pulsado una caja para ver el detalle",
+    peekHint: "Mantén pulsada una tarjeta para ver el detalle",
   },
   panels: {
     every: "Todos los días",

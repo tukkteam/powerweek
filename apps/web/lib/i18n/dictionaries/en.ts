@@ -168,13 +168,17 @@ export const en: Dictionary = {
     spanLabel: (title: string, range: string) => `${title}, ${range}`,
   },
   week: {
+    density: "Week view",
+    reading: "Reading",
+    overview: "Overview",
+    details: "Space to show details",
     stackLabel: "Your week's load by module",
     stackDay: (day: string, parts: string) => `${day}: ${parts || "nothing planned"}`,
     freeDay: "Free day",
     more: (n: number) => `+${n}`,
     openDay: "Open the day",
     openCell: (category: string, day: string) => `${day} · ${category}`,
-    peekHint: "Press and hold a box to see the details",
+    peekHint: "Press and hold a card to see the details",
   },
   panels: {
     every: "Every day",

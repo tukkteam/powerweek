@@ -469,7 +469,7 @@ function FuelCell({ data, t, day, records }: ViewProps<Fuel, FuelMessages>) {
     ];
   });
   const planned = MEAL_SLOTS.filter((slot) => slots[slot].kind !== "empty").length;
-  const shown = lines.slice(0, 3);
+  const shown = lines.slice(0, 4);
   const more = lines.length - shown.length;
   return (
     <>
@@ -495,14 +495,14 @@ function FuelCell({ data, t, day, records }: ViewProps<Fuel, FuelMessages>) {
           );
         })}
       </span>
-      <span className="flex flex-col gap-1">
+      <span className="flex flex-col gap-2">
         {shown.map((line) => (
           <span key={line.key} className="flex min-w-0 items-baseline gap-2">
-            <span className="type-label w-[4.25rem] shrink-0 truncate text-[0.625rem] text-tone">
+            <span className="type-label w-[5.5rem] shrink-0 text-[0.6875rem] text-tone">
               {t.slots[line.slot]}
             </span>
             <span
-              className={`truncate text-[0.875rem] ${line.pending ? "text-ink-muted italic" : ""}`}
+              className={`line-clamp-2 [overflow-wrap:anywhere] text-base ${line.pending ? "text-ink-muted italic" : ""}`}
             >
               {line.text}
             </span>

@@ -51,7 +51,7 @@ Every text pair passes WCAG AA in both themes; the palette was checked with a co
 | Training board | `modules/train/views.tsx`, `exercise-sheet.tsx`             | Muscle map + one illustrated tile per exercise, sets drawn as volt pills, one "workout done" button. No per-exercise ticks                                                                           |
 | Move art       | `modules/train/move-art.tsx`                                | Exercise line drawings used as CSS masks, so they paint in the current colour. Animated: frames 1 → 2 → 3 → 2 with cross-fades                                                                       |
 | Muscle map     | `modules/train/muscle-map.tsx`                              | Low-poly front and back figures; muscles glow in four steps of volt by training volume                                                                                                               |
-| Week board     | `components/app/week-view.tsx`                              | One big box per day with one box per module inside, in fixed columns. Hover or press and hold to peek                                                                                                |
+| Week board     | `components/app/week-view.tsx`                              | Reading wraps cards into rows. Overview shows a short fact per module. Hover, focus or press and hold to peek                                                                                        |
 | Panel          | `components/app/panel.tsx`                                  | The cards, always live and always in reach. A click on an empty part selects one: its edge lights up, with a bar (open, look, take off) and a corner to pull. Drag to move; each change saves itself |
 | Module desk    | `components/app/module-desk.tsx`                            | The welcome for a blank screen: tiles that tremble, tap to add, move by hand or with the keys, "Start" saves                                                                                         |
 | Module look    | `components/app/look-dialog.tsx`                            | A module's name, one of seven colours, one of eleven backgrounds or none, and one of 56 icons, with its real card above, wearing every choice as it is made. Saved as one change                     |
@@ -74,6 +74,12 @@ A tone has four jobs, and [`scripts/tones.mjs`](../packages/design-tokens/script
 - **Behind a card:** with all of its wash there, every text at 4.5:1 or more and the ring of a tick at 3:1 or more, and the same in a box and on a plain card.
 
 One pair is a known exception: by Day, Training (`volt`) and Meals (`orange`) are hard to tell apart with red-green colour blindness (4.6). Both colours predate the check, and changing either is a brand decision. Tones are never the only cue: every module also has an icon and a name.
+
+### Reading the week
+
+The date opens the day in both modes. Reading gives cards room to wrap and uses the same surface, name, icon and tone as Today. A tap opens the day. Overview fits the days into short rows with each module’s glance. At phone widths the rows replace the chart and keep just the icon and the figure. Tap a filled cell to inspect it without leaving the week. The browser remembers the mode locally in `pw-week-view`.
+
+Hover or focus for a preview, Escape to dismiss. Space or a long press opens the scrollable detail sheet, with an action to open the day. Days with nothing planned keep a single free-day button. The chart jumps to each date and respects reduced motion.
 
 ### Daily panels
 

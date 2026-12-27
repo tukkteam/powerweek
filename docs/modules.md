@@ -258,7 +258,7 @@ What a module may draw:
 | ---------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Card`     | Today, one per module                    | Fills its box exactly, at every size, and nothing scrolls inside it ([Every size](#every-size)). Opened whole, in a sheet, it has no height limit |
 | `glance`   | Today, in the smallest boxes             | One fact, which the host draws for you ([Every size](#every-size))                                                                                |
-| `WeekCell` | The week board, one box per day          | Drawn inside a button that opens the day: text and spans, nothing to press. `weekWeight` sets how wide the column is                              |
+| `WeekCell` | The week board, one box per day          | Drawn inside a button that opens the day: text and spans, nothing to press. `weekWeight` shares spare row width in Reading                        |
 | `Peek`     | The week board, on hover or long press   | Everything the module holds that day                                                                                                              |
 | `hasDay`   | Whether a day counts as having something | Defaults to "its `load` is above zero"; say otherwise when your content is not load                                                               |
 
