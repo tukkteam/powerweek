@@ -151,6 +151,13 @@ test.describe("a new account", () => {
     expect(await deskOrder(page)).toEqual(["Comidas", "Agenda", "Notas"]);
     expect(await inHand(page)).toBe(false);
 
+    // Held down, the key picks it up once.
+    await page.keyboard.down("Enter");
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(grip).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Enter");
+
     // Leaving it is letting go of it.
     await page.keyboard.press("Enter");
     await page.keyboard.press("Home");

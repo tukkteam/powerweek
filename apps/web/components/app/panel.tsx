@@ -357,7 +357,8 @@ export function Panel({
     style.height = `${current.frame.h}px`;
   };
 
-  const stopPull = (put: "here" | "back") => {
+  /** Lets go of the corner. `at` is when the hand did, which a busy phone may tell late. */
+  const stopPull = (put: "here" | "back", at?: number) => {
     const current = pull.current;
     if (!current) return;
     pull.current = null;
@@ -371,7 +372,7 @@ export function Panel({
     landing.current = {
       shell: current.shell,
       from: current.shell.getBoundingClientRect(),
-      speed: current.speed.read(),
+      speed: current.speed.read(at),
     };
     finish(next, current.origin);
     if (put === "back") setSaid(t.announce.cancelled(nameOf(current.id), cellText(current.id)));
@@ -452,7 +453,7 @@ export function Panel({
       end: (end) => {
         if (end.pointerId !== current.pointerId) return;
         swallowClick();
-        stopPull(end.type === "pointercancel" ? "back" : "here");
+        stopPull(end.type === "pointercancel" ? "back" : "here", end.timeStamp);
       },
     };
     pull.current = current;

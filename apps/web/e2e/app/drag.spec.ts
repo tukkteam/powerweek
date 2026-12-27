@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { atRest, cardBoxes, expect, handOn, inHand, startWith, test } from "./session";
+import { atRest, cardBoxes, expect, frameOf, handOn, inHand, startWith, test } from "./session";
 
 /*
  * How things feel when they are moved by hand (components/app/use-drag.ts), on the panel. What is
@@ -61,13 +61,19 @@ test.describe("a card moved by hand", () => {
 
     await hand.pick(x, y);
     await expect.poll(scale).toBe("1.02");
+    // From where it is: what told this from a click is not made up for in one jump.
+    const raised = await card(page, "notes").evaluate(
+      (node) => new DOMMatrix(node.style.transform).e,
+    );
+    expect(Math.abs(raised)).toBeLessThanOrEqual(2);
     await pace(page, HANGING);
     // Less than half a column, so that its place is still the one it had.
     const start = Date.now();
     for (const far of [10, 20, 30, 40]) await hand.move(x + far, y, start + far);
     // Pixel for pixel, but for the few that told a drag from a click.
+    const gone = async () => (await drawn(page, "notes")).left - home.left;
+    await expect.poll(async () => Math.abs((await gone()) - 40)).toBeLessThanOrEqual(8);
     const held = await drawn(page, "notes");
-    expect(Math.abs(held.left - home.left - 40)).toBeLessThanOrEqual(8);
     await hand.release(start + 42);
 
     // A pixel per millisecond to the right: it goes on that way, stops, and comes home.
@@ -97,9 +103,11 @@ test.describe("a card moved by hand", () => {
     await hand.press(from.x, from.y);
     for (const far of [20, 40, 60]) {
       await hand.move(from.x + far, from.y + far);
-      const now = await drawn(page, "notes");
-      expect(Math.abs(now.left - left - far)).toBeLessThanOrEqual(2);
-      expect(Math.abs(now.top - top - far)).toBeLessThanOrEqual(2);
+      const behind = async () => {
+        const now = await drawn(page, "notes");
+        return Math.max(Math.abs(now.left - left - far), Math.abs(now.top - top - far));
+      };
+      await expect.poll(behind).toBeLessThanOrEqual(2);
     }
     expect(await inHand(page)).toBe(true);
     expect(await page.evaluate(() => scrollY)).toBe(scrolled);
@@ -133,6 +141,64 @@ test.describe("a card moved by hand", () => {
     expect(way.at(-1)!.y).toBe(0);
     await pace(page, 1);
     await hand.release();
+  });
+
+  test("a corner let go of settles at the speed of the hand, and can be taken again", async ({
+    app: page,
+    isMobile,
+  }) => {
+    await twoCards(page);
+    const hand = await handOn(page, isMobile);
+    const shell = card(page, "notes").locator("> div");
+    const spot = await emptySpot(page, "notes");
+    await page.mouse.click(spot.x, spot.y);
+    await expect(frameOf(page, "Notas")).toHaveAttribute("aria-pressed", "true");
+    const corner = page.locator("li:has(> * #module-notes) [data-resize]");
+    const middle = async () => {
+      const { x, y, width, height } = (await corner.boundingBox())!;
+      return { x: x + width / 2, y: y + height / 2 };
+    };
+    await atRest(page);
+    const { x, y } = await middle();
+    await hand.press(x, y);
+    await pace(page, HANGING);
+    const wide = () => shell.evaluate((node) => node.getBoundingClientRect().width);
+    const pulled = (await wide()) + 32;
+    const start = Date.now();
+    for (const far of [8, 16, 24, 32]) await hand.move(x + far, y, start + far);
+    await expect.poll(async () => Math.abs((await wide()) - pulled)).toBeLessThan(0.5);
+    await hand.release(start + 34);
+    const widths = await shell.evaluate((node) =>
+      node
+        .getAnimations()
+        .flatMap((one) => (one.effect as KeyframeEffect).getKeyframes())
+        .filter(({ width }) => width !== undefined)
+        .map(({ width }) => Number.parseFloat(String(width))),
+    );
+    expect(widths[0]).toBeCloseTo(pulled, 0);
+    expect(widths[1]!).toBeGreaterThan(widths[0]!);
+
+    // Still on its way: it stays as wide as it is, and goes on with the hand from there.
+    const again = await middle();
+    await hand.press(again.x, again.y);
+    await hand.move(again.x + 6, again.y);
+    await expect.poll(async () => Math.abs((await wide()) - pulled - 6)).toBeLessThanOrEqual(2);
+    await pace(page, 1);
+    await hand.release();
+  });
+
+  test("is let go of when the button comes up outside the window", async ({
+    app: page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "mouse only");
+    await twoCards(page);
+    const hand = await handOn(page, isMobile);
+    const { x, y } = await emptySpot(page, "notes");
+    await hand.pick(x, y);
+    // Nobody told the page: the mouse comes back with nothing pressed.
+    await page.mouse.move(x + 20, y);
+    await expect.poll(() => inHand(page)).toBe(false);
   });
 
   test("with less motion it neither rises nor glides, and lands all the same", async ({
