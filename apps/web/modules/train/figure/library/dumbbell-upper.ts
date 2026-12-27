@@ -14,6 +14,7 @@ import {
   inclineBench,
   post,
   seat,
+  seatedWrist,
   sitting,
   type Family,
   type Gear,
@@ -252,12 +253,9 @@ const family: Family = {
     ],
   },
   "wrist-extension": {
-    view: QUARTER,
+    view: { yaw: 56 },
     gear: [flatBench(-8, 8), ACROSS],
-    keys: [
-      { ...sitting(), lean: 34, ...hands([8, 39, 31], [0.2, -1, 0.2]) },
-      { ...sitting(), lean: 34, ...hands([8, 44.5, 30], [0.2, -1, 0.2]) },
-    ],
+    keys: [seatedWrist(-65), seatedWrist(50)],
   },
 
   // ── Triceps ──────────────────────────────────────────────────────────────────────────────

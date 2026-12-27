@@ -25,7 +25,8 @@ Tried on twelve exercises, chosen by the owner, and then built for the whole cat
 
 - No tearing, no stand-ins, any number of "frames", one style: the problems of ADR 0008's update go away for every exercise the mannequin knows.
 - Every move in the catalogue has a figure, so the app shows one style. A move added to the catalogue later falls back to the drawn frames until it is laid out; `pnpm figure --missing` lists those.
-- What the rig cannot do is approximated, and worth knowing: there is no shoulder girdle (a shrug or a scapular pull-up is a small rise of the hands), no wrist, no curl of the spine (a crunch folds at the hips, cat-cow is a tilt), and no feet (a calf raise is a few units of height). A loop goes there and back, so a pedal stroke is half a turn and a stride passes through standing.
+- What the rig cannot do is approximated, and worth knowing: there is no shoulder girdle (a shrug or a scapular pull-up is a small rise of the hands), no curl of the spine (a crunch folds at the hips, cat-cow is a tilt), and no feet (a calf raise is a few units of height). A loop goes there and back, so a pedal stroke is half a turn and a stride passes through standing.
+- An optional wrist angle moves the grip around the end of the forearm. The figure keeps the same silhouette without a drawn hand.
 - Several figures animating at once cost more than drawn frames did, since each part is masked against what is behind it. One at a time, which is all the app does, runs at the display's rate.
 - The figure is ours, so the CC BY-SA terms of the drawn library do not apply to it. The catalogue (names, muscles) still comes from Workout Guide.
 - The drawn frames are deprecated and only a fallback: ADR 0008 is superseded, and `MoveArt` warns in development when it falls back. `scripts/moves/` and `public/moves` (about 8 MB) go once the owner decides the fallback is not worth keeping ([#35](https://github.com/tukkteam/powerweek/issues/35)).

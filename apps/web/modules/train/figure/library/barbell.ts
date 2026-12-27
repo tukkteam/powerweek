@@ -3,7 +3,7 @@ import {
   BENCH_HIGH,
   FRONT,
   ON_BENCH,
-  QUARTER,
+  PROFILE,
   REST,
   SIDE,
   backrest,
@@ -13,7 +13,7 @@ import {
   hanging,
   inclineBench,
   post,
-  sitting,
+  seatedWrist,
   type Family,
   type Gear,
   type Pose,
@@ -271,7 +271,10 @@ const family: Family = {
   "reverse-curl": {
     view: { yaw: 72 },
     gear: [{ kind: "barbell", wide: 64, radius: 8 }],
-    keys: [{ arms: { flex: 2, abduct: 4, bend: 8 } }, { arms: { flex: 10, abduct: 4, bend: 132 } }],
+    keys: [
+      { arms: { flex: 2, abduct: 4, bend: 8, wrist: 0 } },
+      { arms: { flex: 10, abduct: 4, bend: 132, wrist: 0 } },
+    ],
   },
   "drag-curl": {
     view: { yaw: 72 },
@@ -282,12 +285,9 @@ const family: Family = {
     ],
   },
   "wrist-curl": {
-    view: QUARTER,
+    view: PROFILE,
     gear: [flatBench(-8, 8), SHORT_BAR],
-    keys: [
-      { ...sitting(), lean: 34, ...hands([8, 39, 31], [0.2, -1, 0.2]) },
-      { ...sitting(), lean: 34, ...hands([8, 44, 30], [0.2, -1, 0.2]) },
-    ],
+    keys: [seatedWrist(-55), seatedWrist(75)],
   },
   "landmine-press": {
     view: SIDE,
