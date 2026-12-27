@@ -236,9 +236,10 @@ test.describe("a finger on a dialog", () => {
     );
     expect(told).toEqual([false, false, false]);
 
+    // Not far enough to take it away on any day: with nothing in it, on a Sunday, it is short.
     const pull = async () => {
       await touch("touchStart", x, y);
-      for (const far of [10, 20, 50, 90]) await touch("touchMove", x, y + far);
+      for (const far of [10, 20, 30, 40]) await touch("touchMove", x, y + far);
       const { pulled } = (await dialogAt(page))!;
       await page.waitForTimeout(150);
       await touch("touchEnd");
