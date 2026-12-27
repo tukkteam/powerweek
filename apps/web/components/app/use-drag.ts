@@ -56,6 +56,8 @@ const FRAME = 1000 / 60;
 const GROWS = 1.02;
 /** The room left around one that is brought into sight, in pixels. */
 const MARGIN = 12;
+/** How long after a lift or a drop its frame, the busiest there is, is surely over. */
+const CALM = 100;
 /** The name of the animation that raises a thing and puts it down. */
 const RISE = "pw-drag-rise";
 
@@ -73,17 +75,6 @@ export interface DragHost {
   onMove: (id: string, left: number, top: number) => void;
   /** Let go of. `back` when it was cancelled: everything goes back to where it was. */
   onDrop: (id: string, put: "here" | "back") => void;
-}
-
-/**
- * While something is in hand, nothing on the page can be selected. Safari selects whatever is
- * closest to a finger that rests: an empty cell of the grid, a line of the Voice Dock.
- */
-function selectable(yes: boolean) {
-  const { style } = document.documentElement;
-  // By the name that every browser knows.
-  if (yes) style.removeProperty("-webkit-user-select");
-  else style.setProperty("-webkit-user-select", "none");
 }
 
 /** What is pressed, and perhaps in hand. */
@@ -166,6 +157,19 @@ function createDrag() {
     host?.onMove(held.id, held.x - held.grab.x, held.y - held.grab.y);
   };
 
+  /**
+   * While something is in hand, nothing on the page can be selected: Safari selects whatever is
+   * closest to a finger that rests, an empty cell of the grid or a line of the Voice Dock. It is a
+   * style of the whole page, so it waits for a calm moment; Safari takes half a second.
+   */
+  const guardText = () =>
+    window.setTimeout(() => {
+      const { style } = document.documentElement;
+      // By the name that every browser knows.
+      if (held?.active) style.setProperty("-webkit-user-select", "none");
+      else style.removeProperty("-webkit-user-select");
+    }, CALM);
+
   /** Near the top or the bottom edge the page scrolls under what is in hand. */
   const scrollAtEdges = (from: number, owed: number) => (now: number) => {
     scrolling = null;
@@ -204,11 +208,11 @@ function createDrag() {
     };
     now.active = true;
     put(now, off.x, off.y);
-    selectable(false);
     rise(now.node, host.grows ?? GROWS);
     if (now.waits) buzz("hold");
     host.onLift(now.id);
     move();
+    guardText();
     scrolling ??= requestAnimationFrame(scrollAtEdges(performance.now(), 0));
   };
 
@@ -238,9 +242,9 @@ function createDrag() {
       last = was.id;
     }
     if (!was.active) return;
-    selectable(true);
     rise(was.node, null);
     host?.onDrop(was.id, where);
+    guardText();
   };
 
   /** Puts back what is in hand, if anything is. Letting go of the button then presses nothing. */

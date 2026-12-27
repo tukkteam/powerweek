@@ -200,16 +200,16 @@ test.describe("a card moved by hand", () => {
       page.locator("#main").evaluate((node) => getComputedStyle(node).userSelect);
     expect(await selects()).toBe("auto");
     await hand.pick(x, y);
-    expect(await selects()).toBe("none");
+    await expect.poll(selects).toBe("none");
     await hand.release();
-    expect(await selects()).toBe("auto");
+    await expect.poll(selects).toBe("auto");
 
-    // Nor when it is put back.
+    // Put back, too.
     await atRest(page);
     await hand.pick(x, y);
-    expect(await selects()).toBe("none");
+    await expect.poll(selects).toBe("none");
     await page.keyboard.press("Escape");
-    expect(await selects()).toBe("auto");
+    await expect.poll(selects).toBe("auto");
     await hand.release();
   });
 
