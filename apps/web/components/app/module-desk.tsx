@@ -231,6 +231,9 @@ export function ModuleDesk({
                         aria-pressed={held}
                         data-press="none"
                         onPointerDown={press(id, true)}
+                        // Safari takes the focus from a button that is pressed, which would put the
+                        // tile down just before the click that is meant to.
+                        onMouseDown={(event) => event.preventDefault()}
                         onClick={() => onGrip(id)}
                         onKeyDown={onGripKey(id)}
                         onBlur={() => {

@@ -187,6 +187,32 @@ test.describe("a card moved by hand", () => {
     await hand.release();
   });
 
+  test("nothing on the page can be selected while it is in the hand", async ({
+    app: page,
+    isMobile,
+  }) => {
+    await twoCards(page);
+    const hand = await handOn(page, isMobile);
+    const { x, y } = await emptySpot(page, "notes");
+    // Safari selects whatever is closest to a finger that rests, and only Safari does. What can be
+    // seen in every browser is whether there is anything to select.
+    const selects = () =>
+      page.locator("#main").evaluate((node) => getComputedStyle(node).userSelect);
+    expect(await selects()).toBe("auto");
+    await hand.pick(x, y);
+    expect(await selects()).toBe("none");
+    await hand.release();
+    expect(await selects()).toBe("auto");
+
+    // Nor when it is put back.
+    await atRest(page);
+    await hand.pick(x, y);
+    expect(await selects()).toBe("none");
+    await page.keyboard.press("Escape");
+    expect(await selects()).toBe("auto");
+    await hand.release();
+  });
+
   test("is let go of when the button comes up outside the window", async ({
     app: page,
     isMobile,

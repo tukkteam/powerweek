@@ -75,6 +75,17 @@ export interface DragHost {
   onDrop: (id: string, put: "here" | "back") => void;
 }
 
+/**
+ * While something is in hand, nothing on the page can be selected. Safari selects whatever is
+ * closest to a finger that rests: an empty cell of the grid, a line of the Voice Dock.
+ */
+function selectable(yes: boolean) {
+  const { style } = document.documentElement;
+  // By the name that every browser knows.
+  if (yes) style.removeProperty("-webkit-user-select");
+  else style.setProperty("-webkit-user-select", "none");
+}
+
 /** What is pressed, and perhaps in hand. */
 interface Held {
   id: string;
@@ -193,6 +204,7 @@ function createDrag() {
     };
     now.active = true;
     put(now, off.x, off.y);
+    selectable(false);
     rise(now.node, host.grows ?? GROWS);
     if (now.waits) buzz("hold");
     host.onLift(now.id);
@@ -226,6 +238,7 @@ function createDrag() {
       last = was.id;
     }
     if (!was.active) return;
+    selectable(true);
     rise(was.node, null);
     host?.onDrop(was.id, where);
   };

@@ -126,6 +126,37 @@ test.describe("a new account", () => {
     await hand.release();
   });
 
+  test("picks a tile up with a press on its grip, and puts it down with another", async ({
+    app: page,
+    isMobile,
+  }) => {
+    await choose(page, ["Agenda", "Notas"]);
+    await page.evaluate(() => scrollTo(0, 0));
+    const grip = gripOf(page, "Agenda");
+    await atRest(page);
+    const { x, y, width, height } = (await grip.boundingBox())!;
+    const middle = [x + width / 2, y + height / 2] as const;
+    // The tiles never stop wobbling, so it is pressed where it is.
+    const press = () => (isMobile ? page.touchscreen.tap(...middle) : page.mouse.click(...middle));
+
+    await press();
+    await expect(grip).toHaveAttribute("aria-pressed", "true");
+    await expect(grip).toBeFocused();
+    await press();
+    await expect(grip).toHaveAttribute("aria-pressed", "false");
+    await expect(status(page)).toHaveText("Has dejado Agenda en la posición 1 de 2.");
+
+    // The press itself leaves the focus where it is. Safari would take it from the grip, and what
+    // the keys hold is put down when they go elsewhere: the click would then pick it up again.
+    const later = page.getByRole("button", { name: "Mover Agenda después" });
+    await later.focus();
+    await page.mouse.move(...middle);
+    await page.mouse.down();
+    await expect(later).toBeFocused();
+    await page.mouse.up();
+    await expect(grip).toBeFocused();
+  });
+
   test("puts its tiles in order from the keyboard, and hears where each one goes", async ({
     app: page,
   }) => {
