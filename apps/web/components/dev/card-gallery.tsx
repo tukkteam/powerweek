@@ -59,7 +59,12 @@ export function CardGallery() {
   const picked = MODULES.find((one) => one.id === id) ?? MODULES[0];
   const records = useRecords(picked.id);
   const metrics = DEVICES[device] ?? DEVICES.phone;
-  const look = kernel.look(picked.id, undefined, lang);
+  const comes = kernel.look(picked.id, undefined, lang);
+  const look = {
+    ...comes,
+    tone: params?.get("tone") ?? comes.tone,
+    background: params?.get("background") ?? null,
+  };
   const entry = {
     module: picked,
     look,

@@ -94,10 +94,10 @@ export interface KernelConfig<M extends AnyModule> {
   /** Languages every module must speak. The first one is the fallback. */
   locales: readonly string[];
   /**
-   * The tones and icons a person can choose from for a module, by name. Left out, only a
-   * module's name can be changed.
+   * The tones, icons and backgrounds a person can choose from for a module, by name. What is left
+   * out cannot be changed; a module's name always can.
    */
-  palette?: Palette;
+  palette?: Partial<Palette>;
   /**
    * Operations that span modules, by full name ("day.clear"). The ones for the screen
    * (`layout.*`) and for how a module looks (`look.*`) are built in.
@@ -171,7 +171,7 @@ export interface Kernel<M extends AnyModule> {
   readonly modules: readonly M[];
   readonly locales: readonly string[];
   readonly maxOperations: number;
-  /** The tones and icons a person can choose from; empty lists when the host offers none. */
+  /** What a person can choose from; an empty list for what the host does not offer. */
   readonly palette: Palette;
   get(id: ModuleId): M | undefined;
   /**
@@ -180,10 +180,10 @@ export interface Kernel<M extends AnyModule> {
    */
   find(reference: string, doc?: Pick<Doc, "looks">): M | undefined;
   /**
-   * How a module looks: with a document, as the person sees it (the name, icon and colour they
-   * chose, and the module's own for the rest); without one, as the module comes. A tone or an
-   * icon this build does not have (a newer one wrote it) shows as the module's own. For a module
-   * this build does not know, its id as a name and nothing else.
+   * How a module looks: with a document, as the person sees it (the name, icon, colour and
+   * background they chose, and the module's own for the rest); without one, as the module comes.
+   * One of the palette this build does not have (a newer one wrote it) shows as the module's own.
+   * For a module this build does not know, its id as a name and nothing else.
    */
   look(id: ModuleId, doc?: Pick<Doc, "looks">, lang?: string): Look;
   /** Every operation name with what it belongs to, in prompt order. */
@@ -272,7 +272,7 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
       addTarget({ kind: "record", name: `${module.id}.${name}`, module, spec });
     }
   }
-  const palette: Palette = config.palette ?? { tones: [], icons: [] };
+  const palette: Palette = { tones: [], icons: [], backgrounds: [], ...config.palette };
   const system = { ...layoutOperations<M>(), ...lookOperations<M>(palette), ...config.system };
   for (const [name, spec] of Object.entries(system)) addTarget({ kind: "system", name, spec });
 
@@ -307,12 +307,15 @@ export function createKernel<M extends AnyModule>(config: KernelConfig<M>): Kern
 
   const look = (id: ModuleId, doc?: Pick<Doc, "looks">, lang?: string): Look => {
     const module = byId.get(id);
-    if (!module) return { name: id, tone: "", icon: "" };
-    const { name, tone, icon } = ownLook(doc, id);
+    if (!module) return { name: id, tone: "", icon: "", background: null };
+    const { name, tone, icon, background } = ownLook(doc, id);
+    const has = (list: readonly string[], one: string | undefined): one is string =>
+      one !== undefined && list.includes(one);
     return {
       name: name ?? messages(module, lang).name,
-      tone: tone !== undefined && palette.tones.includes(tone) ? tone : module.tone,
-      icon: icon !== undefined && palette.icons.includes(icon) ? icon : module.icon,
+      tone: has(palette.tones, tone) ? tone : module.tone,
+      icon: has(palette.icons, icon) ? icon : module.icon,
+      background: has(palette.backgrounds, background) ? background : null,
     };
   };
 

@@ -2,7 +2,7 @@
 -- Run locally with `supabase test db` (needs Docker); CI runs them on every PR.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(65);
+select plan(67);
 
 -- Two users. The auth trigger must give each a profile, an empty plan and a seed revision.
 insert into auth.users (id, email, raw_user_meta_data)
@@ -74,7 +74,7 @@ select ok(
   'a box has no other keys'
 );
 
--- How the person sees each module: their own name, colour and icon.
+-- How the person sees each module: their own name, colour and icon, and its card's background.
 select ok(
   public.plan_doc_is_valid('{"schemaVersion":3,"layout":[],"modules":{},"looks":{"train":{"name":"Gym"},"habits":{"tone":"rose","icon":"sprout"},"my-habits":{}}}'::jsonb),
   'a module may have a name, a colour and an icon of the person''s own'
@@ -91,6 +91,15 @@ select ok(
 select ok(
   not public.plan_doc_is_valid('{"schemaVersion":3,"layout":[],"modules":{},"looks":{"train":{"tone":"#ff0000"}}}'::jsonb),
   'a colour is one of the app''s by name, never a colour value'
+);
+select ok(
+  public.plan_doc_is_valid('{"schemaVersion":3,"layout":[],"modules":{},"looks":{"train":{"background":"dots"},"habits":{"tone":"rose","background":"waves"}}}'::jsonb),
+  'a card may have a background'
+);
+select ok(
+  not public.plan_doc_is_valid('{"schemaVersion":3,"layout":[],"modules":{},"looks":{"train":{"background":"https://example.com/a.jpg"}}}'::jsonb)
+  and not public.plan_doc_is_valid('{"schemaVersion":3,"layout":[],"modules":{},"looks":{"train":{"background":null}}}'::jsonb),
+  'a background is one of the app''s by name, never an address, and a plain card has none'
 );
 select ok(
   not public.plan_doc_is_valid('{"schemaVersion":3,"layout":[],"modules":{},"looks":{"train":{"size":"big"}}}'::jsonb),

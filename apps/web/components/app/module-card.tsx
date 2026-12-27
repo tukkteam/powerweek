@@ -2,6 +2,7 @@
 
 import { ChevronRight, Plus, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { CardSurface } from "@/components/app/card-surface";
 import { useLook } from "@/components/app/look";
 import { CLEAR_CORNER, useFullView } from "@/components/app/module-sheet";
 import { useRoom } from "@/components/app/room";
@@ -90,10 +91,8 @@ export function ModuleCard({
   );
   const addUp = adds && room.bounded && room.height < ADD_AT_FOOT;
   return (
-    <section
-      className={`@container flex min-h-0 flex-col ${
-        room.bounded ? "h-full overflow-hidden rounded-[14px] border border-line bg-surface" : ""
-      } ${cardPadding(room)} ${className}`}
+    <CardSurface
+      className={`@container flex min-h-0 flex-col ${room.bounded ? "h-full" : ""} ${cardPadding(room)} ${className}`}
     >
       <header
         className={`flex shrink-0 items-center justify-between ${compact ? "mb-2 gap-1.5" : "mb-3 gap-2"} ${
@@ -152,7 +151,7 @@ export function ModuleCard({
       </header>
       <CardBody>{children}</CardBody>
       {adds && !addUp ? <AddButton label={addLabel!} onClick={onAdd!} /> : null}
-    </section>
+    </CardSurface>
   );
 }
 

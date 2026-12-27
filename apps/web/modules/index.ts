@@ -6,7 +6,7 @@ import { fuel } from "./fuel/module";
 import { habits } from "./habits/module";
 import { upgradeV1 } from "./legacy/plan-v1";
 import { notes } from "./notes/module";
-import { ICONS, TONES } from "./palette";
+import { BACKGROUNDS, ICONS, TONES } from "./palette";
 import { train } from "./train/module";
 
 /**
@@ -51,7 +51,7 @@ export const MAX_OPERATIONS = 60;
 export const createAppKernel = <M extends AnyWeekModule>(config: KernelConfig<M>) =>
   createWeekKernel<M>({
     ...config,
-    palette: { tones: TONES, icons: ICONS },
+    palette: { tones: TONES, icons: ICONS, backgrounds: BACKGROUNDS },
     aliases: ALIASES,
     normalise,
     maxOperations: MAX_OPERATIONS,

@@ -18,7 +18,7 @@ import type { OwnLook } from "./look";
  *       },
  *       "looks": {                               // how the person sees a module, where it is
  *         "train": { "name": "Gym" },            // not how it comes; left out when nothing is
- *         "habits": { "tone": "rose", "icon": "sprout" }
+ *         "habits": { "tone": "rose", "icon": "sprout", "background": "dots" }
  *       }
  *     }
  *
@@ -62,7 +62,7 @@ export const PlaceSchema = z
   })
   .strict();
 
-/** A tone or an icon by its name in the host's palette, whether or not this build has it. */
+/** Something of the host's palette by its name, whether or not this build has it. */
 const paletteName = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/, "Expected a palette name");
 
 /** What a person changed of how a module looks; what is left out is as the module comes. */
@@ -71,6 +71,7 @@ export const LookSchema = z
     name: z.string().min(1).max(MAX_NAME).optional(),
     icon: paletteName.optional(),
     tone: paletteName.optional(),
+    background: paletteName.optional(),
   })
   .strict();
 

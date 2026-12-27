@@ -26,6 +26,16 @@
   --color-tone-violet: var(--tone-violet);
   --color-tone-rose: var(--tone-rose);
   --color-tone-teal: var(--tone-teal);
+  /* For what sits on a card, which may have a background (`.pw-background`, below): a box with
+     text in it, its fainter version, the ring of a tick and the card's own edge. */
+  --color-box: color-mix(in srgb, var(--tone) var(--tint-box), var(--behind, transparent));
+  --color-box-soft: color-mix(
+    in srgb,
+    var(--tone) var(--tint-box-soft),
+    var(--behind, transparent)
+  );
+  --color-mark: color-mix(in srgb, var(--tone) var(--tint-mark), transparent);
+  --color-edge: var(--edge, var(--line));
   --color-danger: var(--danger);
   --color-focus: var(--focus);
   /* Motion: `ease-standard` and friends read the motion tokens, and Tailwind's own easings are
@@ -605,6 +615,34 @@ li > * > .pw-panel-frame[aria-pressed="true"] {
     transparent
   );
 }
+/*
+ * What a card has behind it (modules/background.tsx): one layer between the card's ground and
+ * everything on it, in the module's tone and never stronger than its wash. On a card that has one,
+ * boxes with text are opaque, so their text reads as on a plain card and no drawing runs through
+ * it, and the card's edge takes some of the tone. For someone who asks for more contrast there is
+ * no drawing: the tone goes to the edge of the card, whole.
+ */
+.pw-background {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--wash);
+  pointer-events: none;
+}
+[data-background] {
+  --behind: var(--surface);
+  --edge: color-mix(in srgb, var(--tone) var(--tint-edge), var(--line));
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  [data-background] > .pw-background {
+    display: none;
+  }
+  [data-background] {
+    --edge: var(--tone);
+  }
+}
+
 /* The faint cells of the grid while a card is in hand. */
 .pw-cell {
   border-radius: 14px;

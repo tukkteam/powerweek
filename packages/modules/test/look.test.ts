@@ -13,7 +13,11 @@ import { createWeekKernel } from "../src/week";
 import { note, tasks } from "./toy";
 
 const locales = ["es", "en"] as const;
-const palette = { tones: ["blue", "rose", "sand"], icons: ["list", "file", "leaf"] };
+const palette = {
+  tones: ["blue", "rose", "sand"],
+  icons: ["list", "file", "leaf"],
+  backgrounds: ["dots", "waves"],
+};
 const kernel = createWeekKernel({ modules: [tasks, note], locales, palette });
 const start = kernel.empty(["tasks", "note"]);
 
@@ -27,11 +31,17 @@ describe("how a person sees a module", () => {
       name: "Tareas",
       tone: "blue",
       icon: "list",
+      background: null,
     });
     expect(kernel.look("tasks", start, "en").name).toBe("Tasks");
     expect(start.looks).toBeUndefined();
     // Nobody's module: its id, and nothing to draw it with.
-    expect(kernel.look("gone", start, "es")).toEqual({ name: "gone", tone: "", icon: "" });
+    expect(kernel.look("gone", start, "es")).toEqual({
+      name: "gone",
+      tone: "",
+      icon: "",
+      background: null,
+    });
   });
 
   it("keeps the name, the colour and the icon they choose, in every language", () => {
@@ -69,6 +79,26 @@ describe("how a person sees a module", () => {
         },
       },
     ]);
+  });
+
+  it("keeps the background they choose, and null takes it away", () => {
+    const dots = run(start, { op: "look.set", module: "tasks", background: "Dots" });
+    expect(dots.doc.looks).toEqual({ tasks: { background: "dots" } });
+    expect(kernel.look("tasks", dots.doc, "es").background).toBe("dots");
+    // A module comes without one, and the line in the receipt says so.
+    expect(dots.changes[0]!.data).toEqual({
+      look: { background: "dots" },
+      was: { background: null },
+      plain: false,
+    });
+    const pink = run(dots.doc, { op: "look.set", module: "tasks", tone: "rose" }).doc;
+    expect(pink.looks).toEqual({ tasks: { background: "dots", tone: "rose" } });
+    const none = run(pink, { op: "look.set", module: "tasks", background: null });
+    expect(none.doc.looks).toEqual({ tasks: { tone: "rose" } });
+    expect(none.changes[0]!.data).toMatchObject({ look: { background: null }, plain: false });
+    expect(refused(none.doc, { op: "look.set", module: "tasks", background: null })).toBe("noop");
+    // Back to how it came takes it away as well.
+    expect(run(dots.doc, { op: "look.reset", module: "tasks" }).doc).toEqual(start);
   });
 
   it("survives being stored, and a document without it is as valid as before", () => {
@@ -117,6 +147,8 @@ describe("how a person sees a module", () => {
     expect(set({ tone: "red" })).toBe("invalid");
     expect(set({ tone: "#ff0000" })).toBe("invalid");
     expect(set({ icon: "skull" })).toBe("invalid");
+    expect(set({ background: "photo" })).toBe("invalid");
+    expect(set({ background: "https://example.com/a.jpg" })).toBe("invalid");
     expect(set({ name: "x".repeat(MAX_NAME + 1) })).toBe("invalid");
     expect(set({ name: "x".repeat(MAX_NAME) })).toBeUndefined();
     expect(set({ name: 7 })).toBe("invalid");
@@ -216,26 +248,34 @@ describe("a module's own name, by voice", () => {
     expect(system).toContain('{"op":"look.set","module":"<module id>","name":"Gym"}');
     expect(system).toContain("its colour: one of blue, rose, sand");
     expect(system).toContain("its icon: one of list, file, leaf");
-    const { doc: pink } = run(doc, { op: "look.set", module: "note", tone: "rose" });
+    expect(system).toContain("what its card has behind it: one of dots, waves; null for none");
+    const { doc: pink } = run(
+      doc,
+      { op: "look.set", module: "note", tone: "rose" },
+      { op: "look.set", module: "tasks", background: "waves" },
+    );
     expect(userPrompt(kernel, { doc: pink, input: "hola" })).toContain(
-      `Tone and icon of each module: tasks blue, list; note rose, ${note.icon} (it came ${note.tone}, ${note.icon}).`,
+      `How each module looks: tasks blue, list, waves background; note rose, ${note.icon}, no background (it came ${note.tone}, ${note.icon}).`,
     );
   });
 });
 
 describe("what this build does not have", () => {
-  it("keeps a tone, an icon or a module of a newer build, and shows what it can", () => {
+  it("keeps what a newer build chose from, and its modules, and shows what it can", () => {
+    const newer = { tone: "mint", icon: "rocket", background: "stars" };
     const stored = {
       ...JSON.parse(JSON.stringify(start)),
-      looks: { tasks: { tone: "mint", icon: "rocket", name: "Casa" }, later: { tone: "mint" } },
+      looks: { tasks: { ...newer, name: "Casa" }, later: { tone: "mint" } },
     };
     const doc = kernel.read(stored)!;
-    expect(kernel.look("tasks", doc, "es")).toEqual({ name: "Casa", tone: "blue", icon: "list" });
-    const { doc: next } = run(doc, { op: "look.set", module: "tasks", name: "Hogar" });
-    expect(next.looks).toEqual({
-      tasks: { tone: "mint", icon: "rocket", name: "Hogar" },
-      later: { tone: "mint" },
+    expect(kernel.look("tasks", doc, "es")).toEqual({
+      name: "Casa",
+      tone: "blue",
+      icon: "list",
+      background: null,
     });
+    const { doc: next } = run(doc, { op: "look.set", module: "tasks", name: "Hogar" });
+    expect(next.looks).toEqual({ tasks: { ...newer, name: "Hogar" }, later: { tone: "mint" } });
   });
 
   it("does not guess at a look that does not validate", () => {
@@ -245,8 +285,9 @@ describe("what this build does not have", () => {
     });
     expect(kernel.read(with_({ name: "Casa" }))).not.toBeNull();
     expect(kernel.read(with_({ name: "" }))).toBeNull();
-    expect(kernel.read(with_({ background: "dots" }))).toBeNull();
+    expect(kernel.read(with_({ shadow: "deep" }))).toBeNull();
     expect(kernel.read(with_({ tone: "Not A Tone" }))).toBeNull();
+    expect(kernel.read(with_({ background: "url(//example.com)" }))).toBeNull();
   });
 });
 
@@ -281,7 +322,19 @@ describe("a host without a palette", () => {
       plain.apply(start, [{ op: "look.set", module: "tasks", ...fields }]);
     expect(set({ name: "Casa" }).doc.looks).toEqual({ tasks: { name: "Casa" } });
     expect(set({ tone: "rose" }).rejected[0]?.reason).toBe("invalid");
-    expect(userPrompt(plain, { doc: start, input: "x" })).not.toContain("Tone and icon");
+    expect(set({ background: "dots" }).rejected[0]?.reason).toBe("invalid");
+    expect(userPrompt(plain, { doc: start, input: "x" })).not.toContain("How each module looks");
+  });
+
+  it("offers only what it has: a palette with no backgrounds says nothing of them", () => {
+    const { tones, icons } = palette;
+    const some = createWeekKernel({ modules: [tasks, note], locales, palette: { tones, icons } });
+    expect(some.palette.backgrounds).toEqual([]);
+    const host = { intro: "You edit a plan.", rules: [] };
+    const said =
+      systemPrompt(some, host, { onScreen: [] }) + userPrompt(some, { doc: start, input: "x" });
+    expect(said).toContain("tasks blue, list;");
+    expect(said).not.toMatch(/background: one of|no background/);
   });
 });
 

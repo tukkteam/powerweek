@@ -5,11 +5,12 @@ import { describe, expect, it } from "vitest";
 import { getDictionary } from "@/lib/i18n";
 import { allModules, dayTimeline, shownModules, summaries, wearing } from "./board";
 import { kernel } from "./index";
-import { ICONS, TONES } from "./palette";
+import { BACKGROUNDS, ICONS, TONES } from "./palette";
 
 const start = kernel.apply(kernel.empty(["agenda", "train"]), [
   { op: "agenda.add", day: "mon", title: "Trabajo", time: "09:00", endTime: "18:00" },
   { op: "look.set", module: "agenda", name: "Mi día", tone: "rose", icon: "briefcase" },
+  { op: "look.set", module: "agenda", background: "dots" },
 ]);
 
 describe("the look a person gives a module", () => {
@@ -17,11 +18,21 @@ describe("the look a person gives a module", () => {
     expect(start.rejected).toEqual([]);
     const shown = shownModules(start.doc, "es");
     const [agenda, train] = shown;
-    expect(agenda?.look).toEqual({ name: "Mi día", tone: "rose", icon: "briefcase" });
+    expect(agenda?.look).toEqual({
+      name: "Mi día",
+      tone: "rose",
+      icon: "briefcase",
+      background: "dots",
+    });
     expect(agenda?.t.name).toBe("Mi día");
     // The other strings are still the module's.
     expect(agenda?.t.description).toBe(kernel.messages(kernel.get("agenda")!, "es").description);
-    expect(train?.look).toEqual({ name: "Entreno", tone: "volt", icon: "dumbbell" });
+    expect(train?.look).toEqual({
+      name: "Entreno",
+      tone: "volt",
+      icon: "dumbbell",
+      background: null,
+    });
     expect(summaries(shown, "mon")[0]).toMatchObject({ id: "agenda", tone: "rose" });
     const { spans } = dayTimeline(shown, "mon", "es", () => undefined);
     expect(spans[0]).toMatchObject({ module: "agenda", tone: "rose", glyph: "briefcase" });
@@ -42,22 +53,25 @@ describe("the look a person gives a module", () => {
 
   it("can be tried on without touching the plan", () => {
     const [agenda] = shownModules(start.doc, "es");
-    const tried = wearing(agenda!, { name: "Oficina", tone: "teal", icon: "laptop" });
+    const look = { name: "Oficina", tone: "teal", icon: "laptop", background: "waves" };
+    const tried = wearing(agenda!, look);
     expect(tried.t.name).toBe("Oficina");
-    expect(tried.look.tone).toBe("teal");
+    expect(tried.look).toEqual(look);
     expect(agenda?.t.name).toBe("Mi día");
   });
 });
 
 describe("what there is to choose from", () => {
-  it("has a name in every language, one per colour and icon", () => {
+  it("has a name in every language, one per colour, icon and background", () => {
     for (const lang of ["es", "en"] as const) {
-      const { tones, icons } = getDictionary(lang).modules.look;
+      const { tones, icons, backgrounds } = getDictionary(lang).modules.look;
       expect(Object.keys(tones).sort()).toEqual([...TONES].sort());
       expect(Object.keys(icons).sort()).toEqual([...ICONS].sort());
+      expect(Object.keys(backgrounds).sort()).toEqual(["none", ...BACKGROUNDS].sort());
       // Two choices that read the same could not be told apart without seeing them.
       expect(new Set(Object.values(tones)).size).toBe(TONES.length);
       expect(new Set(Object.values(icons)).size).toBe(ICONS.length);
+      expect(new Set(Object.values(backgrounds)).size).toBe(BACKGROUNDS.length + 1);
     }
   });
 });

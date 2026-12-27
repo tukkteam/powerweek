@@ -481,7 +481,7 @@ function TaskRow({
       >
         <span
           className={`flex size-6 items-center justify-center rounded-full border-2 transition-colors ${
-            done ? "border-tone bg-tone text-bg" : "border-tone/60"
+            done ? "border-tone bg-tone text-bg" : "border-mark"
           }`}
         >
           {done ? (

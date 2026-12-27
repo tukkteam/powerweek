@@ -1,5 +1,6 @@
 "use client";
 
+import { CardSurface } from "@/components/app/card-surface";
 import { useLocale } from "@/components/i18n/locale-provider";
 import type { Room } from "@/lib/room";
 import type { Glance } from "@/modules/host";
@@ -46,11 +47,13 @@ export function GlanceFace({
   );
 
   return (
-    <button
+    <CardSurface
+      as="button"
       type="button"
       onClick={onOpen}
       aria-label={`${name}: ${said}. ${dict.modules.open(name)}`}
-      className="group flex h-full w-full overflow-hidden rounded-[14px] border border-line bg-surface text-left transition-colors hover:border-tone/50"
+      edge="border-edge hover:border-tone/50"
+      className="group flex h-full w-full text-left transition-colors"
     >
       {shape === "strip" ? (
         <span className="flex min-w-0 flex-1 items-center gap-3 px-3.5">
@@ -144,7 +147,7 @@ export function GlanceFace({
           )}
         </span>
       )}
-    </button>
+    </CardSurface>
   );
 }
 

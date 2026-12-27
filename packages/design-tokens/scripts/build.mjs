@@ -32,7 +32,11 @@ const decls = (entries, indent = "  ") =>
 
 const themes = tokens.color.themes;
 const first = themes[0].id;
-const themed = [...tokens.color.tokens, ...(tokens.shadow?.tokens ?? [])];
+const themed = [
+  ...tokens.color.tokens,
+  ...(tokens.tint?.tokens ?? []),
+  ...(tokens.shadow?.tokens ?? []),
+];
 for (const t of themed) if (!NAME.test(t.name)) throw new Error(`Invalid token name: ${t.name}`);
 
 const blocks = [];

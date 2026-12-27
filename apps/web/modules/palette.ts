@@ -1,7 +1,8 @@
 /**
- * What a module can be drawn with, by name: its colours and its icons. Plain data, shared by the
- * kernel (which lets a person choose among them, by hand or by voice), the assistant and the
- * views. How each one is drawn is in `look.tsx`; what people call it, in the dictionaries.
+ * What a module can be drawn with, by name: its colours, its icons and what its card can have
+ * behind it. Plain data, shared by the kernel (which lets a person choose among them, by hand or
+ * by voice), the assistant and the views. How each one is drawn is in `look.tsx` and
+ * `background.tsx`; what people call it, in the dictionaries.
  */
 
 /**
@@ -73,3 +74,23 @@ export const ICONS = [
   "clapperboard",
 ] as const;
 export type IconName = (typeof ICONS)[number];
+
+/**
+ * What a card can have behind it, from the plainest to the most drawn: light first, then shapes.
+ * They take the module's colour, so there is one of each and not one per colour. A plain card has
+ * none.
+ */
+export const BACKGROUNDS = [
+  "tint",
+  "halo",
+  "aurora",
+  "horizon",
+  "stripes",
+  "dots",
+  "grid",
+  "capsules",
+  "track",
+  "relief",
+  "waves",
+] as const;
+export type BackgroundName = (typeof BACKGROUNDS)[number];

@@ -33,7 +33,7 @@
 
 You say _"Mondays are leg day: squats 5×5 at 80 kg and Romanian deadlifts 3×10. Work 9 to 6 on weekdays, padel on Wednesday at 6:30 pm"_ and PowerWeek turns it into a plan.
 
-The plan is a screen of **modules**. You choose which ones you see and in what order, by hand or by saying it (_"remove meals"_, _"put training first"_), and a module you take off the screen keeps its data for when it comes back. Its name, colour and icon are yours to change too (_"call training Gym"_):
+The plan is a screen of **modules**. You choose which ones you see and in what order, by hand or by saying it (_"remove meals"_, _"put training first"_), and a module you take off the screen keeps its data for when it comes back. Its name, colour, icon and background are yours to change too (_"call training Gym"_, _"put waves behind meals"_):
 
 - **Agenda** (blue): timed items for each day of a recurring week, drawn as progress bars that fill as the day goes by.
 - **Training** (volt): one workout per day with sets, reps and load. Every exercise gets a drawing from an open library of 302 illustrated moves, linked by the assistant, plus a muscle map of what the session works.

@@ -174,9 +174,9 @@ const TICKLESS = 230;
 /** How each state looks when it is not lit. */
 const QUIET = {
   empty: "border-[1.5px] border-dashed border-tone/20",
-  choose: "bg-tone/10",
-  set: "bg-tone/10",
-  eaten: "bg-tone/5",
+  choose: "bg-box",
+  set: "bg-box",
+  eaten: "bg-box-soft",
 } as const;
 
 /** One meal: its name, its dish (or what it asks) and its tick; and its options, while open. */
@@ -227,7 +227,7 @@ function Capsule({
   );
   const note =
     full && facts.note && plan.note ? (
-      <span className="type-caption block truncate leading-[20px] opacity-80">{facts.note}</span>
+      <span className="type-caption block truncate leading-[20px] opacity-92">{facts.note}</span>
     ) : null;
   /** Everything beside the tick answers to a tap. */
   const press = `flex min-w-0 flex-1 items-center gap-2 self-stretch text-left ${
@@ -349,7 +349,7 @@ function Capsule({
             data-part="light"
             aria-hidden="true"
             className={`absolute inset-0 -z-10 rounded-[22px] ${
-              full ? "bg-tone" : "border-[1.5px] border-dashed border-tone/60 bg-tone/5"
+              full ? "bg-tone" : "border-[1.5px] border-dashed border-mark bg-box-soft"
             }`}
           />
         ) : null}
@@ -404,7 +404,7 @@ function Bubbles({ meal, t, plan, actions, act }: Omit<Parts, "ticks">) {
               className={`min-h-[42px] max-w-full rounded-[26px] border-[1.5px] text-left text-[0.9375rem] leading-[20px] transition-colors ${
                 on
                   ? "border-tone bg-tone font-semibold text-bg"
-                  : "border-tone/45 bg-tone/5 hover:border-tone hover:bg-tone/15"
+                  : "border-tone/45 bg-box-soft hover:border-tone hover:bg-tone/15"
               }`}
               style={{ paddingInline: INSET.x - 1.5, paddingBlock: INSET.y - 2 }}
             >
@@ -458,12 +458,12 @@ function MealLabel({
     <span
       data-part="label"
       className={`type-label flex min-w-0 ${beside ? "flex-col gap-y-0.5" : "h-4 items-center gap-x-1.5"} ${
-        full ? "text-bg/80" : lit ? "text-tone" : "text-ink-muted"
+        full ? "text-bg/92" : lit ? "text-tone" : "text-ink-muted"
       }`}
     >
       <span className="truncate">{t.slots[meal.slot]}</span>
       {meal.time && !short ? (
-        <span className="tracking-normal tabular-nums opacity-80">{meal.time}</span>
+        <span className="tracking-normal tabular-nums">{meal.time}</span>
       ) : null}
     </span>
   );
@@ -509,7 +509,7 @@ function Tick({
               : "border-bg/65 text-bg"
             : eaten
               ? "border-tone bg-tone text-bg"
-              : "border-tone/55"
+              : "border-mark"
         }`}
       >
         {eaten ? (

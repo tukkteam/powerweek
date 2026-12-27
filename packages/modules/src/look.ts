@@ -5,10 +5,10 @@ import type { SystemContext, SystemOperationSpec } from "./kernel";
 import type { AnyInput, AnyModule, ModuleId, ModuleMessages, PromptExample } from "./module";
 
 /**
- * How a person sees a module: its name, its icon and its colour. A module comes with its own
- * (`messages.name`, `icon`, `tone`); a person can change any of them for their plan, and the
- * module's definition stays as it is. Hosts draw a module from its look, never from its
- * definition, so a change shows everywhere at once.
+ * How a person sees a module: its name, its icon, its colour and what its card has behind it. A
+ * module comes with the first three (`messages.name`, `icon`, `tone`) and a plain card; a person
+ * can change any of them for their plan, and the module's definition stays as it is. Hosts draw a
+ * module from its look, never from its definition, so a change shows everywhere at once.
  */
 export interface Look {
   name: string;
@@ -16,18 +16,21 @@ export interface Look {
   icon: string;
   /** Tone name from the host palette. */
   tone: string;
+  /** Name of a background from the host palette; null for a plain card, as every module comes. */
+  background: string | null;
 }
 
 /** What a person changed of a module's look. What is left out is as the module comes. */
-export type OwnLook = Partial<Look>;
+export type OwnLook = Partial<Record<keyof Look, string>>;
 
-/** What a look can be made of: the names of the host's tones and icons. */
+/** What a look can be made of: the names of the host's tones, icons and backgrounds. */
 export interface Palette {
   tones: readonly string[];
   icons: readonly string[];
+  backgrounds: readonly string[];
 }
 
-const PARTS = ["name", "tone", "icon"] as const;
+const PARTS = ["name", "tone", "icon", "background"] as const;
 
 /** What the person changed of a module, never something inherited from Object. */
 export function ownLook(doc: Pick<Doc, "looks"> | undefined, id: ModuleId): OwnLook {
@@ -112,7 +115,7 @@ export function lookOperations<M extends AnyModule>(
     });
   };
 
-  const { tones, icons } = palette;
+  const { tones, icons, backgrounds } = palette;
   const examples: PromptExample[] = [
     {
       fields: { module: "<module id>", name: "Gym" },
@@ -129,40 +132,52 @@ export function lookOperations<M extends AnyModule>(
       fields: { module: "<module id>", icon: icons[0] },
       hint: `its icon: one of ${icons.join(", ")}`,
     });
+  if (backgrounds.length > 0)
+    examples.push({
+      fields: { module: "<module id>", background: backgrounds[0] },
+      hint: `what its card has behind it: one of ${backgrounds.join(", ")}; null for none`,
+    });
 
-  const set: SystemOperationSpec<
-    M,
-    { module: string; name?: string | null; tone?: string | null; icon?: string | null }
-  > = {
-    input: z.object({ module: reference, name, tone: oneOf(tones), icon: oneOf(icons) }),
-    examples,
-    apply(doc, input, ctx) {
-      const module = ctx.find(input.module);
-      if (!module) return "not_found";
-      if (PARTS.every((part) => input[part] === undefined)) return "invalid";
-      const comes: Look = {
-        name: ctx.messages(module).name,
-        tone: module.tone,
-        icon: module.icon,
-      };
-      const next: OwnLook = { ...ownLook(doc, module.id) };
-      for (const part of PARTS) {
-        const wanted = input[part];
-        if (wanted === undefined) continue;
-        // As it comes is nothing to keep.
-        if (wanted === null || wanted === comes[part]) delete next[part];
-        else next[part] = wanted;
-      }
-      return wear(doc, module, next, ctx);
-    },
-  };
+  const set: SystemOperationSpec<M, { module: string } & { [part in keyof Look]?: string | null }> =
+    {
+      input: z.object({
+        module: reference,
+        name,
+        tone: oneOf(tones),
+        icon: oneOf(icons),
+        background: oneOf(backgrounds),
+      }),
+      examples,
+      apply(doc, input, ctx) {
+        const module = ctx.find(input.module);
+        if (!module) return "not_found";
+        if (PARTS.every((part) => input[part] === undefined)) return "invalid";
+        const comes: Look = {
+          name: ctx.messages(module).name,
+          tone: module.tone,
+          icon: module.icon,
+          background: null,
+        };
+        const next: OwnLook = { ...ownLook(doc, module.id) };
+        for (const part of PARTS) {
+          const wanted = input[part];
+          if (wanted === undefined) continue;
+          // As it comes is nothing to keep.
+          if (wanted === null || wanted === comes[part]) delete next[part];
+          else next[part] = wanted;
+        }
+        return wear(doc, module, next, ctx);
+      },
+    };
 
   const reset: SystemOperationSpec<M, { module: string }> = {
     input: z.object({ module: reference }),
     examples: [
       {
         fields: { module: "<module id>" },
-        hint: "back to the name, colour and icon the module came with",
+        hint: `back to the name, colour and icon the module came with${
+          backgrounds.length > 0 ? ", and no background" : ""
+        }`,
       },
     ],
     apply(doc, input, ctx) {

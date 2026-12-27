@@ -2,7 +2,7 @@
 
 import { MAX_NAME, type Look } from "@tukkteam/modules";
 import type { DayKey, DayRelation } from "@tukkteam/modules/week";
-import { Check, RotateCcw, X } from "lucide-react";
+import { Ban, Check, RotateCcw, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useApp } from "@/components/app/app-provider";
@@ -15,10 +15,11 @@ import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import { kernel } from "@/modules";
 import { wearing, type Shown } from "@/modules/board";
+import { Background } from "@/modules/background";
 import { ModuleIcon, toneStyle } from "@/modules/look";
-import { ICONS, TONES } from "@/modules/palette";
+import { BACKGROUNDS, ICONS, TONES } from "@/modules/palette";
 
-const PARTS = ["name", "tone", "icon"] as const;
+const PARTS = ["name", "tone", "background", "icon"] as const;
 
 /** Where the module is being looked at: the day on screen, for the card in the preview. */
 interface Moment {
@@ -28,9 +29,10 @@ interface Moment {
 }
 
 /**
- * How a module looks, changed by hand: its name, its colour and its icon, with its own card above
- * showing every choice as it is made. Nothing is saved until "Save", which sends one operation:
- * one line in the receipt and one undo, the same as asking for it by voice.
+ * How a module looks, changed by hand: its name, its colour, what its card has behind it and its
+ * icon, with its own card above showing every choice as it is made. Nothing is saved until "Save",
+ * which sends one operation: one line in the receipt and one undo, the same as asking for it by
+ * voice.
  */
 export function LookDialog({
   entry,
@@ -88,13 +90,19 @@ function LookForm({
   const [was] = useState(entry.look);
   const [name, setName] = useState(was.name);
   const [tone, setTone] = useState(was.tone);
+  const [background, setBackground] = useState(was.background);
   const [icon, setIcon] = useState(was.icon);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
   // An empty name is the module's own. The kernel tidies what is typed the same way.
-  const look: Look = { name: name.replace(/\s+/g, " ").trim() || comes.name, tone, icon };
-  const plain = look.name === comes.name && tone === comes.tone && icon === comes.icon;
+  const look: Look = {
+    name: name.replace(/\s+/g, " ").trim() || comes.name,
+    tone,
+    background,
+    icon,
+  };
+  const plain = PARTS.every((part) => look[part] === comes[part]);
   // Only what is changed here: the rest may have been changed from another device meanwhile. The
   // way it came is one thing, though: all of it.
   const asked = Object.fromEntries(
@@ -114,6 +122,7 @@ function LookForm({
     flushSync(() => {
       setName(comes.name);
       setTone(comes.tone);
+      setBackground(comes.background);
       setIcon(comes.icon);
     });
     // With nothing left to restore its button goes, and the focus would go with it.
@@ -205,6 +214,43 @@ function LookForm({
                     className="pointer-events-none flex size-8 items-center justify-center rounded-full bg-tone text-bg outline-2 outline-offset-2 outline-transparent transition-[outline-color,scale] duration-(--duration-quick) ease-standard peer-checked:outline-tone peer-not-checked:peer-hover:scale-110"
                   >
                     {tone === option ? <Check size={16} strokeWidth={3} /> : null}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </Choice>
+
+          <Choice
+            legend={t.background}
+            chosen={t.backgrounds[(background ?? "none") as keyof typeof t.backgrounds]}
+          >
+            <div className="grid grid-cols-4 gap-2.5">
+              {[null, ...BACKGROUNDS].map((option) => (
+                <label
+                  key={option ?? "none"}
+                  className="relative aspect-[1.18] cursor-pointer rounded-[12px]"
+                >
+                  <input
+                    type="radio"
+                    name="background"
+                    value={option ?? ""}
+                    checked={background === option}
+                    onChange={() => setBackground(option)}
+                    aria-label={t.backgrounds[option ?? "none"]}
+                    className="peer absolute inset-0 size-full cursor-pointer appearance-none rounded-[12px]"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 isolate flex items-center justify-center overflow-hidden rounded-[12px] border border-line bg-surface text-ink-muted outline-2 outline-offset-2 outline-transparent transition-[outline-color,scale] duration-(--duration-quick) ease-standard peer-checked:outline-tone peer-not-checked:peer-hover:scale-105"
+                  >
+                    {option ? (
+                      // As it is on a card, seen from further away.
+                      <span className="absolute top-0 left-0 size-[172%] origin-top-left scale-[0.5814]">
+                        <Background name={option} tone={tone} />
+                      </span>
+                    ) : (
+                      <Ban size={22} strokeWidth={1.75} />
+                    )}
                   </span>
                 </label>
               ))}

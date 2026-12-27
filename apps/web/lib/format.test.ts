@@ -152,6 +152,17 @@ describe("format", () => {
       "Diario, con otro aspecto",
     );
     expect(say(rose.doc, { op: "look.reset", module: "gym" }).line).toBe("Entreno, como venía");
+
+    const relief = say(rose.doc, { op: "look.set", module: "notes", background: "relief" });
+    expect(relief.line).toBe("Notas, con el fondo «Relieve»");
+    expect(describeChange(relief.change, en, "en", relief.doc)).toBe(
+      "Notes, on the “Contours” background",
+    );
+    // Taken away where something else is the person's own: with nothing else, it is as it came.
+    const waves = say(rose.doc, { op: "look.set", module: "gym", background: "waves" });
+    const bare = say(waves.doc, { op: "look.set", module: "gym", background: null });
+    expect(bare.line).toBe("Gym, sin fondo");
+    expect(describeChange(bare.change, en, "en", bare.doc)).toBe("Gym, with no background");
   });
 
   it("formats durations compactly", () => {
