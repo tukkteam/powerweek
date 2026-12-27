@@ -93,3 +93,93 @@ test("at phone width overview keeps five targets in a single row", async ({ app:
     expect(boxes.every((box) => box.width >= 44 && box.right <= width)).toBe(true);
   }
 });
+
+test("Overview keeps the gap and preview scrollable with a mouse and opens the sheet on tap", async ({
+  app: page,
+  isMobile,
+}) => {
+  if (!isMobile) await page.setViewportSize({ width: 1280, height: 600 });
+  await crowded(page);
+  await page.getByRole("button", { name: "Resumen", exact: true }).click();
+  const cell = page.getByRole("button", { name: "Trabajo del miércoles" });
+  const preview = page.getByRole("tooltip");
+  if (isMobile) {
+    await cell.tap();
+    await expect(preview).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toContainText("Dentista");
+    await page.getByRole("button", { name: "Cerrar", exact: true }).tap();
+    await expect(page.getByRole("dialog")).not.toBeVisible();
+    return;
+  }
+  for (const below of [true, false]) {
+    await page.mouse.move(4, 4);
+    await cell.evaluate(
+      (el, top) => window.scrollBy(0, el.getBoundingClientRect().top - top),
+      below ? 160 : 350,
+    );
+    await cell.hover();
+    await expect(preview).toContainText("Recoger el paquete");
+    await preview.evaluate(async (el) => {
+      await Promise.all(el.getAnimations().map((a) => a.finished));
+    });
+    const card = await cell.evaluate((el) => el.getBoundingClientRect());
+    const box = await preview.evaluate((el) => el.getBoundingClientRect());
+    const x = card.left + card.width / 2;
+    const edge = below ? card.bottom : card.top;
+    const near = below ? box.top : box.bottom;
+    expect(below ? near - edge : edge - near).toBeGreaterThan(0);
+    const gap = (edge + near) / 2;
+    await page.mouse.move(x, gap);
+    await expect(preview).toBeVisible();
+    await page.mouse.move(x, box.top + box.height / 2, { steps: 10 });
+    const pageTop = await page.evaluate(() => window.scrollY);
+    await page.mouse.wheel(0, 900);
+    await expect.poll(() => preview.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await page.mouse.wheel(0, 900);
+    await page.mouse.move(x, gap);
+    await page.mouse.move(x, card.top + card.height / 2);
+    expect(await preview.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(pageTop);
+    if (below) {
+      await cell.click();
+      await expect(preview).toHaveCount(0);
+      await expect(page.getByRole("dialog")).toContainText("Dentista");
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).not.toBeVisible();
+    } else {
+      await page.mouse.move(x, box.top + box.height / 2);
+      await expect(preview).toBeVisible();
+      await page.mouse.move(4, 4);
+      await expect(preview).toHaveCount(0);
+    }
+  }
+});
+
+test("the week highlight slides between modes unless motion is reduced", async ({ app: page }) => {
+  await crowded(page);
+  const group = page.getByRole("group", { name: "Vista de semana" });
+  const pill = group.locator(".pw-tab-pill");
+  await expect(group).toHaveAttribute("data-pill", "on");
+  await page.evaluate(() => document.fonts.ready);
+  await expect(group).not.toHaveAttribute("data-still", "");
+  for (const reduced of [false, true]) {
+    await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+    const target = group.getByRole("button", { name: reduced ? "Lectura" : "Resumen" });
+    await target.click();
+    await expect(target).toHaveAttribute("aria-pressed", "true");
+    const moved = await pill.evaluate(async (el) => {
+      const slides = el
+        .getAnimations()
+        .filter((a) => a instanceof CSSTransition && a.transitionProperty === "clip-path");
+      await Promise.all(slides.map((a) => a.finished));
+      return slides.length > 0;
+    });
+    expect(moved).toBe(!reduced);
+    const left = await pill.evaluate((el) =>
+      parseFloat(getComputedStyle(el).getPropertyValue("--pill-left")),
+    );
+    expect(left).toBe(
+      await target.evaluate((el) => (el instanceof HTMLElement ? el.offsetLeft : null)),
+    );
+  }
+});
