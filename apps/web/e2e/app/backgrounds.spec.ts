@@ -148,6 +148,20 @@ async function hardToRead(page: Page) {
 const expectReadable = (page: Page, when: string) =>
   expect(async () => expect(await hardToRead(page), when).toEqual([])).toPass({ timeout: 10_000 });
 
+test("the Agenda marker clears the 06 label before the strip starts", async ({
+  app: page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "The compact card has no day strip");
+  await startWith(page, ["Agenda"]);
+  // Keep the session date, but pin the marker to the start of the strip.
+  await page.clock.setFixedTime(await page.evaluate(() => new Date().setHours(0, 0, 0, 0)));
+  await show(page, {});
+  const agenda = page.locator("#module-agenda");
+  await expect(agenda.getByText("06", { exact: true })).toBeVisible();
+  await expectReadable(page, "at the start of the Agenda strip");
+});
+
 for (const theme of ["dark", "light"] as const)
   test(`everything on a card reads, whatever is behind it (${theme})`, async ({ app: page }) => {
     await startWith(page, ["Agenda"]);

@@ -402,7 +402,7 @@ function DayStrip({
         })}
         {marker !== null ? (
           <span
-            className="absolute -inset-y-1 w-0.5 rounded-full bg-ink"
+            className="absolute -top-1 -bottom-0.5 w-0.5 rounded-full bg-ink"
             style={{ left: `${marker * 100}%` }}
           />
         ) : null}
