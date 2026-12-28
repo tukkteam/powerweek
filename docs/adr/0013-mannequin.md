@@ -25,7 +25,8 @@ Tried on twelve exercises, chosen by the owner, and then built for the whole cat
 
 - No tearing, no stand-ins, any number of "frames", one style: the problems of ADR 0008's update go away for every exercise the mannequin knows.
 - Every move in the catalogue has a figure, so the app shows one style. A move added to the catalogue later falls back to the drawn frames until it is laid out; `pnpm figure --missing` lists those.
-- What the rig cannot do is approximated, and worth knowing: there is no shoulder girdle (a shrug or a scapular pull-up is a small rise of the hands), no curl of the spine (a crunch folds at the hips, cat-cow is a tilt), and no feet (a calf raise is a few units of height). A loop goes there and back, so a pedal stroke is half a turn and a stride passes through standing.
+- What the rig cannot do is approximated, and worth knowing: there is no shoulder girdle (a shrug or a scapular pull-up is a small rise of the hands) and no curl of the spine (a crunch folds at the hips, cat-cow is a tilt). A loop goes there and back, so a pedal stroke is half a turn and a stride passes through standing.
+- The six calf raises extend the working leg to a rounded forefoot. Its tip stays on the support while the heel turns. Other exercises keep the original silhouette.
 - An optional wrist angle moves the grip around the end of the forearm. For the two wrist exercises, the arm extends to the grip as one continuous rounded silhouette.
 - Several figures animating at once cost more than drawn frames did, since each part is masked against what is behind it. One at a time, which is all the app does, runs at the display's rate.
 - The figure is ours, so the CC BY-SA terms of the drawn library do not apply to it. The catalogue (names, muscles) still comes from Workout Guide.

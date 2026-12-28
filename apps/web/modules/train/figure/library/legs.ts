@@ -1,11 +1,15 @@
 /** Legs with the body alone: squats, lunges, jumps. */
-import { FRONT, QUARTER, SIDE, hands, wall, type Family, type Pose, type Vec } from "./kit";
+import { FRONT, QUARTER, SIDE, SOLE, hands, wall, type Family, type Pose, type Vec } from "./kit";
 
 /** How high an ankle is when its foot is flat on the floor, and the hips of a figure standing. */
 const ANKLE = 4;
 const HIPS_HIGH = 49.5;
 /** How far a hip is from the middle of the body: a foot under it stands this far out. */
 const HIP = 4.25;
+
+/** At rest the wider heel and the narrower forefoot both touch the floor. */
+const FLAT = { sole: SOLE, point: 10.37 };
+const RAISED = { sole: SOLE, point: 41 };
 
 /** Hands on the hips, and clasped in front of the chest. */
 const ON_HIPS: Pose["arms"] = { grip: [10, -26, 2], elbow: [1, 0, -0.4] };
@@ -336,22 +340,22 @@ const family: Family = {
   "calf-raise": {
     view: SIDE,
     keys: [
-      { pin: { what: "toes", to: [0, 2, 0] }, legs: { point: 14 }, arms: ON_HIPS },
-      { pin: { what: "toes", to: [0, 2, 0] }, legs: { point: 58 }, arms: ON_HIPS },
+      { pin: { what: "toes", to: [0, 2.5, 0] }, legs: FLAT, arms: ON_HIPS },
+      { pin: { what: "toes", to: [0, 2.5, 0] }, legs: RAISED, arms: ON_HIPS },
     ],
   },
   "single-leg-calf-raise": {
     view: SIDE,
     keys: [
       {
-        pin: { what: "toeR", to: [HIP, 2, 0] },
-        legR: { point: 14 },
+        pin: { what: "toeR", to: [HIP, 2.5, 0] },
+        legR: FLAT,
         legL: { flex: 6, bend: 78 },
         arms: ON_HIPS,
       },
       {
-        pin: { what: "toeR", to: [HIP, 2, 0] },
-        legR: { point: 58 },
+        pin: { what: "toeR", to: [HIP, 2.5, 0] },
+        legR: RAISED,
         legL: { flex: 6, bend: 78 },
         arms: ON_HIPS,
       },

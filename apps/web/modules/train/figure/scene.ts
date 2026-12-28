@@ -82,6 +82,8 @@ export interface Part {
   lines: string;
   /** What is cleared, a gap's width larger all round, from everything behind this part. */
   halo: string;
+  /** A supporting surface meets the figure without a gap. */
+  contact?: boolean;
   /** What it is, which sets how bright: the figure, a limb on its far side (dimmer), gear. */
   tone: "body" | "far" | "gear";
 }
@@ -113,6 +115,7 @@ export function draw(pose: Pose, gear: readonly Gear[], view: View): Drawing {
     edge: 0,
     lines: piece.lines,
     halo: piece.solids,
+    contact: piece.contact,
     tone: "gear",
   });
   const backToFront = (a: { depth: number }, b: { depth: number }) => a.depth - b.depth;
@@ -140,7 +143,16 @@ export function draw(pose: Pose, gear: readonly Gear[], view: View): Drawing {
       [arm, BODY.arm * zoom],
       [leg, BODY.leg * zoom],
     ] as const) {
-      const lower = limb(joints[1], joints[2], wide, wide);
+      let lower = limb(joints[1], joints[2], wide, wide);
+      // A calf raise rolls about the ball of the foot. Keep the rounded tip flat on its support.
+      const sole = (side === "L" ? pose.legL : pose.legR)?.sole ?? pose.legs?.sole;
+      if (joints === leg && sole) {
+        const ball = s[`toe${side}`];
+        const radius = BODY.forefoot * zoom;
+        lower +=
+          limb(joints[2], P(ball), wide, radius) +
+          limb(P(ball), P(add(ball, sole)), radius, radius);
+      }
       let shape = limb(joints[0], joints[1], wide, wide) + lower;
       // Keep the grip in the arm's silhouette and mask, with no gap at the wrist.
       if (joints === arm && size(sub(s[`hand${side}`], s[`wrist${side}`])) > 0) {

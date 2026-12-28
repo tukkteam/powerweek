@@ -34,6 +34,9 @@ export const REST = BODY.leg + 1;
 export const BENCH_HIGH = 27;
 export const BAR_HIGH = 126;
 
+/** The short tip of a foot resting on a horizontal surface. */
+export const SOLE: Vec = [0, 0, 2.8];
+
 /** The feet flat on the floor, `wide` apart, `ahead` of the origin: for `legs` and `legL`. */
 export const feet = (ahead: number, wide = 9): Pick<Pose, "legs" | "legL"> => ({
   legs: { plant: [wide, 4, ahead] },
