@@ -8,6 +8,8 @@ For “I want to track the pages I read, 20 a day” the assistant can return a 
 
 Creation runs alone. An invalid definition or a creation mixed with other operations is refused without applying any part. Ordinary edits retain the per-operation behaviour below. The host supplies a refusal message when validation fails. Subsequent requests see the new module's id, own operations and, when visible, its items. Use `<id>.put`, `<id>.remove`, `<id>.metric` and `<id>.log`. For questions about a personal module the model may request `modules.report` alone with a module id, optional day and one of `summary`, `pending` and `all`. The route resolves the report from the current week after the model call, keeps the dated facts out of the model prompt and returns it without saving anything. An unsupported action should yield an empty operations list and an explanation. The assistant has no tool for executing generated code or fetching arbitrary URLs.
 
+When one request includes several records, [the record writer](../apps/web/lib/assistant/records.ts) processes them in order. A confirmed menu choice refreshes the projection used by linked lists. A failed write cannot unlock a later step.
+
 ## Contract
 
 The model receives what is on screen, the current data of those modules (with item ids), today's weekday and date, and the user's sentence. It must answer with a JSON object:

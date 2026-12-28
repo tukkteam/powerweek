@@ -8,6 +8,8 @@ These two cards came from voice dock requests on a test plan. The first tracks r
 | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | ![Rehearsal with preparation checks, time goals, a choice and notes](images/personal-rehearsal.png) | ![Shopping list with tomatoes checked and three ingredients left](images/personal-shopping.png) |
 
+The [week board on desktop](images/personal-week.png) shows how the rehearsal starts fresh on Tuesday while the shopping check carries over from Monday.
+
 ## Try it in Spanish or English
 
 | Say this                                                                                                                                                    | Then try                                              | What to check                                                                                                         |
@@ -80,7 +82,7 @@ Use the generated id shown in the assistant context in place of `made-example`. 
 | `made-example.metric` | `metric` or `null`                                   | Replace or reset the calculation.                                                               |
 | `made-example.log`    | `item` (id or unique title), `day`, `value` or `add` | Log a fact, clear with null, or increment a counter. Use the exact row id for a repeated title. |
 
-The module has the same layout, appearance and undo behaviour as other modules. Creation places it in the default panel and existing day panels. Facts are stored in `entries` outside plan undo. A new request receives the visible definitions with ids, without dated logs. For a question such as «¿Qué me falta por comprar?» the model can request a read-only `modules.report` with the module id, an optional weekday and `view` set to `summary`, `all` or `pending`. PowerWeek then computes the answer from this week’s entries without a second model call. Long lists show a count of the omitted rows. The assistant cannot inspect historical totals. Writes in the same request are resolved in order against previous writes. Like other record operations, multiple writes do not form a database transaction.
+The module has the same layout, appearance and undo behaviour as other modules. Creation places it in the default panel and existing day panels. Facts are stored in `entries` outside plan undo. A new request receives the visible definitions with ids, without dated logs. For a question such as «¿Qué me falta por comprar?» the model can request a read-only `modules.report` with the module id, an optional weekday and `view` set to `summary`, `all` or `pending`. PowerWeek then computes the answer from this week’s entries without a second model call. Long lists show a count of the omitted rows. The assistant cannot inspect historical totals. Only successfully stored answers affect later steps in the same request. For example, «Elijo la ensalada para cenar y ya he comprado los tomates» first updates the chosen meal, then checks the corresponding quantity. Like other record operations, multiple writes do not form a database transaction.
 
 ## Verification
 

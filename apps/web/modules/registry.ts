@@ -33,7 +33,7 @@ type ReadPick = (day: DayKey, key: string) => Json | undefined;
 /** Host-owned, read-only adapters. No module can import or mutate another module. */
 export function sourceFeed(doc: Doc, source: State["source"], pick?: ReadPick): Feed {
   const events: Feed["events"] = [];
-  let pending = 0;
+  const pending: DayKey[] = [];
   if (source === "meals") {
     const meals = kernel.state(doc, fuel);
     for (const day of DAY_KEYS) {
@@ -44,7 +44,7 @@ export function sourceFeed(doc: Doc, source: State["source"], pick?: ReadPick): 
         if (plan.kind === "options") {
           const chosen = plan.options.find((o) => o.id === pick?.(day, pickKey(slot)));
           if (chosen) events.push({ day, title: chosen.title });
-          else pending++;
+          else pending.push(day);
         }
       }
     }

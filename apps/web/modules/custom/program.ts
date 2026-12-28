@@ -5,8 +5,8 @@ import { MAX_VALUE, type Item, type State } from "./definition";
 
 /** The only information allowed across the boundary. One selected title per occurrence. */
 export type Occurrence = { day: DayKey; title: string };
-export type Feed = { events: Occurrence[]; pending: number };
-export const emptyFeed: Feed = { events: [], pending: 0 };
+export type Feed = { events: Occurrence[]; pending: DayKey[] };
+export const emptyFeed: Feed = { events: [], pending: [] };
 export type Row = Item & { key: string; parts: Item[]; matches: string[] };
 export const recordDay = (data: State, day: DayKey) => (data.period === "week" ? "mon" : day);
 const round = (n: number) => Math.round(n * 1000) / 1000;
@@ -63,7 +63,7 @@ export function project(
     }
   }
   for (const row of rows) {
-    if (row.when) {
+    if (row.when && row.kind === "check") {
       // A purchase of two is not a purchase of four. Keep unrelated checks across replans.
       const owner = data.items.find((i) => sameBucket(row, i)) ?? row;
       row.key = owner.id + "-" + (row.amount ?? row.matches.length);
@@ -95,7 +95,8 @@ export function project(
   const missing = [
     ...new Set(events.filter((e) => !data.items.some((i) => accepts(i, e))).map((e) => e.title)),
   ];
-  return { rows: active, missing, locked: rows.length - active.length };
+  const pending = weekly ? feed.pending.length : feed.pending.filter((d) => d === day).length;
+  return { rows: active, missing, pending, locked: rows.length - active.length };
 }
 
 export const Value = z.union([
@@ -155,7 +156,7 @@ export function measure(
   get: (day: DayKey, key: string) => Json | undefined,
 ) {
   const date = recordDay(data, day);
-  const { rows, missing, locked } = project(data, day, feed, (key) => get(date, key));
+  const { rows, missing, pending, locked } = project(data, day, feed, (key) => get(date, key));
   const measured = rows.map((r) => {
     const value = read(r, get(date, r.key));
     return { ...r, value, done: complete(r, value) };
@@ -188,5 +189,5 @@ export function measure(
     ? Math.max(0, Math.min(1, (metric?.op === "remaining" ? sum : amount) / goal))
     : undefined;
   const score = String(amount) + (goal && metric?.op !== "remaining" ? "/" + goal : "");
-  return { rows: measured, missing, score, progress, unit, done, locked };
+  return { rows: measured, missing, pending, score, progress, unit, done, locked };
 }

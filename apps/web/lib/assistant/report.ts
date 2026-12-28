@@ -41,7 +41,7 @@ export function report(
     data.metric && t[data.metric.op],
     result.score + (result.unit ? " " + result.unit : ""),
     result.missing.length && t.unmapped + " " + result.missing.length,
-    feed.pending && t.pending + " " + feed.pending,
+    result.pending && t.pending + " " + result.pending,
     result.locked && t.waiting + " " + result.locked,
   ].filter(Boolean);
   if (query.view !== "summary") {
@@ -51,7 +51,7 @@ export function report(
       !rows.length &&
       result.rows.length &&
       !result.missing.length &&
-      !feed.pending &&
+      !result.pending &&
       !result.locked
     )
       lines.push(t.allDone);

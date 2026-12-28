@@ -10,6 +10,7 @@ import { checkModule } from "@tukkteam/modules/testing";
 import { weekLoads } from "@tukkteam/modules/week";
 import { describe, expect, it } from "vitest";
 import { readReply } from "@/lib/assistant/compose";
+import { writeRecords } from "@/lib/assistant/records";
 import { report } from "@/lib/assistant/report";
 import { entryKey } from "@/lib/plan-api";
 import { buildMessages } from "@/lib/assistant/prompt";
@@ -81,6 +82,17 @@ describe("personal modules are real week modules", () => {
       tone: definition.tone,
     });
     expect(kernelFor(saved).look(id, doc, "es").name).toBe(definition.name.es);
+  });
+  it("conforms even when the person used an example title for a prerequisite", () => {
+    const doc = start({
+      ...music,
+      items: [
+        { kind: "check", title: "Tune" },
+        { kind: "check", title: "Play", after: "Tune" },
+        { kind: "note", title: "<id or title>" },
+      ],
+    });
+    expect(checkModule(kernelFor(doc).get(id)!, { locales, kernel: createAppKernel })).toEqual([]);
   });
   it("uses the same checked module for each kind, including empty linked lists", () => {
     for (const item of music.items) {
@@ -234,7 +246,10 @@ describe("the same program runs on tap and by voice", () => {
     );
     const data = state(doc);
     const unpicked = sourceFeed(doc, "meals");
-    expect(unpicked.pending).toBe(1);
+    expect(project(data, "sat", unpicked).pending).toBe(1);
+    const daily = { ...data, period: "day" as const };
+    expect(project(daily, "mon", unpicked).pending).toBe(0);
+    expect(project(daily, "tue", unpicked).pending).toBe(1);
     expect(project(data, "sat", unpicked).rows).toHaveLength(1);
     const salad = sourceFeed(doc, "meals", () => "s");
     const list = project(data, "sat", salad);
@@ -255,6 +270,44 @@ describe("the same program runs on tap and by voice", () => {
     expect(
       measure(data, "fri", salad, (day, key) => day === "mon" && key === list.rows[0]!.key).done,
     ).toBe(1);
+  });
+  it("can buy the ingredients of a just-chosen meal only after the choice is stored", async () => {
+    const doc = start(
+      shopping,
+      week((w) => {
+        w.fuel.days.mon.meals.push({ id: "a", title: "Pasta", slot: "lunch" });
+        w.fuel.days.tue.menu = {
+          dinner: [
+            { id: "b", title: "Batido" },
+            { id: "s", title: "Ensalada" },
+          ],
+        };
+      }),
+    );
+    const records = kernelFor(doc).parse([
+      { op: "fuel.pick", day: "tue", slot: "dinner", option: "Ensalada" },
+      { op: id + ".log", item: "id3", value: true },
+    ]).records;
+    expect(records).toHaveLength(2);
+    const entries = new Map<string, string | boolean>();
+    const result = await writeRecords(doc, records, "2026-12-30", "es", entries, async () => true);
+    expect(result.rejected).toEqual([]);
+    expect(entries.get(entryKey("2026-12-29", "fuel", "pick:dinner"))).toBe("s");
+    expect(entries.get(entryKey("2026-12-28", id, "id2-3"))).toBe(true);
+    expect(entries.has(entryKey("2026-12-28", id, "id2-1"))).toBe(false);
+    const failed = await writeRecords(
+      doc,
+      records,
+      "2026-12-30",
+      "es",
+      new Map(),
+      async ({ module }) => module !== "fuel",
+    );
+    expect(failed.changes).toEqual([]);
+    expect(failed.rejected).toMatchObject([
+      { index: 0, reason: "unavailable" },
+      { index: 1, reason: "not_found" },
+    ]);
   });
   it("can branch on an answer, require a goal, and chain logs in one sentence", () => {
     const definition: Definition = {
@@ -350,6 +403,20 @@ describe("the same program runs on tap and by voice", () => {
       readReply(doc, JSON.stringify({ operations: [{ ...query, module: "agenda" }] }), "en"),
     ).toBeNull();
   });
+  it("preserves weekly notes when a second matching event is planned", () => {
+    const data = state(
+      start({
+        ...shopping,
+        source: "agenda",
+        items: [{ kind: "note", title: "Observaciones", when: "Sesión" }],
+      }),
+    );
+    const event = { day: "mon" as const, title: "Sesión" };
+    const row = (n: number) =>
+      project(data, "tue", { events: Array(n).fill(event), pending: [] }).rows[0];
+    expect(row(1)?.key).toBe("id2");
+    expect(row(2)?.key).toBe(row(1)?.key);
+  });
   it("works for purposes other than meals or practice", () => {
     const doc = week((w) => {
       w.agenda.days.mon.push({ id: "m", title: "Viaje" }, { id: "x", title: "Viaje" });
@@ -373,6 +440,8 @@ describe("the same program runs on tap and by voice", () => {
 describe("bad recipes fail closed", () => {
   const bad = [
     { ...reading, script: "alert(1)" },
+    { ...shopping, items: [{ kind: "check", title: "x", time: "07:00" }] },
+    { ...shopping, items: [{ kind: "check", title: "x", days: ["mon"] }] },
     { ...reading, source: "https://example.org" },
     { ...reading, items: [] },
     { ...reading, items: [{ kind: "check", title: "x", action: "fetch" }] },

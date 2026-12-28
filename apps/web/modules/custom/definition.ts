@@ -82,6 +82,7 @@ const validLinks = (d: Definition) =>
   d.items.length <= MAX_ITEMS &&
   d.items.every((item, index) => {
     if (item.when && !d.source) return false;
+    if (d.period === "week" && (item.time || (item.days && !item.when))) return false;
     if (!item.after) return item.equals === undefined;
     if (item.when) return false;
     const matches = d.items.filter((i) => sameText(i.title, item.after!));

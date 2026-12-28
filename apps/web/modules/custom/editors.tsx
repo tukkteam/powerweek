@@ -65,6 +65,7 @@ function Fields({
   const { lang, dict } = useLocale();
   const t = copy[lang];
   const [after, setAfter] = useState(item?.after ?? "");
+  const [match, setMatch] = useState(item?.when ?? when ?? "");
   const options = parents.find((p) => sameText(p.title, after))?.options;
   const [kind, pick] = useState<string>(item?.kind ?? "check");
   return (
@@ -109,7 +110,7 @@ function Fields({
               e.currentTarget.setCustomValidity(
                 list.length >= 2 &&
                   list.length <= 8 &&
-                  new Set(list).size === list.length &&
+                  !list.some((a, i) => list.slice(i + 1).some((b) => sameText(a, b))) &&
                   list.every((o) => o.length <= 48)
                   ? ""
                   : t.types,
@@ -172,7 +173,8 @@ function Fields({
             list="pw-titles"
             maxLength={140}
             placeholder={t.always}
-            defaultValue={item?.when ?? when}
+            value={match}
+            onChange={(e) => setMatch(e.target.value)}
           />
           <datalist id="pw-titles">
             {titles.map((v) => (
@@ -186,7 +188,7 @@ function Fields({
           <input type="time" className={fieldClass} name="time" defaultValue={item?.time} />
         </Field>
       )}
-      {(period === "day" || linked) && (
+      {(period === "day" || (linked && !after && match.trim().length > 0)) && (
         <fieldset>
           <legend className="type-label mb-2 text-ink-muted">{t.days}</legend>
           <div className="grid grid-cols-7 gap-1">

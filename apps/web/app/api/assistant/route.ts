@@ -5,26 +5,19 @@ import {
   type Operation,
   type Rejection,
 } from "@tukkteam/modules";
-import { dayKeyOf, isDayKey, weekDates } from "@tukkteam/modules/week";
+import { dayKeyOf, weekDates } from "@tukkteam/modules/week";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { completeJson, ModelError } from "@/lib/assistant/model";
 import { copy } from "@/modules/custom/messages";
+import { writeRecords } from "@/lib/assistant/records";
 import { report } from "@/lib/assistant/report";
 import { buildMessages } from "@/lib/assistant/prompt";
 import { locales } from "@/lib/i18n";
-import {
-  entryKey,
-  fetchEntries,
-  fetchPlan,
-  PlanError,
-  savePlan,
-  writeEntry,
-  type Db,
-} from "@/lib/plan-api";
+import { fetchEntries, fetchPlan, PlanError, savePlan, writeEntry, type Db } from "@/lib/plan-api";
 import { recordDate } from "@/lib/record-date";
 import { getServerSupabase } from "@/lib/supabase/server";
-import { applyPlan, kernelFor } from "@/modules/registry";
+import { applyPlan } from "@/modules/registry";
 import { readReply, refusal } from "@/lib/assistant/compose";
 
 export const maxDuration = 60;
@@ -117,43 +110,9 @@ async function storeRecords(
       failed: records.length,
     };
   }
-  const resolved = kernelFor(doc, (day, key) =>
-    stored.get(entryKey(week[day], "fuel", key)),
-  ).resolveRecords(doc, records, {
-    lang,
-    get: (module, day, key, upcoming) =>
-      isDayKey(day)
-        ? stored.get(entryKey(recordDate(today, day, upcoming), module, key))
-        : undefined,
-  });
-  const changes: Change[] = [];
-  const rejected = [...resolved.rejected];
-  let failed = 0;
-  for (const [position, write] of resolved.writes.entries()) {
-    const isoDate = isDayKey(write.day) ? recordDate(today, write.day, write.upcoming) : null;
-    const saved =
-      isoDate !== null &&
-      (await writeEntry(db, {
-        userId,
-        isoDate,
-        module: write.module,
-        key: write.key,
-        value: write.value,
-      }));
-    const change = resolved.changes[position];
-    // The receipt carries the date, so it can say which Monday when it is not the one on screen.
-    if (saved && change) changes.push({ ...change, date: isoDate });
-    if (saved) continue;
-    // Not stored: count it, or the receipt would take the assistant's word for it.
-    failed += 1;
-    rejected.push({
-      index: write.index,
-      op: records[write.index]?.op ?? "",
-      reason: "unavailable",
-    });
-  }
-  rejected.sort((a, b) => a.index - b.index);
-  return { changes, rejected, failed };
+  return writeRecords(doc, records, today, lang, stored, (entry) =>
+    writeEntry(db, { userId, ...entry }),
+  );
 }
 
 /**

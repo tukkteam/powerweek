@@ -270,7 +270,7 @@ function Tracker({
 function Card(props: CardProps<State, Messages>) {
   const { data, day, t, records, dispatch, focus } = props;
   const { dict } = useLocale();
-  const { rows, missing, score, progress, unit, locked } = summary(props);
+  const { rows, missing, pending, score, progress, unit, locked } = summary(props);
   const [editor, set] = useState<Editor | null>(null);
   const room = useRoom();
   const full = useFullView();
@@ -297,7 +297,6 @@ function Card(props: CardProps<State, Messages>) {
       ? rows[0]
       : undefined;
   const highlights = !tracker && (expanded || (room.height >= 230 && room.width >= 230));
-  const feed = t.feed();
   const status = [
     data.source ? t[data.source] : "",
     data.period === "week" ? t.week : "",
@@ -349,42 +348,40 @@ function Card(props: CardProps<State, Messages>) {
         {expanded && data.period === "week" && (
           <p className="type-caption text-ink-muted">{t.weekHint}</p>
         )}
-        {data.source &&
-          (missing.length > 0 || feed.pending > 0) &&
-          (highlights || !rows.length) && (
-            <div className="type-caption mb-1 text-ink-muted">
-              {feed.pending > 0 && (
-                <p className="truncate">
-                  {t.pending} · {feed.pending}
-                </p>
-              )}
-              {missing.length > 0 &&
-                (expanded ? (
-                  <div className="flex flex-col">
-                    {missing.map((name) => (
-                      <button
-                        type="button"
-                        key={name}
-                        className="flex min-h-11 items-center gap-2 text-left text-tone"
-                        disabled={!canAdd}
-                        onClick={() => set({ type: "edit", when: name })}
-                      >
-                        <Plus size={16} />
-                        {t.link} · {name}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={full.open}
-                    className="block w-full truncate text-left text-tone"
-                  >
-                    {t.unmapped} · {missing.join(", ")}
-                  </button>
-                ))}
-            </div>
-          )}
+        {data.source && (missing.length > 0 || pending > 0) && (highlights || !rows.length) && (
+          <div className="type-caption mb-1 text-ink-muted">
+            {pending > 0 && (
+              <p className="truncate">
+                {t.pending} · {pending}
+              </p>
+            )}
+            {missing.length > 0 &&
+              (expanded ? (
+                <div className="flex flex-col">
+                  {missing.map((name) => (
+                    <button
+                      type="button"
+                      key={name}
+                      className="flex min-h-11 items-center gap-2 text-left text-tone"
+                      disabled={!canAdd}
+                      onClick={() => set({ type: "edit", when: name })}
+                    >
+                      <Plus size={16} />
+                      {t.link} · {name}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={full.open}
+                  className="block w-full truncate text-left text-tone"
+                >
+                  {t.unmapped} · {missing.join(", ")}
+                </button>
+              ))}
+          </div>
+        )}
         {data.source === "meals" && rows.some((r) => r.suggested) && expanded && (
           <p className="type-caption my-2 text-ink-muted">{t.review}</p>
         )}

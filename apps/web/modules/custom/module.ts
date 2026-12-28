@@ -28,8 +28,8 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
         input: z.strictObject({ id: Id.optional(), item: ItemInput }),
         examples: [
           {
-            fields: { item: { kind: "check", title: "Tune" } },
-            hint: "add, or include id and the full item to edit",
+            fields: { id: "item-id", item: { kind: "check", title: "Tune" } },
+            hint: "omit id to add, include id and the full item to edit",
           },
         ],
         apply(data, { id, item }, ctx) {
@@ -64,7 +64,10 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
       metric: operation({
         input: z.strictObject({ metric: Metric.nullable() }),
         examples: [
-          { fields: { metric: { op: "sum", unit: "min" } }, hint: "null restores progress" },
+          {
+            fields: { metric: null },
+            hint: 'null restores progress, e.g. {"op":"sum","unit":"min"} for a total',
+          },
         ],
         apply(data, { metric }, ctx) {
           if (metric) data.metric = metric;
@@ -83,7 +86,7 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
         }),
         examples: [
           {
-            fields: { item: "<id or title>", day: "mon", value: true },
+            fields: { item: "<id or title>", day: "mon", value: null },
             hint: "check, number, choice or text. null clears. Use add instead of value to increment",
           },
         ],
