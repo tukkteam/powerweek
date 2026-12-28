@@ -45,14 +45,14 @@ export function linkedRows(item: Item, day: DayKey, weekly: boolean, feed: Feed)
       (!link.group || link.group === s.group) &&
       (!link.state || (link.state === "logged" ? s.logged : s.done === (link.state === "done"))) &&
       (!link.equals || (s.choice && sameText(s.choice, link.equals))) &&
-      (link.min === undefined || (s.number !== undefined && s.number >= link.min)),
+      (link.min === undefined || (s.logged && s.number !== undefined && s.number >= link.min)),
   );
   const base: Row = { ...item, key: item.id, parts: [item], matches: [] };
   if (link.mode === "sum") {
     const values = matches.filter((s) => s.unit === item.unit && s.number !== undefined);
     if (!values.length) return { rows: [], broken: false };
     const total = Math.round(values.reduce((acc, s) => acc + s.number!, 0) * 1000) / 1000;
-    return { rows: [{ ...base, total }], broken: false };
+    return { rows: [{ ...base, total, hasRecords: values.some((s) => s.logged) }], broken: false };
   }
   if (link.mode !== "each") return { rows: matches.length ? [base] : [], broken: false };
   // One weekly check per distinct source row, even if it recurs seven times.

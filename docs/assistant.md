@@ -10,6 +10,8 @@ Creation runs alone. An invalid definition or a creation mixed with other operat
 
 When one request includes several records, [the record writer](../apps/web/lib/assistant/records.ts) processes them in order. After each successful write, subsequent operations use a fresh projection. This covers a meal choice and its shopping list, or a completed practice goal and its recording queue. A failed write cannot unlock a later step.
 
+The assistant adapter treats null optional filters inside `from` as omitted. Required source ids and unknown fields still go through strict validation. Clearing a log with `value: null` keeps its original meaning.
+
 Each request includes a catalogue with the ids, names and available kinds of [connection sources](personal-modules.md#connecting-modules). A visible module also supplies its plan fields. Use an item's `from` rule for a live link. For example, the assistant can create one practice counter per song and a new recording check for each finished counter. Use the actual song title for a log on a generated row. A recommendation is a `pending` report on the practice module. PowerWeek orders the rows from the saved entries and priorities without sending the history to the model.
 
 ## Contract

@@ -13,6 +13,7 @@ export type Row = Item & {
   parts: Item[];
   matches: string[];
   total?: number;
+  hasRecords?: boolean;
   age?: number;
 };
 export const recordDay = (data: State, day: DayKey) => (data.period === "week" ? "mon" : day);
@@ -59,6 +60,19 @@ export function project(
     if (!weekly && item.days && !item.days.includes(day)) continue;
     if (item.from) {
       const result = linkedRows(item, day, weekly, feed);
+      // A single sum can carry the goal on its row or on the card's metric.
+      const metric = data.metric;
+      const row = result.rows[0];
+      if (
+        data.items.length === 1 &&
+        row?.total !== undefined &&
+        row.target === undefined &&
+        metric?.op === "sum" &&
+        metric.goal &&
+        (!metric.unit || metric.unit === row.unit) &&
+        (!metric.group || metric.group === row.group)
+      )
+        row.target = metric.goal;
       broken ||= result.broken;
       const space = Math.max(0, MAX_ITEMS - rows.length);
       overflow ||= result.rows.length > space;
@@ -97,7 +111,7 @@ export function project(
     if (get && row.after) {
       const parent = active.find((r) => r.parts.some((p) => sameText(p.title, row.after!)));
       if (!parent) continue;
-      const answer = parent.total ?? read(parent, get(parent.key));
+      const answer = answerFor(parent, get(parent.key));
       if (
         row.equals
           ? typeof answer !== "string" || !sameText(row.equals, answer)
@@ -150,6 +164,10 @@ export function read(item: Item, raw: Json | undefined): Value {
       return typeof v === "string" ? (item.options?.find((o) => sameText(o, v)) ?? null) : null;
   }
 }
+export function answerFor(row: Row, raw: Json | undefined): Value {
+  if (row.total !== undefined) return row.hasRecords ? row.total : null;
+  return read(row, raw);
+}
 export function next(
   item: Item,
   before: Value,
@@ -181,7 +199,7 @@ export function measure(
     get(date, key),
   );
   const measured = rows.map((r) => {
-    const value = r.total ?? read(r, get(date, r.key));
+    const value = answerFor(r, get(date, r.key));
     return { ...r, value, done: complete(r, value) };
   });
   const done = measured.filter((r) => r.done).length;

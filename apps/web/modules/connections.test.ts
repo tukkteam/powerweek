@@ -2,6 +2,7 @@ import { sequentialIds, type Doc, type Operation } from "@tukkteam/modules";
 import { checkModule } from "@tukkteam/modules/testing";
 import { weekDates, type DayKey } from "@tukkteam/modules/week";
 import { describe, it, expect } from "vitest";
+import { readReply } from "@/lib/assistant/compose";
 import { buildMessages } from "@/lib/assistant/prompt";
 import { report } from "@/lib/assistant/report";
 import { writeRecords } from "@/lib/assistant/records";
@@ -202,6 +203,53 @@ describe("live connections", () => {
 });
 
 describe("connection boundaries", () => {
+  it("normalises omitted optional filters on model output while enforcing a card-level goal", () => {
+    const root = practice();
+    const operation = op(
+      "c",
+      [{ kind: "counter", title: "Total", unit: "min", from: { module: b, mode: "sum" } }],
+      "week",
+    );
+    const definition = operation.definition as Definition;
+    definition.metric = { op: "sum", goal: 90, unit: "min" };
+    const from = definition.items[0]!.from!;
+    const testReply = (extra: object) =>
+      readReply(
+        root,
+        JSON.stringify({ operations: [operation], reply: "ok" }, (key, value) =>
+          key === "from" ? { ...from, ...extra } : value,
+        ),
+        "es",
+      )!;
+    expect(testReply({ module: null }).invalidCreation).toBe(true);
+    expect(testReply({ other: null }).invalidCreation).toBe(true);
+    const good = testReply({ group: null, item: null });
+    expect(good.operations).toEqual([operation]);
+    const created = applyPlan(root, good.operations, { newId: sequentialIds("c") });
+    const doc = add(created.doc, "d", [
+      { kind: "check", title: "Close", from: { module: c, state: "done" } },
+    ]);
+    const entries: Entries = new Map();
+    const key = entryKey(today, b, "b2:a2");
+    expect(view(doc, "made-d1", entries).rows).toHaveLength(0);
+    entries.set(key, 89);
+    expect(view(doc, "made-d1", entries).rows).toHaveLength(0);
+    entries.set(key, 90);
+    expect(view(doc, "made-d1", entries).rows).toHaveLength(1);
+    const put = readReply(
+      doc,
+      JSON.stringify({
+        operations: [
+          {
+            op: c + ".put",
+            item: { kind: "note", title: "Read", from: { module: a, group: null } },
+          },
+        ],
+      }),
+      "en",
+    );
+    expect(put?.operations).toHaveLength(1);
+  });
   it("supports all five built-ins, without copying private notes into signals", () => {
     const initial = week((w) => {
       w.agenda.days.mon.push({ id: "trip", title: "Viaje" });

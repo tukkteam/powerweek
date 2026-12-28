@@ -3,7 +3,17 @@ import { DAY_KEYS, defineWeekModule, DayKeySchema, toMinutes } from "@tukkteam/m
 import { z } from "zod";
 import { Id, ItemInput, MAX_ITEMS, MAX_VALUE, Metric, StateSchema, type State } from "./definition";
 import { words, type Messages } from "./messages";
-import { complete, emptyFeed, next, project, read, recordDay, Value, type Feed } from "./program";
+import {
+  answerFor,
+  complete,
+  emptyFeed,
+  next,
+  project,
+  read,
+  recordDay,
+  Value,
+  type Feed,
+} from "./program";
 
 const { operation, record } = parts<State, Messages>();
 
@@ -170,7 +180,7 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
                     id: row.id,
                     title: row.title,
                     at: toMinutes(row.time),
-                    pending: !complete(row, row.total ?? read(row, facts.record(row.key))),
+                    pending: !complete(row, answerFor(row, facts.record(row.key))),
                   },
                 ]
               : [],

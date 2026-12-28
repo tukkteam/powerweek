@@ -33,6 +33,12 @@ Cada fila puede consultar un módulo diferente. Puedes elegir un elemento concre
 
 **Para la compra**, usa la conexión por título con Comidas cuando quieras asociar varios ingredientes a cada plato. Las opciones del menú solo cuentan al elegirlas. Una receta nueva necesita sus propias asociaciones. [Guía de ingredientes](personal-modules.md#ingredient-lists).
 
+## Otro ejemplo con tiempo de trabajo
+
+Crea **Tiempo** con dos contadores diarios en minutos para Diseño y Desarrollo. Luego pide «Crea un módulo semanal Balance conectado a Tiempo. Quiero un único contador de solo lectura que sume los minutos de ambos, con objetivo de 90 minutos». Por último, «Crea un módulo de Cierre diario. Solo quiero ver la casilla Enviar informe cuando Balance alcance su objetivo semanal».
+
+Al registrar 42 minutos de Diseño y 49 de Desarrollo, Balance muestra 91/90 y aparece la casilla de Cierre. Cambia el tiempo de Desarrollo a 40 y la casilla vuelve a ocultarse.
+
 ## Qué se conserva y qué se calcula
 
 - Cambiar el nombre, color o posición de una tarjeta y ocultarla mantienen los enlaces. Las filas generadas se identifican por su origen. Dos elementos con el mismo título conservan registros distintos. Si la voz no puede distinguirlos, usa la tarjeta o cambia uno de los nombres.

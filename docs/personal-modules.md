@@ -59,6 +59,8 @@ The following are three individual item definitions in three separate modules, i
 | `equals`, `min` | Match a choice or require a minimum numeric value. Use at most one.                                                                                                                                                                                           |
 | `order`         | `practice` for daily `each` rows. Rank by days since this destination row's last nonzero log plus twice its priority (1–5, default 1). A row with no log in the previous 28 days receives 29 idle days. A pending report recommends the first unfinished row. |
 
+A sum stays empty until at least one source counter has a record. If the sole row is a sum, its target defaults to the matching card sum's goal. For example, a 90-minute weekly goal can unlock a check on a third card at 90, while 89 leaves it hidden.
+
 Each rule reads one source. A card may have rules for different sources. Use `from` separately from `when` and `after`. The latter can refer to an earlier single row, including a calculated total. A weekly source contributes once. A weekly recipient sums daily values across the week, or keeps one check per distinct key in `each` mode. Formulae, external actions and write-through links are unavailable.
 
 The host validates the graph on creation and personal edits, and checks it again on read. It refuses cycles and incompatible bindings. Change a pinned connection before removing its source field. Unpinned rows follow removals automatically. An unavailable source disables the affected rows and surfaces a warning. Expanded cards are capped at 64 rows. A truncated result cannot feed another card. The 96-character entry key limit also applies to nested links.
