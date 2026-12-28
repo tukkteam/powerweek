@@ -75,6 +75,19 @@ describe("the skeleton", () => {
     expect(far(s.elbowR, s.wristR)).toBeCloseTo(BODY.forearm, 5);
   });
 
+  it("swings the grip about the wrist in the forearm's frame", () => {
+    const low: Pose = { face: 90, arms: { bend: 90, wrist: -60 } };
+    const high: Pose = { face: 90, arms: { bend: 90, wrist: 60 } };
+    const mid = skeleton(blendPose(low, high, 0.5));
+    expect(mid.handR[0] - mid.wristR[0]).toBeCloseTo(BODY.hand, 5);
+    expect(mid.handR[1]).toBeCloseTo(mid.wristR[1], 5);
+    const split = skeleton({ ...low, armL: { wrist: 60 } });
+    expect(split.handL[1]).toBeGreaterThan(split.wristL[1]);
+    expect(split.handR[1]).toBeLessThan(split.wristR[1]);
+    const plain = skeleton({});
+    expect(plain.handR).toEqual(plain.wristR);
+  });
+
   it("blends poses by angle, so a limb swings instead of shrinking", () => {
     const down: Pose = { arms: { flex: 0 } };
     const up: Pose = { arms: { flex: 180 } };
@@ -168,6 +181,61 @@ describe("the exercises", () => {
       expect(problems(exercise, sway), slug).toEqual([]);
     }
   });
+
+  it("keeps the original grip on the reverse curl", () => {
+    for (const phase of [0, 0.25, 0.5]) {
+      const s = skeleton(poseAt(EXERCISES["reverse-curl"]!, phase, sway));
+      expect(s.handL).toEqual(s.wristL);
+      expect(s.handR).toEqual(s.wristR);
+    }
+  });
+
+  it.each(["wrist-curl", "wrist-extension"])(
+    "%s draws both grips as part of the arm all the way to the weight",
+    (slug) => {
+      const exercise = EXERCISES[slug]!;
+      const view = viewOf(exercise);
+      for (const phase of [0, 0.25, 0.5, 0.75]) {
+        const pose = poseAt(exercise, phase, sway);
+        const arms = (p: Pose) => draw(p, [], view).parts.filter((part) => part.shape);
+        // Same elbows and wrists. The only two moving silhouettes must be the arms.
+        const still = arms({
+          ...pose,
+          armL: { ...pose.armL, wrist: undefined },
+          armR: { ...pose.armR, wrist: undefined },
+        });
+        const changed = arms(pose).filter((part, i) => part.shape !== still[i]!.shape);
+        expect(changed).toHaveLength(2);
+        for (const arm of changed) expect(arm.halo).toBe(arm.shape);
+      }
+    },
+  );
+
+  it.each(["wrist-curl", "wrist-extension"])(
+    "%s lifts the weights while both forearms stay still",
+    (slug) => {
+      const exercise = EXERCISES[slug]!;
+      const at = (phase: number) => skeleton(poseAt(exercise, phase, sway));
+      const start = at(0);
+      for (const side of ["L", "R"] as const) {
+        const hand = `hand${side}` as const;
+        const wrist = `wrist${side}` as const;
+        expect(start[hand][1]).toBeLessThan(start[wrist][1]);
+        expect(at(0.5)[hand][1]).toBeGreaterThan(start[wrist][1]);
+        for (let frame = 0; frame < 60; frame++) {
+          const s = at(frame / 60);
+          expect(far(s[wrist], start[wrist])).toBeLessThan(1e-6);
+          expect(far(s[`elbow${side}`], start[`elbow${side}`])).toBeLessThan(1e-6);
+          expect(far(s[hand], s[wrist])).toBeCloseTo(BODY.hand, 5);
+          // Keep the arc shallow, especially below the horizontal forearm.
+          const grip = sub(s[hand], s[wrist]);
+          const angle = (Math.atan2(grip[1], grip[2]) * 180) / Math.PI;
+          expect(angle).toBeGreaterThanOrEqual(-30);
+          expect(angle).toBeLessThanOrEqual(50);
+        }
+      }
+    },
+  );
 
   it.each(["burpee", "half-burpee", "squat-thrust", "sprawl"])(
     "%s keeps both knees bending forward and clear of the floor throughout the kick",
@@ -295,6 +363,26 @@ describe("the gear", () => {
     expect(tones[0]).toBe("gear");
     expect(tones.at(-1)).toBe("gear");
     expect(tones.filter((tone) => tone === "gear")).toHaveLength(2);
+  });
+
+  it.each([
+    ["wrist-curl", 1, 3],
+    ["wrist-extension", 2, 2],
+  ] as const)("%s puts the weights in front and leaves the grips visible", (slug, count, spans) => {
+    const exercise = EXERCISES[slug]!;
+    for (let frame = 0; frame < 32; frame++) {
+      const pose = poseAt(exercise, frame / 32, sway);
+      const { parts } = draw(pose, exercise.gear ?? [], viewOf(exercise));
+      // The bench remains behind the body. Only the weights are in the foreground.
+      const lastBody = parts.findLastIndex((part) => part.tone !== "gear");
+      const weights = parts.slice(lastBody + 1);
+      expect(weights).toHaveLength(count);
+      for (const weight of weights) {
+        expect(weight.shape).not.toBe("");
+        // One break per grip, even when the bar overlaps the elbows or thighs.
+        expect(weight.lines.match(/M/g)).toHaveLength(spans);
+      }
+    }
   });
 
   it("keeps a dumbbell with the arm that holds it", () => {

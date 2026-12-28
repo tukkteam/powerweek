@@ -90,6 +90,8 @@ export const BODY = {
   hip: 0.51 * UNIT,
   upperArm: 2 * UNIT,
   forearm: 2 * UNIT,
+  /** Wrist to the centre of a weight held in a bent hand. */
+  hand: 0.68 * UNIT,
   thigh: 2.75 * UNIT,
   shin: 2.75 * UNIT,
   /** Half the width of an arm and of a leg. A foot pivot stands this far off the floor. */
@@ -109,6 +111,8 @@ export interface Arm {
   rotate?: number;
   /** Elbow: 0 is straight. */
   bend?: number;
+  /** With angles only, swing the grip beyond the wrist. Positive bends like the elbow. */
+  wrist?: number;
   /** Put the hand here instead, bending the elbow as needed. */
   reach?: Vec;
   /**
@@ -269,8 +273,11 @@ export function skeleton(pose: Pose): Skeleton {
     joints[`shoulder${side}`] = shoulder;
     joints[`elbow${side}`] = elbow;
     joints[`wrist${side}`] = wrist;
-    // The hand is the end of the arm: there is nothing past the wrist to draw.
-    joints[`hand${side}`] = wrist;
+    // Only a pose with a wrist angle extends the silhouette to the grip.
+    joints[`hand${side}`] =
+      arm.wrist === undefined
+        ? wrist
+        : add(wrist, turn(chain(lower, rotX(-arm.wrist)), times(DOWN, BODY.hand)));
   }
 
   // Put the body where it belongs: at a point, pinned by a pair of joints, or standing.
