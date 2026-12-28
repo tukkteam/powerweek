@@ -360,6 +360,26 @@ describe("the gear", () => {
     expect(tones.filter((tone) => tone === "gear")).toHaveLength(2);
   });
 
+  it.each([
+    ["wrist-curl", 1, 3],
+    ["wrist-extension", 2, 2],
+  ] as const)("%s puts the weights in front and leaves the grips visible", (slug, count, spans) => {
+    const exercise = EXERCISES[slug]!;
+    for (let frame = 0; frame < 32; frame++) {
+      const pose = poseAt(exercise, frame / 32, sway);
+      const { parts } = draw(pose, exercise.gear ?? [], viewOf(exercise));
+      // The bench remains behind the body. Only the weights are in the foreground.
+      const lastBody = parts.findLastIndex((part) => part.tone !== "gear");
+      const weights = parts.slice(lastBody + 1);
+      expect(weights).toHaveLength(count);
+      for (const weight of weights) {
+        expect(weight.shape).not.toBe("");
+        // One break per grip, even when the bar overlaps the elbows or thighs.
+        expect(weight.lines.match(/M/g)).toHaveLength(spans);
+      }
+    }
+  });
+
   it("keeps a dumbbell with the arm that holds it", () => {
     const curl = EXERCISES["bicep-curl"]!;
     for (const phase of [0, 0.25, 0.5]) {

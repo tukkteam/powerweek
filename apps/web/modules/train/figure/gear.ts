@@ -245,13 +245,24 @@ export function drawGear(gear: readonly Gear[], s: Skeleton, view: View): Piece[
   const at = (anchor: Anchor) => anchored(anchor, s);
   const zoom = view.zoom ?? 1;
   const hands = at("hands");
+  // A foreground weight crosses the forearms, but the fingers close over its shaft.
+  // Leave one opening for a dumbbell and two for a bar, centred on the hand joints.
+  const shaft = (centre: Vec, axis: Vec, half: number, grip?: number) => {
+    const point = (d: number) => P(add(centre, times(axis, d)));
+    if (grip === undefined) return line(point(-half), point(half));
+    const gap = BODY.arm + LINE / 2; // include the round caps of the line
+    const span = (a: number, b: number) => (a < b ? line(point(a), point(b)) : "");
+    return span(-half, -grip - gap) + span(-grip + gap, grip - gap) + span(grip + gap, half);
+  };
   for (const item of gear) {
     if (item.kind === "barbell") {
       const axis = unit(item.along ?? X);
       const centre = at(item.at ?? "hands");
       const half = (item.wide ?? BARBELL.wide) / 2;
       const radius = item.radius ?? BARBELL.radius;
-      const bar = line(P(add(centre, times(axis, -half))), P(add(centre, times(axis, half))));
+      const grip =
+        item.place === "front" && !item.at ? Math.abs(dot(sub(s.handR, centre), axis)) : undefined;
+      const bar = shaft(centre, axis, half, grip);
       const ends = [-1, 1]
         .map((sign) => {
           const first = add(centre, times(axis, sign * (half - BARBELL.inset)));
@@ -363,8 +374,8 @@ export function drawGear(gear: readonly Gear[], s: Skeleton, view: View): Piece[
         const endOn = Math.abs(dot(axis, towardsViewer(view))) > 0.5;
         out.push({
           solids,
-          lines: line(P(add(hand, times(axis, -reach))), P(add(hand, times(axis, reach)))),
-          where: { limb: `arm${side}`, side: endOn ? "before" : "behind" },
+          lines: shaft(hand, axis, reach, item.place === "front" ? 0 : undefined),
+          where: item.place ?? { limb: `arm${side}`, side: endOn ? "before" : "behind" },
           depth: depth(hand),
         });
       }

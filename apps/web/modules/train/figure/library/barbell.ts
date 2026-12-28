@@ -282,7 +282,7 @@ const family: Family = {
   },
   "wrist-curl": {
     view: { yaw: 40, tilt: 19 },
-    gear: [flatBench(-8, 8), { ...SHORT_BAR, wide: 72 }],
+    gear: [flatBench(-8, 8), { ...SHORT_BAR, wide: 72, place: "front" }],
     keys: [seatedWrist(-55), seatedWrist(75)],
   },
   "landmine-press": {
