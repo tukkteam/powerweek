@@ -78,7 +78,9 @@ VoiceDock → POST /api/assistant {input, lang, today, docVersion}
   → {doc, version, changes, rejected, dropped, reply}
 ```
 
-Dictation turns speech into that `input` in the browser (`lib/voice/speech.ts`); on desktop Chromium it listens to the microphone picked in Settings ([ADR 0009](adr/0009-dictation-listens-to-our-microphone.md)). The client replaces its plan with the returned one and shows the Change Receipt. The model writes its sentence before anything is applied, so when nothing could be done the receipt says why instead of repeating it. **Undo** calls `undo_plan(version)`, which restores the previous revision only if nothing changed since, and records the revert as a new version.
+Dictation turns speech into that `input` in the browser (`lib/voice/speech.ts`); on desktop Chromium it listens to the microphone picked in Settings ([ADR 0009](adr/0009-dictation-listens-to-our-microphone.md)). Each recognition update replaces the previous snapshot, so corrections do not duplicate words. By default, the Voice Dock appends the transcript to an editable draft. Settings → Voice can opt this browser into sending the complete draft on a confirmed result. Interrupted or provisional speech and drafts over 600 characters always wait for review. Cancelling discards just the current take. The draft stays in component state and a failed send restores it.
+
+The client replaces its plan with the returned one and shows the Change Receipt. The model writes its sentence before anything is applied, so when nothing could be done the receipt says why instead of repeating it. **Undo** calls `undo_plan(version)`, which restores the previous revision only if nothing changed since, and records the revert as a new version.
 
 ## Rendering model
 

@@ -2,6 +2,7 @@
 
 import { Mic, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { setAutoSend, useAutoSend } from "@/lib/voice/dictation";
 import { MicLevel } from "@/components/app/mic-level";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
@@ -142,6 +143,7 @@ export function MicSettings() {
 
   return (
     <div className="flex flex-col gap-3">
+      <DictationSettings />
       {support === "pick" ? (
         <label className="flex flex-col gap-2">
           <span className="type-caption text-ink-muted">{t.label}</span>
@@ -193,5 +195,49 @@ export function MicSettings() {
         {testError ?? (test ? t.testing(test.name) : support === "pick" && !known ? t.reveal : "")}
       </p>
     </div>
+  );
+}
+
+export function DictationSettings() {
+  const { dict } = useLocale();
+  const t = dict.settings.mic;
+  const autoSend = useAutoSend();
+  const [saveError, setSaveError] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        role="switch"
+        aria-label={t.autoSend}
+        aria-describedby="pw-dictation-hint"
+        aria-checked={autoSend}
+        onClick={() => setSaveError(!setAutoSend(!autoSend))}
+        className="flex min-h-12 items-center justify-between gap-4 text-left"
+      >
+        <span className="flex flex-col gap-1">
+          <span className="type-body font-semibold">{t.autoSend}</span>
+          <span id="pw-dictation-hint" className="type-caption text-ink-muted">
+            {autoSend ? t.autoHint : t.reviewHint}
+          </span>
+        </span>
+        <span
+          aria-hidden="true"
+          className={`flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+            autoSend ? "bg-volt" : "bg-line-strong"
+          }`}
+        >
+          <span
+            className={`size-6 rounded-full bg-bg transition-transform duration-(--spring-snappy-duration) ease-(--spring-snappy) ${
+              autoSend ? "translate-x-5" : ""
+            }`}
+          />
+        </span>
+      </button>
+      {saveError ? (
+        <p role="alert" className="type-caption text-danger">
+          {t.saveFailed}
+        </p>
+      ) : null}
+    </>
   );
 }
