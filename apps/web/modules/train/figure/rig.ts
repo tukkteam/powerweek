@@ -97,8 +97,9 @@ export const BODY = {
   /** Half the width of an arm and of a leg. A foot pivot stands this far off the floor. */
   arm: 0.44 * UNIT,
   leg: 0.48 * UNIT,
-  /** For a pointed foot's toes, which a pose may pin; the figure has no feet to draw. */
+  /** Ankle to the ball of the foot, which a pose may pin. */
   foot: UNIT,
+  forefoot: 2.5,
 } as const;
 
 /** An arm: by its angles, or told what to hold (`reach`, a point in space). */
@@ -127,7 +128,7 @@ export interface Arm {
   elbow?: Vec;
 }
 
-/** A leg: by its angles, or told where to stand (`plant`, where the ankle goes). */
+/** A leg by its angles, or told where to stand. */
 export interface Leg {
   /** Thigh raised forward: 90 is level, as when sitting. */
   flex?: number;
@@ -137,7 +138,9 @@ export interface Leg {
   bend?: number;
   /** Toes pointed down from the shin, for a foot off the floor. Left out, the foot lies flat. */
   point?: number;
-  /** Put the ankle here instead, bending the knee as needed. */
+  /** A visible forefoot along this surface. Measure point from it and plant the ball of the foot. */
+  sole?: Vec;
+  /** Put the ankle (with sole, the ball of the foot) here, bending the knee as needed. */
   plant?: Vec;
   /** With `plant`: the way the knee points, in the hips' terms (out, up, forward). */
   knee?: Vec;
@@ -166,6 +169,8 @@ export interface Pose {
   twist?: number;
   /** The head, nodding forward. */
   nod?: number;
+  /** Extra room under the head for a shoulder pad. */
+  clearance?: number;
   /** Both arms, both legs; `armL` and the rest override one side. */
   arms?: Arm;
   armL?: Arm;
@@ -231,7 +236,10 @@ export function skeleton(pose: Pose): Skeleton {
   const origin: Vec = [0, 0, 0];
   const chest = turn(torso, [0, BODY.spine, 0]);
   const skull = chain(torso, rotX(pose.nod ?? 0));
-  const head = add(chest, turn(skull, [0, BODY.trunkEnd + BODY.headGap + BODY.head, 0]));
+  const head = add(
+    chest,
+    turn(skull, [0, BODY.trunkEnd + BODY.headGap + (pose.clearance ?? 0) + BODY.head, 0]),
+  );
   const joints: Partial<Record<Joint, Vec>> = { pelvis: origin, chest, head };
 
   // Legs by their angles (planted legs are solved once the body is in place). A flat foot points
@@ -241,8 +249,10 @@ export function skeleton(pose: Pose): Skeleton {
     -(BODY.leg - SOLE),
     0,
   ]);
-  const footOf = (leg: Leg, shinWay: Vec, pointed: Vec): Vec =>
-    leg.point === undefined ? flatFoot : times(leg.plant ? shinWay : pointed, BODY.foot);
+  const footOf = (leg: Leg, direction: Vec): Vec => {
+    if (leg.sole) return times(turn(rotX(leg.point ?? 0), unit(leg.sole)), BODY.foot);
+    return leg.point === undefined ? flatFoot : times(direction, BODY.foot);
+  };
   const legOf = (side: "L" | "R") => ({ ...pose.legs, ...(side === "L" ? pose.legL : pose.legR) });
   const armOf = (side: "L" | "R") => ({ ...pose.arms, ...(side === "L" ? pose.armL : pose.armR) });
   for (const side of ["L", "R"] as const) {
@@ -253,7 +263,7 @@ export function skeleton(pose: Pose): Skeleton {
     const knee = add(hip, turn(thigh, times(DOWN, BODY.thigh)));
     const shin = chain(thigh, rotX(leg.bend ?? 0));
     const ankle = add(knee, turn(shin, times(DOWN, BODY.shin)));
-    const foot = footOf(leg, [0, -1, 0], turn(chain(shin, rotX(leg.point ?? 0)), [0, 0, 1]));
+    const foot = footOf(leg, leg.plant ? DOWN : turn(chain(shin, rotX(leg.point ?? 0)), [0, 0, 1]));
     joints[`hip${side}`] = hip;
     joints[`knee${side}`] = knee;
     joints[`ankle${side}`] = ankle;
@@ -334,10 +344,13 @@ export function skeleton(pose: Pose): Skeleton {
     if (leg.plant) {
       const pole = leg.knee ?? [0.1, 0.2, 1];
       const towards = turn(body, [sign * pole[0], pole[1], pole[2]]);
-      const { middle, end } = bendTo(s[`hip${side}`], leg.plant, BODY.thigh, BODY.shin, towards);
+      // Solve for the ankle behind the fixed forefoot, then use the reachable end of the shin.
+      const offset = leg.sole ? sub(s[`toe${side}`], s[`ankle${side}`]) : undefined;
+      const target = offset ? sub(leg.plant, offset) : leg.plant;
+      const { middle, end } = bendTo(s[`hip${side}`], target, BODY.thigh, BODY.shin, towards);
       s[`knee${side}`] = middle;
       s[`ankle${side}`] = end;
-      s[`toe${side}`] = add(end, footOf(leg, unit(sub(end, middle)), [0, 0, 1]));
+      s[`toe${side}`] = add(end, offset ?? footOf(leg, unit(sub(end, middle))));
     }
   }
   return s;
@@ -390,6 +403,7 @@ export function blendPose(a: Pose, b: Pose, t: number): Pose {
     side: blend(a.side, b.side, t),
     twist: blend(a.twist, b.twist, t),
     nod: blend(a.nod, b.nod, t),
+    clearance: blend(a.clearance, b.clearance, t),
     armL: between(arm(a, "L"), arm(b, "L"), t),
     armR: between(arm(a, "R"), arm(b, "R"), t),
     legL: between(leg(a, "L"), leg(b, "L"), t),

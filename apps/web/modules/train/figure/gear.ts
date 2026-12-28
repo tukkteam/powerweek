@@ -96,6 +96,8 @@ export type Gear = { place?: "back" | "among" | "front" } & (
   | { kind: "handle"; at?: Anchor; wide?: number; along?: Vec }
   /** A line through these points: the frame of a machine or a rack, a lever, a wall. */
   | { kind: "rail"; points: readonly Anchor[] }
+  /** An arm carrying a plate partway from its fixed pivot to a moving pad. */
+  | { kind: "lever"; pivot: Vec; to: Anchor; load: number }
   /**
    * A dumbbell in each hand (or one), lying along `along` (default: side to side). Or a single
    * one `at` a place: held in both hands, hanging from them, resting on the hips.
@@ -116,11 +118,11 @@ export type Gear = { place?: "back" | "among" | "front" } & (
    * A pad: a slab whose middle runs from `from` to `to`, `wide` across and `thick`. The back of
    * a seat, the sloping part of a bench, a platform.
    */
-  | { kind: "pad"; from: Anchor; to: Anchor; wide?: number; thick?: number }
+  | { kind: "pad"; from: Anchor; to: Anchor; wide?: number; thick?: number; contact?: boolean }
   /** A bar overhead to hang from, at `high`, with the posts that hold it. */
   | { kind: "bar"; high: number; z?: number; wide?: number }
   /** A box, a step, a weight stack: `wide` by `deep`, `high`, its middle at `at` on the floor. */
-  | { kind: "box"; at: Vec; wide?: number; deep?: number; high: number }
+  | { kind: "box"; at: Vec; wide?: number; deep?: number; high: number; contact?: boolean }
   /**
    * A cable, a band or a strap from `from` to between the hands (or to `to`), or to `each`
    * hand, or to one.
@@ -138,6 +140,7 @@ export const LINE = 2.3;
 const BARBELL = { wide: 72, inset: 6, radius: 11, thick: 4.5, step: 2.5 } as const;
 const DUMBBELL = { reach: 7, radius: 4.6, thick: 4 } as const;
 export const KETTLEBELL = { radius: 6, rise: 4.4, wide: 3.4 } as const;
+const LEVER = { pivot: 3.1, plate: 8.6 } as const;
 const PLATE = { radius: 9, thick: 3.5 } as const;
 const PAD = { thick: 4.4, wide: 15, corner: 1.1 } as const;
 
@@ -161,6 +164,7 @@ export type Limb = "armL" | "armR" | "legL" | "legR";
  */
 export interface Piece {
   solids: string;
+  contact?: boolean;
   lines: string;
   /**
    * Where it goes among the parts of the figure: behind all of it; in front of the body, among
@@ -321,6 +325,25 @@ export function drawGear(gear: readonly Gear[], s: Skeleton, view: View): Piece[
         where: item.place ?? "back",
         depth: depth(centre),
       });
+    } else if (item.kind === "lever") {
+      const end = at(item.to);
+      const pivot = P(item.pivot);
+      const plate = P(mix(item.pivot, end, item.load));
+      // Leave the bores clear. The shaft ends inside the two rims.
+      const ring = (p: Point, radius: number, bore: number) =>
+        disc(p, radius * zoom) + disc(p, bore * zoom, 1);
+      const along = (a: Point, b: Point, r: number): Point => {
+        const d: Vec = [b[0] - a[0], b[1] - a[1], 0];
+        return add(a, times(unit(d), r * zoom));
+      };
+      out.push({
+        solids: ring(pivot, LEVER.pivot, 1.3) + ring(plate, LEVER.plate, 1.9),
+        lines:
+          line(along(pivot, plate, 2.7), along(plate, pivot, 5)) +
+          line(along(plate, P(end), 5), P(end)),
+        where: item.place ?? "back",
+        depth: depth(end),
+      });
     } else if (item.kind === "rail") {
       let lines = "";
       for (let i = 1; i < item.points.length; i++)
@@ -453,6 +476,7 @@ export function drawGear(gear: readonly Gear[], s: Skeleton, view: View): Piece[
       const from = at(item.from);
       const to = at(item.to);
       out.push({
+        contact: item.contact,
         solids: slab(from, to, item.wide ?? PAD.wide, item.thick ?? PAD.thick, view),
         lines: "",
         where: item.place ?? "back",
@@ -475,6 +499,7 @@ export function drawGear(gear: readonly Gear[], s: Skeleton, view: View): Piece[
         for (const sz of [-1, 1])
           for (const y of [c, item.high - c]) corners.push(P([x + sx * w, y, z + sz * d]));
       out.push({
+        contact: item.contact,
         solids: rounded(corners, c * zoom),
         lines: "",
         // A box this side of where the figure stands is in front of it. Where it stands, not
@@ -590,6 +615,14 @@ export function reachOf(item: Gear, s: Skeleton): Vec[] {
     const half = (item.wide ?? 44) / 2;
     const centre = at(item.at ?? "hands");
     return [add(centre, times(axis, half)), add(centre, times(axis, -half))];
+  }
+  if (item.kind === "lever") {
+    const end = at(item.to);
+    return [
+      ...round(item.pivot, LEVER.pivot),
+      ...round(mix(item.pivot, end, item.load), LEVER.plate),
+      end,
+    ];
   }
   if (item.kind === "rail") return item.points.map(at);
   if (item.kind === "rope") return [at(item.from), at(item.via), at(item.to)];

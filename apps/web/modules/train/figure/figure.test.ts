@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ease } from "@/lib/motion";
 import { MOVE_ROWS } from "../moves-data";
+import { limb } from "./canvas";
 import { problems } from "./checks";
+import { anchored } from "./gear";
 import { EXERCISES, FAMILIES, hasFigure, poseAt, viewOf } from "./library";
 import { BODY, bendTo, blendPose, cross, size, skeleton, sub, type Pose, type Vec } from "./rig";
 import { CANVAS, draw, frame, nearer, project } from "./scene";
@@ -180,6 +182,91 @@ describe("the exercises", () => {
       // Nothing through the floor or off the canvas, every limb posed one way in every key.
       expect(problems(exercise, sway), slug).toEqual([]);
     }
+  });
+
+  it.each([
+    ["calf-raise", 0],
+    ["single-leg-calf-raise", 0],
+    ["standing-calf-raise", 10],
+    ["donkey-calf-raise", 10],
+    ["seated-calf-raise", 6],
+  ] as const)("%s pivots around a visible, fixed forefoot", (slug, height) => {
+    const ex = EXERCISES[slug]!;
+    const start = skeleton(ex.keys[0]);
+    const end = skeleton(ex.keys.at(-1)!);
+    expect(start.ankleR[1] - BODY.leg).toBeLessThanOrEqual(height + 0.01);
+    expect(end.ankleR[1] - BODY.leg).toBeGreaterThan(height + 3);
+    for (let k = 0; k <= 32; k++) {
+      const pose = poseAt(ex, k / 32, sway);
+      const s = skeleton(pose);
+      for (const side of ["R", "L"] as const) {
+        if (side === "L" && slug === "single-leg-calf-raise") continue;
+        const toe = s[`toe${side}`];
+        expect(toe[1]).toBeCloseTo(height + 2.5, 5);
+        expect(far(toe, start[`toe${side}`])).toBeLessThan(1e-6);
+        expect(far(toe, s[`ankle${side}`])).toBeCloseTo(BODY.foot, 5);
+      }
+    }
+  });
+
+  it("draws the foot and its mask as part of the working leg only", () => {
+    const ex = EXERCISES["single-leg-calf-raise"]!;
+    const view = viewOf(ex);
+    for (const phase of [0, 0.25, 0.5, 0.75]) {
+      const pose = poseAt(ex, phase, sway);
+      const s = skeleton(pose);
+      for (const side of ["R", "L"] as const) {
+        const zoom = view.zoom ?? 1;
+        const foot = limb(
+          project(s[`ankle${side}`], view),
+          project(s[`toe${side}`], view),
+          BODY.leg * zoom,
+          BODY.forefoot * zoom,
+        );
+        const legs = draw(pose, [], view).parts.filter(
+          (p) => p.shape.includes(foot) && p.halo.includes(foot),
+        );
+        expect(legs).toHaveLength(side === "R" ? 1 : 0);
+      }
+    }
+  });
+
+  it("blends shoulder clearance without moving the shoulders", () => {
+    const mid = skeleton(blendPose({}, { clearance: 4 }, 0.5));
+    const base = skeleton({});
+    expect(mid.head[1] - base.head[1]).toBeCloseTo(2);
+    expect(mid.shoulderR).toEqual(base.shoulderR);
+  });
+
+  it("keeps the standing raise under the shoulder pad with the handle in reach", () => {
+    const ex = EXERCISES["standing-calf-raise"]!;
+    const lever = ex.gear!.find((item) => item.kind === "lever")!;
+    const step = ex.gear!.find((item) => item.kind === "box")!;
+    expect(step.contact).toBe(true);
+    expect(step.place).toBe("front");
+    for (let k = 0; k <= 32; k++) {
+      const s = skeleton(poseAt(ex, k / 32, sway));
+      const [x, y, z] = s.shoulderR;
+      const pad = anchored(lever.to, s);
+      expect(pad).toEqual([x, y + 5.75, z]);
+      expect(lever.pivot[1]).toBeGreaterThan(pad[1]);
+      expect(lever.pivot[2]).toBeGreaterThan(s.handR[2]);
+      expect(Math.abs(far(pad, lever.pivot) - 48)).toBeLessThan(0.1);
+      expect(s.ankleR[2]).toBeLessThan(step.at[2] - step.deep! / 2);
+      expect(s.toeR[1] - BODY.forefoot).toBeCloseTo(step.high, 5);
+      expect(far(s.handR, [x, y - 2, z + 16])).toBeLessThan(0.01);
+      expect(s.head[1] - BODY.head).toBeGreaterThan(y + 8.1);
+    }
+  });
+
+  it("pushes the calf sled with the feet while the knees stay still", () => {
+    const ex = EXERCISES["leg-press-calf-raise"]!;
+    const start = skeleton(ex.keys[0]);
+    const end = skeleton(ex.keys.at(-1)!);
+    expect(far(start.kneeR, end.kneeR)).toBeLessThan(1e-6);
+    expect(far(start.ankleR, end.ankleR)).toBeLessThan(1e-6);
+    expect(end.toeR[1]).toBeGreaterThan(start.toeR[1] + 2);
+    expect(end.toeR[2]).toBeGreaterThan(start.toeR[2] + 2);
   });
 
   it("keeps the original grip on the reverse curl", () => {

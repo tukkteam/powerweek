@@ -5,6 +5,7 @@ import {
   QUARTER,
   REST,
   SIDE,
+  SOLE,
   backrest,
   dipBars,
   feet,
@@ -92,20 +93,19 @@ const kneePad = (z: number): Gear[] => [
 const PRESS: Vec = [0, 16, 0];
 /** The way the sled runs: up and away. */
 const SLED: Vec = [0, 0.707, 0.707];
+const PRESS_SEAT: Gear[] = [seatPad(PRESS, 5), backrest(PRESS, -50, 36), post([0, 34, -32])];
+const PRESS_TRACK: Gear = {
+  kind: "rail",
+  points: [
+    [0, 14, 30],
+    [0, 62, 78],
+    [0, 0.6, 78],
+  ],
+};
 const LEG_PRESS: Gear[] = [
-  seatPad(PRESS, 5),
-  backrest(PRESS, -50, 36),
-  post([0, 34, -32]),
-  // The plate the feet push, which follows them, and the track it runs on.
+  ...PRESS_SEAT,
   { kind: "plate", at: "toes", along: SLED, radius: 12, thick: 6, place: "back" },
-  {
-    kind: "rail",
-    points: [
-      [0, 14, 30],
-      [0, 62, 78],
-      [0, 0.6, 78],
-    ],
-  },
+  PRESS_TRACK,
 ];
 const pressed = (out: number): Pose => ({
   at: PRESS,
@@ -118,11 +118,51 @@ const pressed = (out: number): Pose => ({
 
 // ── Calf raises: the toes on a block, the heels free ────────────────────────────────────────
 
-const BLOCK: Gear = { kind: "box", at: [0, 0, 8], wide: 34, deep: 12, high: 8, place: "back" };
-const ON_BLOCK: Pose["pin"] = { what: "toes", to: [0, 10, 14] };
-/** Standing flat on it, and up on the toes. */
-const HEELS_DOWN: Pose["legs"] = { point: 14 };
-const HEELS_UP: Pose["legs"] = { point: 58 };
+const step = (z: number, high: number): Gear => ({
+  kind: "box",
+  at: [0, 0, z + 6.5],
+  wide: 12,
+  deep: 15,
+  high,
+  place: "front",
+  contact: true,
+});
+const HEELS_DOWN: Pose["legs"] = { sole: SOLE, point: -5 };
+const HEELS_UP: Pose["legs"] = { sole: SOLE, point: 41 };
+const ON_BLOCK: Pose["pin"] = { what: "toes", to: [0, 12.5, 14] };
+
+const shoulderPad = (z: number): Anchor => ({ on: "shoulderR", by: [0, 5.75, z] });
+const CALF_PIVOT: Vec = [13, 105, 44];
+/** A slight change of inclination follows the 48-unit arc from the pivot to the pad.
+ * The handle stays 16 ahead and 2 below the shoulder as the body tips. */
+const standingRaise = (point: number, pitch: number): Pose => {
+  const r = (pitch * Math.PI) / 180;
+  return {
+    pin: { what: "toes", to: [0, 12.5, 0] },
+    pitch,
+    clearance: 3.2,
+    legs: { sole: SOLE, point },
+    arms: {
+      grip: [13, -2 * Math.cos(r) + 16 * Math.sin(r), 16 * Math.cos(r) + 2 * Math.sin(r)],
+      elbow: [0, -1, 0],
+    },
+  };
+};
+const seatedRaise = (point: number): Pose => ({
+  at: LOW,
+  lean: 6,
+  legs: { plant: [7, 8.5, 30], sole: SOLE, point },
+  legL: { plant: [-7, 8.5, 30] },
+  arms: { grip: [9, -22, 17] },
+});
+/** Straight legs. The toes press the sled along its 45-degree track. */
+const calfPress = (point: number): Pose => ({
+  at: PRESS,
+  lean: -50,
+  nod: 24,
+  legs: { flex: 135, sole: [0, 2, -2], point },
+  arms: { grip: [11, -30, 3] },
+});
 
 // ── Leg curls ───────────────────────────────────────────────────────────────────────────────
 
@@ -374,32 +414,16 @@ const family: Family = {
     ],
   },
   "seated-calf-raise": {
-    view: SIDE,
+    view: { yaw: 75 },
     gear: [
       seatPad(LOW, 12),
       post([0, LOW[1] - 9, 2]),
-      { kind: "box", at: [0, 0, 30], wide: 30, deep: 10, high: 6, place: "back" },
-      // The pad on the knees, on an arm loaded with a plate.
-      roller("knees"),
-      { kind: "rail", points: ["knees", [0, 34, 54], [0, 0.6, 54]] },
-      load([0, 37, 47]),
+      step(30, 6),
+      roller({ on: "knees", by: [0, 6, 0] }),
+      { kind: "lever", pivot: [0, 40, 60], to: { on: "knees", by: [0, 6, 0] }, load: 0.4 },
+      post([0, 40, 60]),
     ],
-    keys: [
-      {
-        at: LOW,
-        lean: 6,
-        legs: { plant: [7, 8, 21] },
-        legL: { plant: [-7, 8, 21] },
-        arms: { grip: [9, -22, 17] },
-      },
-      {
-        at: LOW,
-        lean: 6,
-        legs: { plant: [7, 14.5, 21] },
-        legL: { plant: [-7, 14.5, 21] },
-        arms: { grip: [9, -22, 17] },
-      },
-    ],
+    keys: [seatedRaise(-5), seatedRaise(41)],
   },
 
   // ── Leg press and hack squat ─────────────────────────────────────────────────────────────
@@ -409,9 +433,28 @@ const family: Family = {
     keys: [pressed(11), pressed(0)],
   },
   "leg-press-calf-raise": {
-    view: SIDE,
-    gear: LEG_PRESS,
-    keys: [pressed(10.5), pressed(13.5)],
+    view: { yaw: 80 },
+    gear: [
+      ...PRESS_SEAT,
+      PRESS_TRACK,
+      {
+        kind: "rail",
+        points: [
+          { on: "toes", by: [0, 7, 0] },
+          { on: "toes", by: [0, -10, 32] },
+        ],
+      },
+      {
+        kind: "pad",
+        from: { on: "toes", by: [0, 2.6, 4] },
+        to: { on: "toes", by: [0, 14.6, -8] },
+        thick: 4.4,
+        wide: 12,
+        place: "front",
+        contact: true,
+      },
+    ],
+    keys: [calfPress(-5), calfPress(41)],
   },
   "hack-squat": {
     view: SIDE,
@@ -469,22 +512,33 @@ const family: Family = {
 
   // ── Calf raises ──────────────────────────────────────────────────────────────────────────
   "standing-calf-raise": {
-    view: SIDE,
+    view: { yaw: 75 },
     gear: [
-      BLOCK,
-      stack(-42),
-      // The arm that rests on the shoulders.
-      { kind: "rail", points: [[0, 0.6, -33], [0, 84, -33], "shoulders"] },
+      step(0, 10),
+      { kind: "rail", points: [CALF_PIVOT, [13, 1, 44], [13, 1, 17]] },
+      { kind: "lever", pivot: CALF_PIVOT, to: shoulderPad(0), load: 0.34 },
+      { kind: "rail", points: [shoulderPad(0), shoulderPad(16), "handR"] },
+      {
+        kind: "pad",
+        from: shoulderPad(-6),
+        to: shoulderPad(7),
+        wide: 4,
+        thick: 4.7,
+        place: "front",
+      },
     ],
     keys: [
-      { pin: ON_BLOCK, legs: HEELS_DOWN, arms: { grip: [12, 2, 7], elbow: [0.4, -1, 0] } },
-      { pin: ON_BLOCK, legs: HEELS_UP, arms: { grip: [12, 2, 7], elbow: [0.4, -1, 0] } },
+      standingRaise(-5, 4.6),
+      standingRaise(6.5, 4.25),
+      standingRaise(18, 3.7),
+      standingRaise(29.5, 2.97),
+      standingRaise(41, 2.07),
     ],
   },
   "donkey-calf-raise": {
     view: SIDE,
     gear: [
-      BLOCK,
+      step(14, 10),
       stack(-42),
       // The arm that rests on the hips, and the pad the forearms lean on.
       { kind: "rail", points: [[0, 0.6, -33], [0, 72, -33], "hips"] },

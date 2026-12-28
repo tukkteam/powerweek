@@ -82,7 +82,7 @@ export function Figure({
         lines?.setAttribute("d", part.lines);
         const [, halo, haloLines] = halos[k]?.children ?? [];
         halo?.setAttribute("d", part.halo);
-        halo?.setAttribute("stroke-width", wide(part.edge + GAP * 2));
+        halo?.setAttribute("stroke-width", wide(part.contact ? 0 : part.edge + GAP * 2));
         haloLines?.setAttribute("d", part.lines);
       });
     };
@@ -179,7 +179,7 @@ export function Figure({
               d={part.halo}
               fill="black"
               stroke="black"
-              strokeWidth={wide(part.edge + GAP * 2)}
+              strokeWidth={wide(part.contact ? 0 : part.edge + GAP * 2)}
               {...round}
             />
             <path

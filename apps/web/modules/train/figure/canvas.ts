@@ -48,9 +48,13 @@ export const n = (value: number) => {
   return text === "-0.0" ? "0.0" : text;
 };
 
-/** A filled circle. */
-export function disc([x, y]: Point | readonly [number, number], r: number): string {
-  return `M${n(x - r)} ${n(y)}a${n(r)} ${n(r)} 0 1 0 ${n(2 * r)} 0a${n(r)} ${n(r)} 0 1 0 ${n(-2 * r)} 0Z`;
+/** A filled circle. Reverse its winding to cut a hole in a larger disc. */
+export function disc(
+  [x, y]: Point | readonly [number, number],
+  r: number,
+  sweep: 0 | 1 = 0,
+): string {
+  return `M${n(x - r)} ${n(y)}a${n(r)} ${n(r)} 0 1 ${sweep} ${n(2 * r)} 0a${n(r)} ${n(r)} 0 1 ${sweep} ${n(-2 * r)} 0Z`;
 }
 
 /** A limb: a rounded shape from `a` to `b`, `ra` thick at one end and `rb` at the other. */
