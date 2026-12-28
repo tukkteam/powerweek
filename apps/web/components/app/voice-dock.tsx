@@ -39,7 +39,7 @@ export function VoiceDock() {
   const { lang, dict } = useLocale();
   const device = useVoiceDevice();
   const { autoSend, hold, vibrate } = useVoiceOptions(device);
-  const motion = useDockMotion();
+  const { form, top: cap, sides, shadow, copy } = useDockMotion();
   const liveWords = useRef<HTMLParagraphElement>(null);
   const held = useRef<{ id: number; bounds: DOMRect; onRelease?: () => void } | null>(null);
   const feedback = useRef(false);
@@ -324,22 +324,22 @@ export function VoiceDock() {
 
   return (
     <form
-      ref={motion.form}
+      ref={form}
       onSubmit={onSubmit}
       className="relative isolate flex items-end gap-2 p-[9px] text-line focus-within:text-line-strong"
     >
       <span
-        ref={motion.shadow}
+        ref={shadow}
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 -z-10 origin-bottom rounded-[34px] shadow-float"
       />
       <span
-        ref={motion.sides}
+        ref={sides}
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 inset-y-[33px] -z-10 origin-bottom border-x border-current bg-surface-raised"
       />
       <span
-        ref={motion.top}
+        ref={cap}
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[34px] rounded-t-[34px] border-x border-t border-current bg-surface-raised"
       />
@@ -386,7 +386,7 @@ export function VoiceDock() {
       </button>
 
       <div className="min-w-0 flex-1 self-center overflow-hidden px-1">
-        <div ref={motion.copy}>
+        <div ref={copy}>
           {status ? (
             <div aria-live="polite">
               <p className="type-label flex items-center gap-2 text-volt-ink">

@@ -4,6 +4,7 @@ import { Mic, Monitor, Smartphone, Square } from "lucide-react";
 import {
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
@@ -266,19 +267,22 @@ function VoiceSwitch({
   checked: boolean;
   onChange: () => void;
 }) {
+  const hintId = useId();
   return (
     <button
       type="button"
       role="switch"
       aria-label={label}
-      aria-description={hint}
+      aria-describedby={hintId}
       aria-checked={checked}
       onClick={onChange}
       className="flex min-h-12 items-center justify-between gap-4 text-left"
     >
       <span className="flex flex-col gap-1">
         <span className="type-body font-semibold">{label}</span>
-        <span className="type-caption text-ink-muted">{hint}</span>
+        <span id={hintId} className="type-caption text-ink-muted">
+          {hint}
+        </span>
       </span>
       <span
         aria-hidden="true"
