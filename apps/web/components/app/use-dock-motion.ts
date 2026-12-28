@@ -32,6 +32,7 @@ export function useDockMotion() {
       height = next;
       running.forEach((animation) => animation.cancel());
       running = [];
+      if (box.closest("[data-follow-viewport]")) return;
       const move = (element: HTMLElement, from: string) => {
         running.push(
           element.animate([{ transform: from }, { transform: "none" }], {

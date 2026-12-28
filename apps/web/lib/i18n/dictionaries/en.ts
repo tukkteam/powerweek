@@ -375,6 +375,8 @@ export const en: Dictionary = {
     release: "Release to review",
     releaseSend: "Release to send",
     slideCancel: "Slide away to cancel",
+    collapse: "Collapse",
+    expand: "Expand draft",
     stopAndSend: "Stop and send",
     tooLong: (n: number) => `Shorten your message by ${n} ${n === 1 ? "character" : "characters"}.`,
     send: "Send",

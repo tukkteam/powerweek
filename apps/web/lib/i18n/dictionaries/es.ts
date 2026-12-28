@@ -394,6 +394,8 @@ export const es = {
     release: "Suelta para revisar",
     releaseSend: "Suelta para enviar",
     slideCancel: "Desliza fuera para cancelar",
+    collapse: "Contraer",
+    expand: "Ampliar borrador",
     stopAndSend: "Terminar y enviar",
     tooLong: (n: number) => `Acorta el mensaje en ${n} ${n === 1 ? "carácter" : "caracteres"}.`,
     send: "Enviar",

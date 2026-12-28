@@ -112,3 +112,87 @@ test("profile controls edit only the chosen device", async ({ app }) => {
   await expect(select("Mantener")).toHaveAttribute("aria-pressed", "true");
   await expect(vibrate).toHaveAttribute("aria-checked", "false");
 });
+
+const longDraft = Array.from({ length: 42 }, (_, i) => `Frase ${i + 1}`).join("\n");
+
+test("a long draft grows, scrolls independently and reopens where the reader left it", async ({
+  app,
+}) => {
+  await startWith(app, ["Agenda"]);
+  await app.reload();
+  const field = app.locator("#pw-dock-input");
+  await field.fill(longDraft);
+  await expect(app.getByRole("button", { name: "Contraer" })).toBeVisible();
+  await expect.poll(() => field.evaluate((el) => el.clientHeight)).toBeGreaterThan(4 * 24);
+  // Provide space for the document to move, even on a large monitor.
+  await app.locator("main").evaluate((el) => {
+    el.style.minHeight = "3000px";
+  });
+  await app.evaluate(() => window.scrollTo(0, 350));
+  await field.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await field.hover();
+  await app.mouse.wheel(0, -500);
+  await app.mouse.wheel(0, 500);
+  await expect.poll(() => field.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await field.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await app.mouse.wheel(0, 500);
+  await app.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  expect(await app.evaluate(() => window.scrollY)).toBe(350);
+
+  await field.evaluate((el) => {
+    el.scrollTop = 96;
+  });
+  await app.getByRole("button", { name: "Contraer" }).click();
+  await app.getByRole("button", { name: "Ampliar borrador" }).click();
+  await expect(field).toHaveValue(longDraft);
+  await expect.poll(() => field.evaluate((el) => el.scrollTop)).toBe(96);
+  await app.mouse.move(8, 150);
+  await app.mouse.wheel(0, 150);
+  await expect.poll(() => app.evaluate(() => window.scrollY)).toBeGreaterThan(350);
+});
+
+test("a panned visual viewport keeps the caret and send button above the keyboard", async ({
+  app,
+}) => {
+  await startWith(app, ["Agenda"]);
+  await app.reload();
+  const field = app.locator("#pw-dock-input");
+  await field.fill(longDraft);
+  await expect.poll(() => field.evaluate((el) => el.clientHeight)).toBeGreaterThan(240);
+  await field.evaluate((el) => {
+    const input = el as HTMLTextAreaElement;
+    input.focus({ preventScroll: true });
+    const caret = input.value.indexOf("Frase 21");
+    input.setSelectionRange(caret, caret);
+    input.scrollTop = 310;
+    const view = window.visualViewport!;
+    Object.defineProperties(view, {
+      height: { value: 378, configurable: true },
+      offsetTop: { value: 52, configurable: true },
+    });
+    view.dispatchEvent(new Event("resize"));
+  });
+  await expect.poll(() => field.evaluate((el) => el.clientHeight)).toBeLessThan(240);
+  await expect
+    .poll(() => field.evaluate((el) => el.scrollTop + el.clientHeight))
+    .toBeGreaterThanOrEqual(21 * 24);
+  expect(await field.evaluate((el) => el.scrollTop)).toBeLessThanOrEqual(20 * 24);
+  const send = app.getByRole("button", { name: "Enviar", exact: true });
+  expect(await send.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(430);
+  await app.evaluate(() => {
+    const view = window.visualViewport!;
+    Reflect.deleteProperty(view, "height");
+    Reflect.deleteProperty(view, "offsetTop");
+    view.dispatchEvent(new Event("resize"));
+  });
+  await expect.poll(() => field.evaluate((el) => el.clientHeight)).toBeGreaterThan(240);
+});
