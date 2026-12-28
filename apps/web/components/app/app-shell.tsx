@@ -47,6 +47,29 @@ function Chrome({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Some phone keyboards shrink only the visual viewport, leaving a fixed footer behind them.
+  const dock = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const view = window.visualViewport;
+    const footer = dock.current;
+    if (!view || !footer) return;
+    const align = () => {
+      const editing = footer.contains(document.activeElement) && view.scale === 1;
+      const inset = editing ? Math.max(0, window.innerHeight - view.height - view.offsetTop) : 0;
+      footer.style.bottom = inset ? `${inset}px` : "";
+    };
+    view.addEventListener("resize", align);
+    view.addEventListener("scroll", align);
+    footer.addEventListener("focusin", align);
+    footer.addEventListener("focusout", align);
+    return () => {
+      view.removeEventListener("resize", align);
+      view.removeEventListener("scroll", align);
+      footer.removeEventListener("focusin", align);
+      footer.removeEventListener("focusout", align);
+    };
+  }, []);
+
   const wentBack = useWentBack();
   const tabsRef = useTabPill(screen);
   useFocusOnArrival(screen);
@@ -147,6 +170,7 @@ function Chrome({ children }: { children: ReactNode }) {
       </main>
 
       <div
+        ref={dock}
         className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:px-6 sm:pb-6"
         style={{ viewTransitionName: "pw-dock" }}
       >

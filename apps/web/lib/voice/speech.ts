@@ -41,6 +41,8 @@ export type SpeechErrorCode =
 export interface SpeechCallbacks {
   onPartial: (text: string) => void;
   onFinal: (text: string) => void;
+  /** Incomplete words on timeout or service failure. Never execute these as a command. */
+  onDraft?: (text: string) => void;
   onError: (code: SpeechErrorCode) => void;
   onEnd: () => void;
 }
@@ -131,6 +133,14 @@ export function mapRecognitionError(error: string): SpeechErrorCode {
   }
 }
 
+/** Preserve a typed draft or a previous take. Do not separate punctuation from the last word. */
+export function appendSpeech(draft: string, take: string) {
+  const spoken = take.trim();
+  if (!spoken) return draft;
+  const space = draft && !/\s$/.test(draft) && !/^[.,;:!?…]/.test(spoken);
+  return draft + (space ? " " : "") + spoken;
+}
+
 /** Starts listening. Resolves to null, after reporting the reason through onError, if it can't. */
 export async function startSpeech(
   options: SpeechOptions,
@@ -165,8 +175,9 @@ export async function startSpeech(
   recognition.interimResults = true;
   recognition.maxAlternatives = 1;
 
-  let finalText = "";
-  let interimText = "";
+  let transcript = "";
+  let provisional = false;
+  let failed = false;
   let discarded = false;
   let done = false;
   let grace: ReturnType<typeof setTimeout> | undefined;
@@ -177,8 +188,11 @@ export async function startSpeech(
     clearTimeout(grace);
     track?.removeEventListener("ended", onTrackEnded);
     releaseMicrophone(mic?.stream);
-    const text = `${finalText}${interimText}`.trim();
-    if (!discarded && text) callbacks.onFinal(text);
+    if (!discarded && transcript) {
+      if (failed) callbacks.onDraft?.(transcript);
+      else if (provisional && callbacks.onDraft) callbacks.onDraft(transcript);
+      else callbacks.onFinal(transcript);
+    }
     callbacks.onEnd();
   };
   const abort = () => {
@@ -196,19 +210,23 @@ export async function startSpeech(
     abort();
   }
 
-  recognition.onresult = (event) => {
-    interimText = "";
-    for (let i = event.resultIndex; i < event.results.length; i++) {
-      const result = event.results[i]!;
-      const text = result[0].transcript;
-      if (result.isFinal) finalText += text;
-      else interimText += text;
+  recognition.onresult = ({ results }) => {
+    if (done || discarded) return;
+    // Each event carries the current list, including any revised or removed interim words.
+    transcript = "";
+    provisional = false;
+    for (let i = 0; i < results.length; i++) {
+      const result = results[i]!;
+      transcript = appendSpeech(transcript, result[0].transcript);
+      if (!result.isFinal) provisional = true;
     }
-    callbacks.onPartial(`${finalText}${interimText}`.trim());
+    callbacks.onPartial(transcript);
   };
   recognition.onerror = (event) => {
-    if (event.error === "aborted") return;
-    callbacks.onError(mapRecognitionError(event.error));
+    if (done || discarded) return;
+    failed = true;
+    if (event.error !== "aborted") callbacks.onError(mapRecognitionError(event.error));
+    finish();
   };
   recognition.onend = finish;
 
@@ -235,12 +253,14 @@ export async function startSpeech(
 
   return {
     stop: () => {
-      if (done) return;
+      if (done || grace !== undefined) return;
+      grace = setTimeout(() => {
+        provisional = true;
+        finish();
+      }, STOP_GRACE_MS);
       try {
         recognition.stop();
       } catch {}
-      clearTimeout(grace);
-      grace = setTimeout(finish, STOP_GRACE_MS);
     },
     abort,
     stream: mic?.stream ?? null,

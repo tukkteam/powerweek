@@ -1,26 +1,33 @@
 "use client";
 
-import { ArrowUp, LoaderCircle, Mic, Square } from "lucide-react";
+import { ArrowUp, LoaderCircle, Mic, Square, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
   type FormEvent,
+  type PointerEvent,
 } from "react";
 import { useApp } from "@/components/app/app-provider";
 import { MicLevel } from "@/components/app/mic-level";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { speechLocale } from "@/lib/i18n";
+import { useDockMotion } from "@/components/app/use-dock-motion";
+import { buzz } from "@/lib/haptics";
+import { readVoiceOption, useVoiceDevice, useVoiceOptions } from "@/lib/voice/dictation";
 import { readMicChoice } from "@/lib/voice/microphone";
 import {
+  appendSpeech,
   speechSupported,
   startSpeech,
   type SpeechErrorCode,
   type SpeechSession,
 } from "@/lib/voice/speech";
 
+const MAX_INPUT = 600;
 const subscribeNothing = () => () => {};
 
 /**
@@ -30,6 +37,13 @@ const subscribeNothing = () => () => {};
 export function VoiceDock() {
   const { ask, thinking, notify, listening, setListening } = useApp();
   const { lang, dict } = useLocale();
+  const device = useVoiceDevice();
+  const { autoSend, hold, vibrate } = useVoiceOptions(device);
+  const { form, top: cap, sides, shadow, copy } = useDockMotion();
+  const liveWords = useRef<HTMLParagraphElement>(null);
+  const held = useRef<{ id: number; bounds: DOMRect; onRelease?: () => void } | null>(null);
+  const feedback = useRef(false);
+  const [holding, setHolding] = useState(false);
   const [text, setText] = useState("");
   const [heard, setHeard] = useState("");
   const [pending, setPending] = useState("");
@@ -37,26 +51,69 @@ export function VoiceDock() {
   const session = useRef<SpeechSession | null>(null);
   /** Bumped on every start and cancel, so a start that resolves late knows it is stale. */
   const attempt = useRef(0);
-  const heardRef = useRef("");
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const review = useRef(false);
+  const sending = useRef(false);
+  const hasText = Boolean(text.trim());
+  const excess = text.trim().length - MAX_INPUT;
+  const tooLong = excess > 0;
   const canSpeak = useSyncExternalStore(subscribeNothing, speechSupported, () => false);
+
+  useLayoutEffect(() => {
+    const words = liveWords.current;
+    if (words) words.scrollTop = words.scrollHeight;
+  }, [heard]);
+
+  // Show the draft without summoning the phone keyboard until the user taps to edit.
+  useLayoutEffect(() => {
+    const field = inputRef.current;
+    if (!field) return;
+    const fit = () => {
+      field.style.height = "auto";
+      field.style.height = field.scrollHeight + "px";
+    };
+    fit();
+    if (review.current) {
+      review.current = false;
+      field.scrollTop = field.scrollHeight;
+      if (window.matchMedia("(pointer: fine)").matches) {
+        field.focus({ preventScroll: true });
+        field.setSelectionRange(text.length, text.length);
+      }
+    }
+    let width = field.clientWidth;
+    const resize = new ResizeObserver(() => {
+      if (field.clientWidth === width) return;
+      width = field.clientWidth;
+      fit();
+    });
+    resize.observe(field);
+    return () => resize.disconnect();
+  }, [text, listening, thinking, pending]);
 
   const submit = useCallback(
     async (value: string) => {
       const input = value.trim();
-      if (!input || thinking) return;
+      if (!input || thinking || sending.current || input.length > MAX_INPUT) return;
+      sending.current = true;
       setText("");
       setPending(input);
-      const ok = await ask(input);
-      setPending("");
-      if (!ok) setText(input);
+      try {
+        if (!(await ask(input))) setText(value);
+      } finally {
+        sending.current = false;
+        setPending("");
+      }
     },
     [ask, thinking],
   );
 
   const reset = useCallback(() => {
+    held.current = null;
+    setHolding(false);
+    if (feedback.current) buzz("done", true);
+    feedback.current = false;
     session.current = null;
-    heardRef.current = "";
     setStream(null);
     setListening(false);
     setHeard("");
@@ -68,7 +125,7 @@ export function VoiceDock() {
     reset();
   }, [reset]);
 
-  // Before the microphone opens there is nothing to send yet, so stopping means cancelling.
+  // Before the microphone opens, stopping means cancelling.
   const stopListening = useCallback(() => {
     if (session.current) session.current.stop();
     else cancelListening();
@@ -80,8 +137,6 @@ export function VoiceDock() {
         notify(dict.dock.voiceUnsupported, "info");
         return;
       }
-      // Keep the words heard before the microphone vanished, ready to check and send.
-      if (code === "device-lost" && heardRef.current) setText(heardRef.current);
       const messages: Record<Exclude<SpeechErrorCode, "unsupported">, string> = {
         "not-allowed": dict.dock.micDenied,
         "no-microphone": dict.dock.noMicrophone,
@@ -98,6 +153,7 @@ export function VoiceDock() {
   );
 
   const startListening = useCallback(async () => {
+    if (sending.current || thinking || listening) return;
     if (!canSpeak) {
       notify(dict.dock.voiceUnsupported, "info");
       inputRef.current?.focus();
@@ -107,7 +163,27 @@ export function VoiceDock() {
     const id = attempt.current;
     const isCurrent = () => attempt.current === id;
     const microphone = readMicChoice();
-    heardRef.current = "";
+    let partial = "";
+    let delivered = false;
+    let final = "";
+    const finish = (value: string, confirmed: boolean) => {
+      if (!isCurrent() || delivered || !value.trim()) return;
+      delivered = true;
+      const draft = appendSpeech(text, value);
+      // Another tab may have disabled automatic sending during the recording.
+      if (
+        autoSend &&
+        confirmed &&
+        !held.current &&
+        draft.trim().length <= MAX_INPUT &&
+        readVoiceOption(device, "autoSend")
+      )
+        void submit(draft);
+      else {
+        review.current = true;
+        setText(draft);
+      }
+    };
     setHeard("");
     setListening(true);
 
@@ -116,17 +192,34 @@ export function VoiceDock() {
       {
         onPartial: (value) => {
           if (!isCurrent()) return;
-          heardRef.current = value;
+          partial = value;
           setHeard(value);
         },
         onFinal: (value) => {
-          if (isCurrent()) void submit(value);
+          final = value;
+        },
+        onDraft: (value) => {
+          partial = value;
         },
         onError: (code) => {
-          if (isCurrent()) report(code);
+          if (!isCurrent()) return;
+          finish(partial, false);
+          delivered = true;
+          report(code);
         },
         onEnd: () => {
-          if (isCurrent()) reset();
+          if (!isCurrent()) return;
+          const complete = () => {
+            finish(final || partial, Boolean(final));
+            attempt.current += 1;
+            reset();
+          };
+          // Some recognisers end at a pause. Keep the gesture cancellable until release.
+          if (held.current && !delivered && (final || partial)) {
+            held.current.onRelease = complete;
+            setStream(null);
+            setHeard(final || partial);
+          } else complete();
         },
       },
     );
@@ -138,51 +231,152 @@ export function VoiceDock() {
       reset();
       return;
     }
+    feedback.current = vibrate;
+    buzz("hold", vibrate);
     session.current = started;
     setStream(started.stream);
     if (started.fellBack) notify(dict.dock.micFallback(microphone?.label ?? ""), "info");
-  }, [canSpeak, lang, notify, dict, submit, setListening, report, reset]);
+  }, [
+    canSpeak,
+    lang,
+    notify,
+    dict,
+    submit,
+    setListening,
+    report,
+    reset,
+    autoSend,
+    device,
+    vibrate,
+    text,
+    thinking,
+    listening,
+  ]);
 
   useEffect(() => {
     if (!listening) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") cancelListening();
     };
+    const interrupt = () => {
+      if (held.current) cancelListening();
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) interrupt();
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("blur", interrupt);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("blur", interrupt);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [listening, cancelListening]);
 
   useEffect(
     () => () => {
       attempt.current += 1;
       session.current?.abort();
+      setListening(false);
     },
-    [],
+    [setListening],
   );
+
+  function beginHold(event: PointerEvent<HTMLButtonElement>) {
+    if (!hold || !canSpeak || listening || !event.isPrimary || event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    held.current = { id: event.pointerId, bounds: event.currentTarget.getBoundingClientRect() };
+    setHolding(true);
+    void startListening();
+  }
+
+  function endHold(event: PointerEvent<HTMLButtonElement>) {
+    const press = held.current;
+    if (!press || press.id !== event.pointerId) return;
+    held.current = null;
+    setHolding(false);
+    const { left, top, right, bottom } = press.bounds;
+    const { clientX: x, clientY: y } = event;
+    if (event.type === "pointerup" && x >= left && x <= right && y >= top && y <= bottom) {
+      if (press.onRelease) press.onRelease();
+      else stopListening();
+    } else cancelListening();
+  }
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    void submit(text);
+    if (!listening) void submit(text);
   };
 
-  const status = listening ? dict.dock.listening : thinking ? dict.dock.thinking : null;
-  const shownText = listening ? heard : thinking ? pending : null;
+  const busy = thinking || Boolean(pending);
+  const status = listening
+    ? autoSend
+      ? dict.dock.listeningAuto
+      : dict.dock.listening
+    : busy
+      ? dict.dock.thinking
+      : null;
+  const shownText = listening ? heard : pending;
+  const holdEnabled = hold && canSpeak;
+  const hint = holding ? dict.dock.slideCancel : autoSend ? dict.dock.hintSend : dict.dock.hintStop;
+  const release = autoSend ? dict.dock.releaseSend : dict.dock.release;
 
   return (
     <form
+      ref={form}
       onSubmit={onSubmit}
-      className="flex items-center gap-2 rounded-full border border-line bg-surface-raised p-2 shadow-float"
+      className="relative isolate flex items-end gap-2 p-[9px] text-line focus-within:text-line-strong"
     >
+      <span
+        ref={shadow}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 origin-bottom rounded-[34px] shadow-float"
+      />
+      <span
+        ref={sides}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 inset-y-[33px] -z-10 origin-bottom border-x border-current bg-surface-raised"
+      />
+      <span
+        ref={cap}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[34px] rounded-t-[34px] border-x border-t border-current bg-surface-raised"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[34px] rounded-b-[34px] border-x border-b border-current bg-surface-raised"
+      />
       <button
         type="button"
-        onClick={listening ? stopListening : () => void startListening()}
-        disabled={thinking}
-        aria-label={listening ? dict.dock.stop : dict.dock.speak}
-        className={`flex size-13 shrink-0 items-center justify-center rounded-full bg-volt text-on-volt disabled:opacity-100 ${
-          listening ? "pw-halo" : ""
-        }`}
+        onPointerDown={beginHold}
+        onPointerUp={endHold}
+        onPointerCancel={endHold}
+        onLostPointerCapture={endHold}
+        onContextMenu={(event) => {
+          if (holdEnabled) event.preventDefault();
+        }}
+        onClick={(event) => {
+          // A pointer release also generates a click. Keyboard and assistive clicks have no count.
+          if (holdEnabled && event.detail !== 0) return;
+          if (listening) stopListening();
+          else void startListening();
+        }}
+        disabled={busy}
+        aria-label={
+          listening
+            ? autoSend
+              ? dict.dock.stopAndSend
+              : dict.dock.stop
+            : holdEnabled
+              ? dict.dock.hold
+              : dict.dock.speak
+        }
+        className={`${holdEnabled ? "touch-none select-none [-webkit-touch-callout:none]" : ""} flex size-13 shrink-0 items-center justify-center rounded-full disabled:opacity-100 ${
+          hasText && !listening ? "border border-line-strong text-ink" : "bg-volt text-on-volt"
+        } ${listening ? "pw-halo" : ""}`}
       >
-        {thinking ? (
+        {busy ? (
           <LoaderCircle className="animate-spin" size={24} strokeWidth={2} aria-hidden="true" />
         ) : listening ? (
           <Square size={20} fill="currentColor" strokeWidth={0} aria-hidden="true" />
@@ -191,52 +385,83 @@ export function VoiceDock() {
         )}
       </button>
 
-      {status ? (
-        <div className="min-w-0 flex-1 px-2" aria-live="polite">
-          <p className="type-label flex items-center gap-2 text-volt-ink">
-            {status}
-            {listening && stream ? (
-              <MicLevel stream={stream} bars={5} className="h-3.5 w-7" />
-            ) : null}
-          </p>
-          <p className={`type-body truncate ${shownText ? "text-ink" : "text-ink-muted"}`}>
-            {shownText || (listening ? dict.dock.hintStop : "")}
-          </p>
+      <div className="min-w-0 flex-1 self-center overflow-hidden px-1">
+        <div ref={copy}>
+          {status ? (
+            <div aria-live="polite">
+              <p className="type-label flex items-center gap-2 text-volt-ink">
+                {holding ? release : status}
+                {listening && stream ? (
+                  <MicLevel stream={stream} bars={5} className="h-3.5 w-7" />
+                ) : null}
+              </p>
+              <p
+                ref={liveWords}
+                className={`max-h-24 overflow-hidden wrap-anywhere text-base leading-6 ${shownText ? "text-ink" : "text-ink-muted"}`}
+              >
+                {shownText || (listening ? hint : "")}
+              </p>
+            </div>
+          ) : (
+            <div>
+              <label htmlFor="pw-dock-input" className="sr-only">
+                {dict.dock.inputLabel}
+              </label>
+              <div className="py-2.5">
+                <textarea
+                  ref={inputRef}
+                  id="pw-dock-input"
+                  rows={1}
+                  value={text}
+                  onChange={(event) => setText(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (
+                      event.key === "Enter" &&
+                      !event.shiftKey &&
+                      !event.nativeEvent.isComposing
+                    ) {
+                      event.preventDefault();
+                      event.currentTarget.form?.requestSubmit();
+                    }
+                  }}
+                  placeholder={holdEnabled ? dict.dock.hold : dict.dock.placeholder}
+                  autoComplete="off"
+                  enterKeyHint="send"
+                  aria-invalid={tooLong || undefined}
+                  aria-describedby={tooLong ? "pw-dock-limit" : undefined}
+                  className="block max-h-24 min-h-6 w-full resize-none bg-transparent text-base leading-6 text-ink outline-none placeholder:text-ink-muted"
+                />
+              </div>
+              {tooLong ? (
+                <p id="pw-dock-limit" role="alert" className="type-caption text-danger">
+                  {dict.dock.tooLong(excess)}
+                </p>
+              ) : null}
+            </div>
+          )}
         </div>
-      ) : (
-        <>
-          <label htmlFor="pw-dock-input" className="sr-only">
-            {dict.dock.inputLabel}
-          </label>
-          <input
-            ref={inputRef}
-            id="pw-dock-input"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder={dict.dock.placeholder}
-            autoComplete="off"
-            enterKeyHint="send"
-            maxLength={600}
-            className="h-11 min-w-0 flex-1 bg-transparent px-2 text-[0.9375rem] text-ink outline-none placeholder:text-ink-muted"
-          />
-        </>
-      )}
+      </div>
 
+      {/* Keep Cancel distinct so its click cannot submit when the draft reappears. */}
       {listening ? (
         <button
+          key="cancel"
           type="button"
           onClick={cancelListening}
-          className="h-11 shrink-0 rounded-full px-4 text-[0.9375rem] font-bold text-ink-muted hover:text-ink"
+          aria-label={dict.dock.cancel}
+          className="flex size-13 shrink-0 items-center justify-center rounded-full text-ink-muted hover:text-ink"
         >
-          {dict.dock.cancel}
+          <X size={22} aria-hidden="true" />
         </button>
-      ) : text.trim() && !thinking ? (
+      ) : hasText && !busy ? (
         <button
+          key="send"
           type="submit"
+          disabled={tooLong}
           aria-label={dict.dock.send}
-          className="flex size-11 shrink-0 items-center justify-center rounded-full border border-line-strong text-ink hover:bg-surface"
+          className="flex size-13 shrink-0 items-center justify-center rounded-full bg-volt text-on-volt disabled:opacity-50"
         >
-          <ArrowUp size={20} strokeWidth={2} aria-hidden="true" />
+          <ArrowUp size={24} strokeWidth={2} aria-hidden="true" />
         </button>
       ) : null}
     </form>

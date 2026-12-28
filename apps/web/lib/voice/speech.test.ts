@@ -207,6 +207,60 @@ describe("startSpeech on desktop Chromium", () => {
     expect(mic.track.stop).toHaveBeenCalled();
   });
 
+  it("uses the current results once when the recogniser repeats or corrects a segment", async () => {
+    stubBrowser();
+    const cb = callbacks();
+    await startSpeech({ lang: "es-ES" }, cb);
+    const rec = lastRecognition();
+    rec.hear("Entreno", true);
+    rec.onresult?.({
+      resultIndex: 0,
+      results: [
+        { isFinal: true, 0: { transcript: "Entreno" } },
+        { isFinal: false, 0: { transcript: "el martes" } },
+      ],
+    });
+    expect(cb.onPartial).toHaveBeenLastCalledWith("Entreno el martes");
+    rec.onresult?.({
+      resultIndex: 1,
+      results: [
+        { isFinal: true, 0: { transcript: "Entreno" } },
+        { isFinal: true, 0: { transcript: " el jueves" } },
+        { isFinal: true, 0: { transcript: "." } },
+      ],
+    });
+    rec.end();
+    expect(cb.onFinal).toHaveBeenCalledWith("Entreno el jueves.");
+  });
+
+  it("offers unfinished speech for review instead of auto-sending it", async () => {
+    vi.useFakeTimers();
+    stubBrowser();
+    const cb = { ...callbacks(), onDraft: vi.fn() };
+    const session = await startSpeech({ lang: "es-ES" }, cb);
+    lastRecognition().hear("borra la", false);
+    session!.stop();
+    vi.advanceTimersByTime(STOP_GRACE_MS);
+    lastRecognition().hear("borra la cena", true);
+    lastRecognition().end();
+    expect(cb.onFinal).not.toHaveBeenCalled();
+    expect(cb.onDraft).toHaveBeenCalledExactlyOnceWith("borra la");
+    expect(cb.onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the transcript after a network error without treating it as final", async () => {
+    stubBrowser();
+    const cb = { ...callbacks(), onDraft: vi.fn() };
+    await startSpeech({ lang: "es-ES" }, cb);
+    const rec = lastRecognition();
+    rec.hear("mueve la reunión", true);
+    rec.onerror?.({ error: "network" });
+    rec.end();
+    expect(cb.onError).toHaveBeenCalledWith("network");
+    expect(cb.onFinal).not.toHaveBeenCalled();
+    expect(cb.onDraft).toHaveBeenCalledWith("mueve la reunión");
+  });
+
   it("finishes by itself if the recogniser never ends after stop", async () => {
     vi.useFakeTimers();
     const mic = fakeMicrophone("Mic");
