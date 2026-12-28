@@ -17,6 +17,7 @@ import { locales } from "@/lib/i18n";
 import { fetchEntries, fetchPlan, PlanError, savePlan, writeEntry, type Db } from "@/lib/plan-api";
 import { recordDate } from "@/lib/record-date";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { practiceSources } from "@/modules/connections";
 import { applyPlan } from "@/modules/registry";
 import { readReply, refusal } from "@/lib/assistant/compose";
 
@@ -100,6 +101,7 @@ async function storeRecords(
     db,
     recordDate(week.mon, "sun", false),
     recordDate(week.sun, "mon", true),
+    practiceSources(doc),
   );
   if (!stored) {
     // What is stored could not be read. Resolving against nothing would count "one more" from
@@ -169,7 +171,7 @@ export async function POST(request: NextRequest) {
 
   if (parsed.report) {
     const week = weekDates(today);
-    const entries = await fetchEntries(db, week.mon, week.sun);
+    const entries = await fetchEntries(db, week.mon, week.sun, practiceSources(current.doc));
     if (!entries) {
       await logRequest(db, user.id, "model_error", modelName, startedAt);
       return fail("server_error", 500);

@@ -22,6 +22,47 @@ The [week board on desktop](images/personal-week.png) shows how the rehearsal st
 
 The supplied model interprets the request. Phrasing, names and the proposed rows can vary. Include the period, units, source and any conditions that matter. Ask for the existing module by name to change it later. If an interpretation is wrong, undo the plan edit or change a dated log directly.
 
+## Connecting modules
+
+[Guía en español con capturas y peticiones reales](modulos-conectados.md)
+
+Ask for a repertoire with a row per song, then a daily rehearsal module with one 20-minute counter per song, then a recording checklist filtered to songs that have met today's target. New songs and edits flow through immediately. Each card owns its entries. A new date starts a fresh daily queue. You can also use **Create module → Connect to**, or edit a row from **All items** in an existing module.
+
+The following are three individual item definitions in three separate modules, in order. Substitute actual module ids from the source catalogue.
+
+```json
+[
+  { "title": "Bruma", "kind": "check", "priority": 5 },
+  {
+    "title": "Practise",
+    "kind": "counter",
+    "target": 20,
+    "unit": "min",
+    "from": { "module": "made-songs", "mode": "each", "order": "practice" }
+  },
+  {
+    "title": "Record",
+    "kind": "check",
+    "from": { "module": "made-practice", "mode": "each", "state": "done" }
+  }
+]
+```
+
+[The host](../apps/web/modules/connections.ts) publishes [typed outputs](../apps/web/modules/custom/links.ts) from every module within a plan. Consumers are personal modules. Agenda, Meals and Training expose occurrences and completion, Habits exposes counts and completion, Notes exposes presence. Personal sources expose active rows, status, priority, counter values, units and selected options. Text logs stay private to their own module. A hidden source remains connected. Its name and field kinds appear in the catalogue. The assistant sees the actual definitions of visible cards.
+
+| Field on `from` | Meaning                                                                                                                                                                                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `module`        | Required. Use a `made-…` id, `agenda`, `fuel`, `train`, `habits` or `notes`.                                                                                                                                                                                  |
+| `mode`          | `gate` by default, for one row if any match. `each` creates a separately loggable row per source key. `sum` supplies the value of a read-only counter from all matching counters with exactly the destination unit.                                           |
+| `item`, `group` | Optional field id or group. Pinning a personal field or habit uses its id, so renaming it is safe. Omit both to follow new matching fields.                                                                                                                   |
+| `state`         | `done`, `pending` or `logged`. Omit to include everything.                                                                                                                                                                                                    |
+| `equals`, `min` | Match a choice or require a minimum numeric value. Use at most one.                                                                                                                                                                                           |
+| `order`         | `practice` for daily `each` rows. Rank by days since this destination row's last nonzero log plus twice its priority (1–5, default 1). A row with no log in the previous 28 days receives 29 idle days. A pending report recommends the first unfinished row. |
+
+Each rule reads one source. A card may have rules for different sources. Use `from` separately from `when` and `after`. The latter can refer to an earlier single row, including a calculated total. A weekly source contributes once. A weekly recipient sums daily values across the week, or keeps one check per distinct key in `each` mode. Formulae, external actions and write-through links are unavailable.
+
+The host validates the graph on creation and personal edits, and checks it again on read. It refuses cycles and incompatible bindings. Change a pinned connection before removing its source field. Unpinned rows follow removals automatically. An unavailable source disables the affected rows and surfaces a warning. Expanded cards are capped at 64 rows. A truncated result cannot feed another card. The 96-character entry key limit also applies to nested links.
+
 ## Ingredient lists
 
 A meal stores a title and an optional note. Put the quantities you know in the note, for example “100 g pasta, 1 tomato, 30 g pesto”. Ask the assistant to use the ingredients as written. It can suggest likely ingredients, so check the rows and their quantities. The assistant is instructed to flag inferences and avoid guessing amounts. The app cannot verify a recipe or a model's attribution.
@@ -86,6 +127,6 @@ The module has the same layout, appearance and undo behaviour as other modules. 
 
 ## Verification
 
-Run `pnpm --filter @powerweek/web test modules/custom.test.ts` for compilation, isolation, calculations, source changes and malformed input. With a build pointing at **local** Supabase run `E2E_APP=1 pnpm --filter @powerweek/web e2e e2e/app/custom.spec.ts e2e/app/dictation.spec.ts`. For the live model use a disposable local plan, try the sentences above and verify receipts, Week, reload, hiding and undo. Also request a module that reads email and sends alerts. The assistant should explain the limitation without changing the plan.
+Run `pnpm --filter @powerweek/web test modules/custom.test.ts modules/connections.test.ts` for compilation, isolation, calculations, source changes and malformed input. With a build pointing at **local** Supabase run `E2E_APP=1 pnpm --filter @powerweek/web e2e e2e/app/custom.spec.ts e2e/app/dictation.spec.ts`. For the live model use a disposable local plan, try the sentences above and verify receipts, Week, reload, hiding and undo. Also request a module that reads email and sends alerts. The assistant should explain the limitation without changing the plan.
 
 See [ADR 0022](adr/0022-personal-modules.md) for the execution boundary.

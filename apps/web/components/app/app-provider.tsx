@@ -28,6 +28,7 @@ import type { Locale } from "@/lib/i18n";
 import {
   entryKey,
   fetchEntries,
+  factsFor,
   fetchPlan,
   PlanError,
   savePlan,
@@ -39,6 +40,7 @@ import { unmet } from "@/lib/receipt";
 import { createRecordSync, type RecordSync } from "@/lib/record-sync";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { kernel } from "@/modules";
+import { practiceSources, type ReadFact } from "@/modules/connections";
 import { applyPlan } from "@/modules/registry";
 import type { ModuleRecords } from "@/modules/host";
 
@@ -108,6 +110,7 @@ interface AppValue {
   selectedDay: DayKey;
   selectDay: (day: DayKey) => void;
   /** The dated facts of one module for the week on screen. */
+  readFact: ReadFact;
   recordsOf: (module: string) => ModuleRecords;
   /**
    * Apply operations made by hand. Resolves true once what could be applied is saved, and also
@@ -289,10 +292,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // tapped, written behind, and never out of step with what is stored (see `record-sync.ts`).
   const userId = user?.id;
   const generalError = dict.errors.generic;
+  const practice = useMemo(() => practiceSources(doc).join(","), [doc]);
   useEffect(() => {
     if (!userId) return;
     const sync = createRecordSync({
-      read: () => fetchEntries(supabase, dates.mon, dates.sun),
+      read: () => fetchEntries(supabase, dates.mon, dates.sun, practice ? practice.split(",") : []),
       write: (fact) => writeEntry(supabase, { userId, ...fact }),
       show: setEntries,
       failed: () => notify(generalError),
@@ -307,7 +311,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       sync.dispose();
       if (records.current === sync) records.current = null;
     };
-  }, [supabase, userId, dates.mon, dates.sun, notify, generalError]);
+  }, [supabase, userId, dates.mon, dates.sun, practice, notify, generalError]);
 
   const showReceipt = useCallback(
     (
@@ -582,6 +586,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [enqueue, supabase, reload, notify, handleSaveError, updateReceipt, dict],
   );
 
+  const readFact = useMemo(() => factsFor(entries, dates), [entries, dates]);
   const recordsOf = useCallback(
     (module: string): ModuleRecords => ({
       get: (day, key) => entries.get(entryKey(dates[day], module, key)),
@@ -658,6 +663,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       selectedDay,
       selectDay: setSelectedDay,
       recordsOf,
+      readFact,
       edit,
       changeScope,
       ask,
@@ -686,6 +692,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       dates,
       selectedDay,
       recordsOf,
+      readFact,
       edit,
       changeScope,
       ask,

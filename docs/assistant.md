@@ -8,7 +8,9 @@ For “I want to track the pages I read, 20 a day” the assistant can return a 
 
 Creation runs alone. An invalid definition or a creation mixed with other operations is refused without applying any part. Ordinary edits retain the per-operation behaviour below. The host supplies a refusal message when validation fails. Subsequent requests see the new module's id, own operations and, when visible, its items. Use `<id>.put`, `<id>.remove`, `<id>.metric` and `<id>.log`. For questions about a personal module the model may request `modules.report` alone with a module id, optional day and one of `summary`, `pending` and `all`. The route resolves the report from the current week after the model call, keeps the dated facts out of the model prompt and returns it without saving anything. An unsupported action should yield an empty operations list and an explanation. The assistant has no tool for executing generated code or fetching arbitrary URLs.
 
-When one request includes several records, [the record writer](../apps/web/lib/assistant/records.ts) processes them in order. A confirmed menu choice refreshes the projection used by linked lists. A failed write cannot unlock a later step.
+When one request includes several records, [the record writer](../apps/web/lib/assistant/records.ts) processes them in order. After each successful write, subsequent operations use a fresh projection. This covers a meal choice and its shopping list, or a completed practice goal and its recording queue. A failed write cannot unlock a later step.
+
+Each request includes a catalogue with the ids, names and available kinds of [connection sources](personal-modules.md#connecting-modules). A visible module also supplies its plan fields. Use an item's `from` rule for a live link. For example, the assistant can create one practice counter per song and a new recording check for each finished counter. Use the actual song title for a log on a generated row. A recommendation is a `pending` report on the practice module. PowerWeek orders the rows from the saved entries and priorities without sending the history to the model.
 
 ## Contract
 

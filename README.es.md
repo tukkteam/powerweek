@@ -34,7 +34,7 @@ El plan es una pantalla de **módulos**. Tú eliges cuáles ves y en qué orden,
 - **Notas** (arena): una nota libre por día.
 - **Hábitos** (turquesa): lo que repites algunos días o todos, marcado o contado en cada fecha, con la semana en siete barras pequeñas.
 
-**Crea tus propios módulos.** Prueba «Monta una lista de la compra semanal con los ingredientes de mis comidas» o «Crea un módulo de ensayo en el que pueda marcar Grabar después de hacer 15 minutos de escalas». También puedes empezar a mano desde Añadir módulo. [Ejemplos, posibilidades y límites](docs/personal-modules.md).
+**Crea tus propios módulos.** Prueba «Monta una lista de la compra semanal con los ingredientes de mis comidas» o «Crea un módulo de ensayo en el que pueda marcar Grabar después de hacer 15 minutos de escalas». Puedes encadenar tus propias tarjetas, por ejemplo [Repertorio → Ensayo → Grabación](docs/modulos-conectados.md). También puedes empezar a mano desde Añadir módulo. [Ejemplos, posibilidades y límites](docs/personal-modules.md).
 
 Un módulo integrado es una carpeta: qué guarda, qué cambios admite y cómo se dibuja. Con eso ya se puede usar con la voz, con recibo y deshacer. [docs/modules.md](docs/modules.md) (en inglés) es el contrato y la guía para escribir uno.
 

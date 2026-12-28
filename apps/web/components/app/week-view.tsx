@@ -60,7 +60,7 @@ const HOVER_DELAY = 320;
  * The day button always opens Today. In Overview each filled card opens its detail in place.
  */
 export function WeekView() {
-  const { doc, today, dates, selectDay, edit, thinking, recordsOf } = useApp();
+  const { doc, today, dates, selectDay, edit, thinking, readFact } = useApp();
   const { lang, dict } = useLocale();
   const router = useRouter();
   const now = useNowMinutes();
@@ -76,7 +76,7 @@ export function WeekView() {
   const preview = useRef<HTMLDivElement>(null);
   const hoverTimer = useRef<number | null>(null);
 
-  const kernel = useMemo(() => kernelFor(doc, recordsOf("fuel").get), [doc, recordsOf]);
+  const kernel = useMemo(() => kernelFor(doc, readFact), [doc, readFact]);
   const byDay = useMemo(
     () => eachDay((day) => shownModules(panelFor(doc, day), lang, kernel)),
     [doc, lang, kernel],

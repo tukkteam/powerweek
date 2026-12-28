@@ -1,13 +1,20 @@
 import { sameText, type Json } from "@tukkteam/modules";
 import type { DayKey } from "@tukkteam/modules/week";
 import { z } from "zod";
-import { MAX_VALUE, type Item, type State } from "./definition";
+import { linkedRows, type Connections } from "./links";
+import { MAX_ITEMS, MAX_VALUE, type Item, type State } from "./definition";
 
 /** The only information allowed across the boundary. One selected title per occurrence. */
 export type Occurrence = { day: DayKey; title: string };
-export type Feed = { events: Occurrence[]; pending: DayKey[] };
+export type Feed = { events: Occurrence[]; pending: DayKey[]; links?: Connections };
 export const emptyFeed: Feed = { events: [], pending: [] };
-export type Row = Item & { key: string; parts: Item[]; matches: string[] };
+export type Row = Item & {
+  key: string;
+  parts: Item[];
+  matches: string[];
+  total?: number;
+  age?: number;
+};
 export const recordDay = (data: State, day: DayKey) => (data.period === "week" ? "mon" : day);
 const round = (n: number) => Math.round(n * 1000) / 1000;
 // The model can copy "1 tomate" and "2 tomates" literally. Only fold a final s
@@ -46,8 +53,18 @@ export function project(
   const weekly = data.period === "week";
   const events = feed.events.filter((e) => weekly || e.day === day);
   const rows: Row[] = [];
+  let broken = false;
+  let overflow = false;
   for (const item of data.items) {
     if (!weekly && item.days && !item.days.includes(day)) continue;
+    if (item.from) {
+      const result = linkedRows(item, day, weekly, feed);
+      broken ||= result.broken;
+      const space = Math.max(0, MAX_ITEMS - rows.length);
+      overflow ||= result.rows.length > space;
+      rows.push(...result.rows.slice(0, space));
+      continue;
+    }
     const matches = item.when ? events.filter((e) => accepts(item, e)).map((e) => e.title) : [];
     if (item.when && !matches.length) continue;
     const amount =
@@ -71,12 +88,16 @@ export function project(
   }
   // Evaluate in declaration order, before display sorting. An invisible parent can
   // never unlock its children, even if a previous choice left a record behind.
+  if (rows.length > MAX_ITEMS) {
+    overflow = true;
+    rows.length = MAX_ITEMS;
+  }
   const active: Row[] = [];
   for (const row of rows) {
     if (get && row.after) {
       const parent = active.find((r) => r.parts.some((p) => sameText(p.title, row.after!)));
       if (!parent) continue;
-      const answer = read(parent, get(parent.key));
+      const answer = parent.total ?? read(parent, get(parent.key));
       if (
         row.equals
           ? typeof answer !== "string" || !sameText(row.equals, answer)
@@ -96,7 +117,7 @@ export function project(
     ...new Set(events.filter((e) => !data.items.some((i) => accepts(i, e))).map((e) => e.title)),
   ];
   const pending = weekly ? feed.pending.length : feed.pending.filter((d) => d === day).length;
-  return { rows: active, missing, pending, locked: rows.length - active.length };
+  return { rows: active, broken, overflow, missing, pending, locked: rows.length - active.length };
 }
 
 export const Value = z.union([
@@ -156,9 +177,11 @@ export function measure(
   get: (day: DayKey, key: string) => Json | undefined,
 ) {
   const date = recordDay(data, day);
-  const { rows, missing, pending, locked } = project(data, day, feed, (key) => get(date, key));
+  const { rows, broken, overflow, missing, pending, locked } = project(data, day, feed, (key) =>
+    get(date, key),
+  );
   const measured = rows.map((r) => {
-    const value = read(r, get(date, r.key));
+    const value = r.total ?? read(r, get(date, r.key));
     return { ...r, value, done: complete(r, value) };
   });
   const done = measured.filter((r) => r.done).length;
@@ -189,5 +212,16 @@ export function measure(
     ? Math.max(0, Math.min(1, (metric?.op === "remaining" ? sum : amount) / goal))
     : undefined;
   const score = String(amount) + (goal && metric?.op !== "remaining" ? "/" + goal : "");
-  return { rows: measured, missing, pending, score, progress, unit, done, locked };
+  return {
+    rows: measured,
+    broken,
+    overflow,
+    missing,
+    pending,
+    score,
+    progress,
+    unit,
+    done,
+    locked,
+  };
 }

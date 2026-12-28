@@ -5,6 +5,38 @@ import type { Feed } from "./program";
 export const copy = {
   es: {
     allDone: "Todo hecho",
+    typed: "Usar los datos del módulo",
+    byTitle: "Vincular por título",
+    mode: "Cómo usar los datos",
+    each: "Un elemento por cada uno",
+    gate: "Mostrar si hay coincidencias",
+    sumMode: "Sumar contadores",
+    anyItem: "Todos",
+    field: "Elemento de origen",
+    state: "Estado de origen",
+    logged: "Con registro",
+    unfinished: "Pendientes",
+    finished: "Completados",
+    min: "Valor mínimo",
+    priority: "Prioridad (1 a 5)",
+    practice: "Priorizar por dificultad y tiempo sin practicar",
+    practiceHint:
+      "Cada punto de prioridad equivale a dos días sin practicar. Se revisan los últimos 28 días.",
+    eachHint: "Cada elemento de origen aporta su nombre. Tus registros se guardan aquí.",
+    sumHint:
+      "Suma solo los contadores de la misma unidad. El valor se actualiza en el módulo de origen.",
+    broken: "Enlace no disponible. Revisa el origen en Todos los elementos.",
+    overflow: "Se muestran los primeros 64 elementos. Acota los filtros.",
+    linkedEmpty: "Todavía no hay coincidencias",
+    startWith: "Empieza por",
+    recency: (age?: number) =>
+      age === undefined
+        ? "Sin registro en 28 días"
+        : age === 0
+          ? "Hoy"
+          : age === 1
+            ? "Ayer"
+            : "Hace " + age + " días",
     report: "Resumen del módulo",
     remainingItems: "Por completar",
     invalid: "No pude crear el módulo",
@@ -69,6 +101,36 @@ export const copy = {
   },
   en: {
     allDone: "All done",
+    typed: "Use module data",
+    byTitle: "Match a title",
+    mode: "How to use the data",
+    each: "One row per item",
+    gate: "Show when there’s a match",
+    sumMode: "Sum counters",
+    anyItem: "All",
+    field: "Source item",
+    state: "Source status",
+    logged: "Logged",
+    unfinished: "Pending",
+    finished: "Completed",
+    min: "Minimum value",
+    priority: "Priority (1 to 5)",
+    practice: "Prioritise by difficulty and time since last practice",
+    practiceHint: "Each priority point counts as two idle days. Looks back 28 days.",
+    eachHint: "Each row takes its name from the source. Your entries stay here.",
+    sumHint: "Only counters with a matching unit contribute. Edit the value at the source.",
+    broken: "Link unavailable. Check the source in All items.",
+    overflow: "Showing the first 64 rows. Narrow your filters.",
+    linkedEmpty: "No matches yet",
+    startWith: "Start with",
+    recency: (age?: number) =>
+      age === undefined
+        ? "No log in 28 days"
+        : age === 0
+          ? "Today"
+          : age === 1
+            ? "Yesterday"
+            : age + " days ago",
     report: "Module summary",
     remainingItems: "Still to do",
     invalid: "I couldn’t create the module",
@@ -140,6 +202,7 @@ export function words(lang: Locale, id: string, data: State, feed: Feed) {
     id,
     name,
     feed: () => feed,
+    origin: (source?: string) => feed.links?.ports.find((p) => p.id === source)?.name[lang],
     description:
       data.description?.[lang] ??
       (lang === "es" ? "Módulo personal de " + name : "Personal module for " + name),

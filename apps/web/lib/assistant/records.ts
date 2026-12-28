@@ -1,7 +1,7 @@
 import type { Change, Doc, Json, Operation, Rejection } from "@tukkteam/modules";
 import { isDayKey, weekDates } from "@tukkteam/modules/week";
 import type { Locale } from "@/lib/i18n/config";
-import { entryKey, type Entries } from "@/lib/plan-api";
+import { entryKey, factsFor, type Entries } from "@/lib/plan-api";
 import { recordDate } from "@/lib/record-date";
 import { kernelFor } from "@/modules/registry";
 
@@ -18,7 +18,7 @@ export async function writeRecords(
   save: (entry: Entry) => Promise<boolean>,
 ) {
   const week = weekDates(today);
-  const bind = () => kernelFor(doc, (day, key) => stored.get(entryKey(week[day], "fuel", key)));
+  const bind = () => kernelFor(doc, factsFor(stored, week));
   let registry = bind();
   const changes: Change[] = [];
   const rejected: Rejection[] = [];
@@ -43,7 +43,7 @@ export async function writeRecords(
       const address = entryKey(isoDate, moduleId, key);
       if (value === null) stored.delete(address);
       else stored.set(address, value);
-      if (record.op === "fuel.pick") registry = bind();
+      if (index < records.length - 1) registry = bind();
       const change = resolved.changes[position];
       if (change) changes.push({ ...change, date: isoDate });
     }

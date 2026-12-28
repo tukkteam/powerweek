@@ -6,6 +6,7 @@ import { useState } from "react";
 import { EditorDialog, Field, fieldClass, type FormReader } from "@/components/app/editor-dialog";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { MAX_VALUE, kinds, sources, metrics, type Item, type State } from "./definition";
+import type { Port } from "./links";
 import { copy, type Messages } from "./messages";
 import type { Measured, Value } from "./program";
 
@@ -31,6 +32,19 @@ function itemFrom(form: FormReader) {
   const days = form.all("days").filter(isDayKey);
   return compact({
     kind: form.text("kind"),
+    priority: number(form, "priority"),
+    from: form.text("origin")
+      ? compact({
+          module: form.text("origin"),
+          item: form.orUndefined("field"),
+          mode: form.text("mode"),
+          state: form.orUndefined("status"),
+          group: form.orUndefined("sourceGroup"),
+          equals: form.orUndefined("filterChoice"),
+          min: number(form, "min"),
+          order: form.text("practice") ? "practice" : undefined,
+        })
+      : undefined,
     title: form.text("title"),
     detail: form.orUndefined("detail"),
     days: days.length && days.length < 7 ? days : undefined,
@@ -47,7 +61,116 @@ function itemFrom(form: FormReader) {
   });
 }
 
+function LinkFields({
+  port,
+  item,
+  period,
+  kind,
+}: {
+  port: Port;
+  item?: Item;
+  period: string;
+  kind: string;
+}) {
+  const { lang } = useLocale();
+  const t = copy[lang];
+  const initial = item?.from?.module === port.id ? item.from : undefined;
+  const [picked, pick] = useState(initial?.item ?? "");
+  const fields = port.fields.filter((f) => !picked || f.id === picked);
+  const counters = fields.some((f) => f.kind === "counter");
+  const choices = [...new Set(fields.flatMap((f) => f.options ?? []))];
+  const [mode, setMode] = useState<string>(initial ? (initial.mode ?? "gate") : "each");
+  const sum = kind === "counter" && counters;
+  const selectedMode = mode === "sum" && !sum ? "each" : mode;
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl border border-line p-3">
+      <input type="hidden" name="origin" value={port.id} />
+      {!!port.fields.length && (
+        <Field label={t.field}>
+          <select
+            className={fieldClass}
+            name="field"
+            value={picked}
+            onChange={(e) => pick(e.target.value)}
+          >
+            <option value="">{t.anyItem}</option>
+            {port.fields.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.title}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <Field
+        label={t.mode}
+        hint={selectedMode === "each" ? t.eachHint : selectedMode === "sum" ? t.sumHint : undefined}
+      >
+        <select
+          className={fieldClass}
+          name="mode"
+          value={selectedMode}
+          onChange={(e) => setMode(e.target.value)}
+        >
+          <option value="each">{t.each}</option>
+          <option value="gate">{t.gate}</option>
+          {sum && <option value="sum">{t.sumMode}</option>}
+        </select>
+      </Field>
+      <Field label={t.state}>
+        <select name="status" className={fieldClass} defaultValue={initial?.state ?? ""}>
+          <option value="">{t.anyItem}</option>
+          <option value="done">{t.finished}</option>
+          <option value="pending">{t.unfinished}</option>
+          <option value="logged">{t.logged}</option>
+        </select>
+      </Field>
+      {selectedMode === "each" && period === "day" && (
+        <label className="type-caption flex min-h-11 items-center gap-2">
+          <input type="checkbox" name="practice" defaultChecked={!!initial?.order} />
+          <span>
+            {t.practice}
+            <span className="block text-ink-muted">{t.practiceHint}</span>
+          </span>
+        </label>
+      )}
+      {choices.length > 0 && selectedMode !== "sum" && (
+        <Field label={t.equals}>
+          <select
+            className={fieldClass}
+            name="filterChoice"
+            key={picked}
+            defaultValue={initial?.equals ?? ""}
+          >
+            <option value="">{t.none}</option>
+            {choices.map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </select>
+        </Field>
+      )}
+      {counters && (
+        <Field label={t.min}>
+          <input {...decimal} name="min" min={0} defaultValue={initial?.min} />
+        </Field>
+      )}
+      {(initial?.group || port.fields.some((f) => f.group)) && (
+        <Field label={t.filter}>
+          <input
+            name="sourceGroup"
+            className={fieldClass}
+            maxLength={36}
+            defaultValue={initial?.group}
+          />
+        </Field>
+      )}
+    </div>
+  );
+}
+
 function Fields({
+  ports,
+  preset,
   item,
   period,
   linked,
@@ -55,6 +178,8 @@ function Fields({
   titles = [],
   parents = [],
 }: {
+  ports: Port[];
+  preset?: string;
   parents?: Item[];
   item?: Item;
   period: string;
@@ -65,6 +190,8 @@ function Fields({
   const { lang, dict } = useLocale();
   const t = copy[lang];
   const [after, setAfter] = useState(item?.after ?? "");
+  const [origin, connect] = useState(item?.from?.module ?? "");
+  const port = ports.find((p) => p.id === (preset ?? origin));
   const [match, setMatch] = useState(item?.when ?? when ?? "");
   const options = parents.find((p) => sameText(p.title, after))?.options;
   const [kind, pick] = useState<string>(item?.kind ?? "check");
@@ -133,7 +260,21 @@ function Fields({
           </Field>
         </div>
       )}
-      {parents.length > 0 && (
+      {preset === undefined && !after && !when && (
+        <Field label={t.source}>
+          <select className={fieldClass} value={origin} onChange={(e) => connect(e.target.value)}>
+            <option value="">{t.none}</option>
+            {origin && !port && <option value={origin}>{t.broken}</option>}
+            {ports.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name[lang]}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      {port && <LinkFields key={port.id} port={port} item={item} period={period} kind={kind} />}
+      {!port && parents.length > 0 && (
         <Field label={t.after}>
           <select
             className={fieldClass}
@@ -165,7 +306,7 @@ function Fields({
           </select>
         </Field>
       )}
-      {linked && !after && (
+      {linked && !port && !after && (
         <Field label={t.when} hint={t.sourceHint}>
           <input
             className={fieldClass}
@@ -188,7 +329,7 @@ function Fields({
           <input type="time" className={fieldClass} name="time" defaultValue={item?.time} />
         </Field>
       )}
-      {(period === "day" || (linked && !after && match.trim().length > 0)) && (
+      {(period === "day" || (linked && !port && !after && match.trim().length > 0)) && (
         <fieldset>
           <legend className="type-label mb-2 text-ink-muted">{t.days}</legend>
           <div className="grid grid-cols-7 gap-1">
@@ -210,6 +351,16 @@ function Fields({
           </div>
         </fieldset>
       )}
+      <Field label={t.priority}>
+        <input
+          type="number"
+          className={fieldClass}
+          name="priority"
+          min={1}
+          max={5}
+          defaultValue={item?.priority}
+        />
+      </Field>
       <Field label={t.detail}>
         <input className={fieldClass} name="detail" maxLength={160} defaultValue={item?.detail} />
       </Field>
@@ -224,18 +375,21 @@ function Fields({
 }
 
 export function Builder({
+  ports,
   close,
   dispatch,
   taken,
 }: {
   close: () => void;
   dispatch: Dispatch;
+  ports: Port[];
   taken: (s: string) => boolean;
 }) {
   const { lang } = useLocale();
   const t = copy[lang];
   const [period, setPeriod] = useState("day");
   const [source, setSource] = useState("");
+  const legacy = source.startsWith("title:") ? source.slice(6) : undefined;
   return (
     <EditorDialog
       open
@@ -250,7 +404,7 @@ export function Builder({
           definition: compact({
             name: { es: name, en: name },
             period,
-            source: source || undefined,
+            source: legacy,
             tone: "teal",
             icon: "list-checks",
             items: [itemFrom(form)],
@@ -280,16 +434,25 @@ export function Builder({
         <Field label={t.source}>
           <select className={fieldClass} value={source} onChange={(e) => setSource(e.target.value)}>
             <option value="">{t.none}</option>
-            {sources.map((s) => (
-              <option key={s} value={s}>
-                {t[s]}
-              </option>
-            ))}
+            <optgroup label={t.typed}>
+              {ports.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name[lang]}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label={t.byTitle}>
+              {sources.map((s) => (
+                <option key={s} value={"title:" + s}>
+                  {t[s]}
+                </option>
+              ))}
+            </optgroup>
           </select>
         </Field>
       </div>
       <h3 className="type-heading border-t border-line pt-4">{t.start}</h3>
-      <Fields period={period} linked={!!source} />
+      <Fields ports={ports} preset={source} period={period} linked={!!legacy} />
     </EditorDialog>
   );
 }
@@ -311,7 +474,11 @@ export function ItemEditor({
 }) {
   const parents = data.items
     .slice(0, item ? data.items.indexOf(item) : undefined)
-    .filter((p) => data.items.filter((i) => sameText(p.title, i.title)).length === 1);
+    .filter(
+      (p) =>
+        p.from?.mode !== "each" &&
+        data.items.filter((i) => sameText(p.title, i.title)).length === 1,
+    );
   const dependent = item && data.items.some((i) => i.after && sameText(i.after, item.title));
   return (
     <EditorDialog
@@ -325,6 +492,7 @@ export function ItemEditor({
     >
       {dependent && <p className="type-caption text-ink-muted">{t.depends}</p>}
       <Fields
+        ports={t.feed().links?.ports ?? []}
         parents={parents}
         item={item}
         period={data.period}

@@ -70,12 +70,25 @@ function ItemRow({
   const counter = r.kind === "counter";
   const log = () => edit({ type: "log", row: r });
   const settings = () => edit({ type: "edit", item: r.parts[0] });
-  const info = [r.time, r.group, r.suggested ? t.suggested : "", ...new Set(r.matches), r.detail]
+  const derived = r.total !== undefined;
+  const info = [
+    r.time,
+    r.from?.order ? t.recency(r.age) : "",
+    r.priority ? "★ " + r.priority : "",
+    r.group,
+    t.origin(r.from?.module),
+    r.suggested ? t.suggested : "",
+    ...new Set(r.matches),
+    r.detail,
+  ]
     .filter(Boolean)
     .join(" · ");
   const value = typeof r.value === "string" ? r.value : quantity(r);
   const more = counter ? next(r, r.value, { add: 1 }) : undefined;
-  const inline = small && value;
+  const inline =
+    small &&
+    value &&
+    [value, r.from?.order && r.priority && "★ " + r.priority].filter(Boolean).join(" · ");
   return (
     <div className="flex h-full min-h-11 items-center gap-1">
       {check && (
@@ -98,8 +111,8 @@ function ItemRow({
       )}
       <button
         type="button"
-        onClick={check ? settings : log}
-        aria-label={check ? dict.app.editItem(r.title) : t.record + " · " + r.title}
+        onClick={check || derived ? settings : log}
+        aria-label={check || derived ? dict.app.editItem(r.title) : t.record + " · " + r.title}
         className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl text-left hover:bg-tone/[0.06]"
       >
         {rich &&
@@ -119,7 +132,7 @@ function ItemRow({
           >
             {r.title}
           </span>
-          {inline || (rich && info) || r.suggested || r.group || r.time ? (
+          {inline || (rich && info) || r.suggested || r.group || r.time || r.from || r.priority ? (
             <span className="type-caption block truncate text-ink-muted">{inline || info}</span>
           ) : null}
           {counter && r.target && rich ? (
@@ -145,7 +158,7 @@ function ItemRow({
           <ChevronRight size={16} className="text-ink-muted" aria-hidden />
         )}
       </button>
-      {counter && (
+      {counter && !derived && (
         <button
           type="button"
           disabled={more === undefined}
@@ -158,7 +171,7 @@ function ItemRow({
           <Plus size={18} />
         </button>
       )}
-      {!check && rich && (
+      {!check && !derived && rich && (
         <button
           type="button"
           className={iconButton}
@@ -270,7 +283,8 @@ function Tracker({
 function Card(props: CardProps<State, Messages>) {
   const { data, day, t, records, dispatch, focus } = props;
   const { dict } = useLocale();
-  const { rows, missing, pending, score, progress, unit, locked } = summary(props);
+  const { rows, broken, overflow, missing, pending, score, progress, unit, locked } =
+    summary(props);
   const [editor, set] = useState<Editor | null>(null);
   const room = useRoom();
   const full = useFullView();
@@ -278,7 +292,11 @@ function Card(props: CardProps<State, Messages>) {
   if (tapped) {
     const row = rows.find((r) => r.id === tapped);
     if (row)
-      set(row.kind === "check" ? { type: "edit", item: row.parts[0] } : { type: "log", row });
+      set(
+        row.kind === "check" || row.total !== undefined
+          ? { type: "edit", item: row.parts[0] }
+          : { type: "log", row },
+      );
   }
   const close = () => set(null);
   const save = (row: Measured, value: Value) => {
@@ -293,12 +311,14 @@ function Card(props: CardProps<State, Messages>) {
     data.items.length === 1 &&
     !data.metric &&
     !data.source &&
+    !data.items[0]?.from &&
     rows[0]?.kind === "counter"
       ? rows[0]
       : undefined;
   const highlights = !tracker && (expanded || (room.height >= 230 && room.width >= 230));
   const status = [
     data.source ? t[data.source] : "",
+    ...new Set(data.items.map((i) => t.origin(i.from?.module)).filter(Boolean)),
     data.period === "week" ? t.week : "",
     data.metric ? t[data.metric.op] : "",
     locked ? t.waiting + " · " + locked : "",
@@ -348,7 +368,12 @@ function Card(props: CardProps<State, Messages>) {
         {expanded && data.period === "week" && (
           <p className="type-caption text-ink-muted">{t.weekHint}</p>
         )}
-        {data.source && (missing.length > 0 || pending > 0) && (highlights || !rows.length) && (
+        {(broken || overflow) && (
+          <p role="status" className="type-caption mb-2 text-ink-muted">
+            {broken ? t.broken : t.overflow}
+          </p>
+        )}
+        {(missing.length > 0 || pending > 0) && (highlights || !rows.length) && (
           <div className="type-caption mb-1 text-ink-muted">
             {pending > 0 && (
               <p className="truncate">
@@ -439,6 +464,7 @@ function Card(props: CardProps<State, Messages>) {
                       item.group,
                       item.title,
                       item.when,
+                      t.origin(item.from?.module),
                       item.after && t.after + " " + item.after,
                       item.equals,
                       item.detail,
@@ -460,7 +486,9 @@ function Card(props: CardProps<State, Messages>) {
             row={render}
           />
         ) : (
-          <p className="type-body text-ink-muted">{t.empty}</p>
+          <p className="type-body text-ink-muted">
+            {data.items.some((i) => i.from) ? t.linkedEmpty : t.empty}
+          </p>
         )}
       </ModuleCard>
       {editor?.type === "edit" && (

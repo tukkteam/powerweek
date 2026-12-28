@@ -1,5 +1,5 @@
 import { parts, sameText } from "@tukkteam/modules";
-import { defineWeekModule, DayKeySchema, toMinutes } from "@tukkteam/modules/week";
+import { DAY_KEYS, defineWeekModule, DayKeySchema, toMinutes } from "@tukkteam/modules/week";
 import { z } from "zod";
 import { Id, ItemInput, MAX_ITEMS, MAX_VALUE, Metric, StateSchema, type State } from "./definition";
 import { words, type Messages } from "./messages";
@@ -17,7 +17,7 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
     icon: initial.icon,
     tone: initial.tone,
     size: {
-      w: initial.items.length > 1 || initial.source ? 4 : 2,
+      w: initial.items.length > 1 || initial.source || initial.items.some((i) => i.from) ? 4 : 2,
       h: initial.items.length > 3 ? 4 : 3,
     },
     schema: StateSchema,
@@ -38,7 +38,11 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
           const old = data.items[at];
           if (id && !old) return "not_found";
           if (!old && data.items.length >= MAX_ITEMS) return "limit";
-          const key = old && old.kind === item.kind ? old.id : ctx.newId();
+          const sameOrigin =
+            old?.from?.module === item.from?.module &&
+            old?.from?.item === item.from?.item &&
+            (old?.from?.mode ?? "gate") === (item.from?.mode ?? "gate");
+          const key = old && old.kind === item.kind && sameOrigin ? old.id : ctx.newId();
           const row = { ...item, id: key };
           if (old) {
             // Keep dependent steps connected across a rename.
@@ -79,7 +83,7 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
     records: {
       log: record({
         input: z.strictObject({
-          item: z.string().trim().min(1).max(96),
+          item: z.string().trim().min(1).max(140),
           day: initial.period === "week" ? DayKeySchema.default("mon") : DayKeySchema,
           value: Value.optional(),
           add: z.number().min(-MAX_VALUE).max(MAX_VALUE).optional(),
@@ -93,11 +97,20 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
         resolve(data, input, ctx) {
           const day = recordDay(data, input.day);
           const { rows } = project(data, input.day, feed, (key) => ctx.get(day, key));
-          const exact = rows.find((r) => r.parts.some((i) => i.id === input.item));
-          const matches = rows.filter((r) => r.parts.some((i) => sameText(i.title, input.item)));
+          const exact = rows.find(
+            (r) =>
+              r.key === input.item ||
+              (r.from?.mode !== "each" && r.parts.some((i) => i.id === input.item)),
+          );
+          const matches = rows.filter(
+            (r) =>
+              sameText(r.title, input.item) ||
+              (r.from?.mode !== "each" && r.parts.some((i) => sameText(i.title, input.item))),
+          );
           if (!exact && matches.length > 1) return "conflict";
           const row = exact ?? matches[0];
           if (!row) return "not_found";
+          if (row.total !== undefined) return "invalid";
           const before = read(row, ctx.get(day, row.key));
           const value = next(row, before, input);
           if (value === undefined) return "invalid";
@@ -141,7 +154,10 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
         const n =
           day || state.period === "week"
             ? project(state, day ?? "mon", feed).rows.length
-            : state.items.length;
+            : state.items.some((i) => i.from)
+              ? new Set(DAY_KEYS.flatMap((d) => project(state, d, feed).rows.map((r) => r.key)))
+                  .size
+              : state.items.length;
         return n ? t.name + " · " + n : null;
       },
       timeline(state, day, facts) {
@@ -154,7 +170,7 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
                     id: row.id,
                     title: row.title,
                     at: toMinutes(row.time),
-                    pending: !complete(row, read(row, facts.record(row.key))),
+                    pending: !complete(row, row.total ?? read(row, facts.record(row.key))),
                   },
                 ]
               : [],

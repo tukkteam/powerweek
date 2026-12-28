@@ -25,14 +25,24 @@ import { shownModules, summaries } from "@/modules/board";
  * home screen, moved and resized in place (`Panel`).
  */
 export function TodayView() {
-  const { doc, today, dates, selectedDay, selectDay, listening, thinking, recordsOf, edit } =
-    useApp();
+  const {
+    doc,
+    today,
+    dates,
+    selectedDay,
+    selectDay,
+    listening,
+    thinking,
+    recordsOf,
+    readFact,
+    edit,
+  } = useApp();
   const { lang, dict } = useLocale();
   const [focus, setFocus] = useState<{ module: string; id: string; nonce: number } | null>(null);
   const pulse = useRef<HTMLElement>(null);
   const hinted = useHintSeen();
 
-  const kernel = useMemo(() => kernelFor(doc, recordsOf("fuel").get), [doc, recordsOf]);
+  const kernel = useMemo(() => kernelFor(doc, readFact), [doc, readFact]);
   const shown = useMemo(
     () => shownModules(panelFor(doc, selectedDay), lang, kernel),
     [doc, selectedDay, lang, kernel],

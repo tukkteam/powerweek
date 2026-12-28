@@ -6,7 +6,7 @@ This page is the module contract (version 1) and a guide to writing a module. Th
 
 ## Personal modules
 
-A person can ask for a new module in the dock or start one from Add module. A [typed definition](personal-modules.md) supplies the rows, conditions, sources and calculations. The host gives it a new id and registers a week module for this plan only. The same [contract](#the-contract-version-1), receipts, entry writes and views apply. Use [`kernelFor(doc)`](../apps/web/modules/registry.ts) for a person's plan and `applyPlan` for operations that can create a module. The static `MODULES` list describes the built-ins.
+A person can ask for a new module in the dock or start one from Add module. A [typed definition](personal-modules.md) supplies the rows, conditions, sources and calculations. The host gives it a new id and registers a week module for this plan only. The same [contract](#the-contract-version-1), receipts, entry writes and views apply. Use [`kernelFor(doc)`](../apps/web/modules/registry.ts) for a person's plan and `applyPlan` for operations that can create a module. The static `MODULES` list describes the built-ins. Pass the dated fact reader to `kernelFor(doc, readFact)` when rendering or resolving records. [Connections](personal-modules.md#connecting-modules) are host-owned read-only projections between modules. To expose another native data shape, add a typed adapter in `apps/web/modules/connections.ts`.
 
 ## What a module is
 
@@ -375,7 +375,7 @@ Test what your operations reject as well as what they do, and what `describe` sa
 
 Said plainly, so nobody builds on something that does not exist:
 
-- **New executable code ships with the app.** A personal module can combine the existing primitives at run time. Adding a primitive or a new source still requires a reviewed pull request.
+- **New executable code ships with the app.** A personal module can combine the existing primitives at run time. Adding a primitive or a new native adapter still requires a reviewed pull request.
 - **No marketplace and no sandbox.** Module code runs with the same trust as the app, which is why it is reviewed. Both are described as proposals in [ADR 0012](adr/0012-modules-ship-with-the-app.md).
 - **Records are out of reach for most hooks.** `summary`, `load` and `assistant.view` see the plan and not what was done, so the model cannot answer "how many so far?" and a view reads the visible week and nothing before it. Streaks and charts over time need this.
 - **A view cannot send a record operation.** By hand, records go through `records.set`.

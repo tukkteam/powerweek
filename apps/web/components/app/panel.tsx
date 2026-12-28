@@ -54,6 +54,7 @@ import { PANEL_GRID, placeStyle } from "@/lib/panel-grid";
 import { markHintSeen } from "@/lib/panel-hint";
 import { speedometer } from "@/lib/speedometer";
 import type { Swing } from "@/lib/spring";
+import { catalog } from "@/modules/connections";
 import { Builder } from "@/modules/custom/editors";
 import { canCreate, kernelFor } from "@/modules/registry";
 import type { Shown } from "@/modules/board";
@@ -918,6 +919,7 @@ export function Panel({
       />
       {building && (
         <Builder
+          ports={catalog(doc)}
           dispatch={edit}
           close={() => setBuilding(false)}
           taken={(name) => !!kernel.find(name, doc)}

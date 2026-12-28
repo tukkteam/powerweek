@@ -36,7 +36,26 @@ export const Metric = z
   })
   .refine((m) => m.op !== "remaining" || m.goal !== undefined, "remaining needs a goal");
 
+export const nativeIds = ["agenda", "fuel", "train", "notes", "habits"] as const;
+export const modes = ["gate", "each", "sum"] as const;
+export const filters = ["done", "pending", "logged"] as const;
+// Only host-owned outputs, never a path into another module's state.
+export const Link = z
+  .strictObject({
+    module: z.union([z.enum(nativeIds), z.string().refine(isCustom)]),
+    item: word(64).optional(),
+    mode: z.enum(modes).optional(),
+    state: z.enum(filters).optional(),
+    group: word(36).optional(),
+    equals: word(48).optional(),
+    min: z.number().min(0).max(MAX_VALUE).optional(),
+    order: z.literal("practice").optional(),
+  })
+  .refine((l) => !(l.min !== undefined && l.equals) && (!l.order || l.mode === "each"));
+export type Link = z.infer<typeof Link>;
 const fields = {
+  from: Link.optional(),
+  priority: z.number().int().min(1).max(5).optional(),
   title: word(96),
   kind: z.enum(kinds),
   group: word(36).optional(),
@@ -54,6 +73,8 @@ const fields = {
   suggested: z.boolean().optional(),
 };
 const validItem = (item: z.infer<typeof RawItem>) =>
+  (!item.from || (!item.when && !item.after)) &&
+  (item.from?.mode !== "sum" || (item.kind === "counter" && !item.from.equals)) &&
   (item.kind === "choice") === Boolean(item.options) &&
   (item.kind === "counter" || item.target === undefined) &&
   (item.kind === "check" || item.amount === undefined) &&
@@ -82,6 +103,7 @@ const validLinks = (d: Definition) =>
   d.items.length <= MAX_ITEMS &&
   d.items.every((item, index) => {
     if (item.when && !d.source) return false;
+    if (item.from?.order && d.period !== "day") return false;
     if (d.period === "week" && (item.time || (item.days && !item.when))) return false;
     if (!item.after) return item.equals === undefined;
     if (item.when) return false;
@@ -90,6 +112,7 @@ const validLinks = (d: Definition) =>
     return (
       matches.length === 1 &&
       !!parent &&
+      parent.from?.mode !== "each" &&
       d.items.indexOf(parent) < index &&
       (!item.equals || !!parent.options?.some((o) => sameText(o, item.equals!)))
     );

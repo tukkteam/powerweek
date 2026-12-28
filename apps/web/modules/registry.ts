@@ -5,13 +5,12 @@ import {
   type ApplyOptions,
   type ApplyResult,
   type Doc,
-  type Json,
   type Kernel,
   type Operation,
   type RejectionReason,
   type SystemOperationSpec,
 } from "@tukkteam/modules";
-import { DAY_KEYS, type AnyWeekModule, type DayKey } from "@tukkteam/modules/week";
+import { type AnyWeekModule } from "@tukkteam/modules/week";
 import { locales } from "@/lib/i18n/config";
 import {
   Create,
@@ -20,77 +19,34 @@ import {
   PREFIX,
   StateSchema,
   type Definition,
-  type State,
 } from "./custom/definition";
 import { customModule } from "./custom/module";
-import { emptyFeed, type Feed } from "./custom/program";
-import { mealSlots, MEAL_SLOTS, pickKey } from "./fuel/module";
-import { agenda, createAppKernel, fuel, kernel, train } from "./index";
+import { bindFeeds, definitions, graph, type ReadFact } from "./connections";
+import { createAppKernel, kernel } from "./index";
 import { upgradeV1 } from "./legacy/plan-v1";
-
-type ReadPick = (day: DayKey, key: string) => Json | undefined;
-
-/** Host-owned, read-only adapters. No module can import or mutate another module. */
-export function sourceFeed(doc: Doc, source: State["source"], pick?: ReadPick): Feed {
-  const events: Feed["events"] = [];
-  const pending: DayKey[] = [];
-  if (source === "meals") {
-    const meals = kernel.state(doc, fuel);
-    for (const day of DAY_KEYS) {
-      const slots = mealSlots(meals, day);
-      for (const slot of MEAL_SLOTS) {
-        const plan = slots[slot];
-        if (plan.kind === "fixed") for (const { title } of plan.meals) events.push({ day, title });
-        if (plan.kind === "options") {
-          const chosen = plan.options.find((o) => o.id === pick?.(day, pickKey(slot)));
-          if (chosen) events.push({ day, title: chosen.title });
-          else pending.push(day);
-        }
-      }
-    }
-  } else if (source === "agenda") {
-    const eventsByDay = kernel.state(doc, agenda).days;
-    for (const day of DAY_KEYS)
-      for (const { title } of eventsByDay[day]) events.push({ day, title });
-  } else if (source === "training") {
-    const workouts = kernel.state(doc, train).days;
-    for (const day of DAY_KEYS) {
-      const workout = workouts[day];
-      if (workout) events.push({ day, title: workout.title });
-    }
-  }
-  return { events, pending };
-}
+export { sourceFeed } from "./connections";
 
 type Registry = Kernel<AnyWeekModule>;
-const cache = new WeakMap<Doc["modules"], Registry>();
+const cache = new WeakMap<Doc, Registry>();
 export const canCreate = (doc: Doc) =>
   Object.keys(doc.modules).filter(isCustom).length < MAX_CUSTOM;
 
 /** Bind only this person's own definitions. Other versions and broken definitions are
- * preserved as unknown modules. Panel projections share the same frozen modules object. */
-export function kernelFor(doc?: Doc, pick?: ReadPick): Registry {
+ * preserved as unknown modules. Live projections are never shared across snapshots. */
+export function kernelFor(doc?: Doc, read?: ReadFact): Registry {
   if (!doc?.modules) return kernel;
-  const cached = cache.get(doc.modules);
-  if (cached && !pick) return cached;
-  const extra: AnyWeekModule[] = [];
-  for (const [id, entry] of Object.entries(doc.modules)) {
-    if (!isCustom(id) || entry.v !== 1) continue;
-    if (extra.length === MAX_CUSTOM) break;
-    const parsed = StateSchema.safeParse(entry.data);
-    if (!parsed.success) continue;
-    const data = parsed.data;
-    const feed = data.source ? sourceFeed(doc, data.source, pick) : emptyFeed;
-    extra.push(customModule(id, data, feed));
-  }
-  const registry = extra.length
-    ? createAppKernel<AnyWeekModule>({
-        modules: [...kernel.modules, ...extra],
-        locales,
-        upgrade: upgradeV1,
-      })
-    : kernel;
-  if (!pick && Object.isFrozen(doc.modules)) cache.set(doc.modules, registry);
+  const cached = cache.get(doc);
+  if (cached && !read) return cached;
+  const defs = definitions(doc);
+  if (!defs.size) return kernel;
+  const feeds = bindFeeds(doc, read, defs);
+  const extra = [...defs].map(([id, data]) => customModule(id, data, feeds.get(id)));
+  const registry = createAppKernel<AnyWeekModule>({
+    modules: [...kernel.modules, ...extra],
+    locales,
+    upgrade: upgradeV1,
+  });
+  if (!read && Object.isFrozen(doc)) cache.set(doc, registry);
   return registry;
 }
 
@@ -103,7 +59,24 @@ export function applyPlan(
 ): ApplyResult {
   const current = kernelFor(doc);
   const op = "modules.create";
-  if (!operations.some((o) => o.op === op)) return current.apply(doc, operations, options);
+  if (!operations.some((o) => o.op === op)) {
+    const result = current.apply(doc, operations, options);
+    if (result.doc === doc || !operations.some((o) => isCustom(o.op.split(".")[0]!))) return result;
+    const after = graph(result.doc).errors;
+    if (!after.size) return result;
+    const before = graph(doc).errors;
+    for (const [id, rows] of after) {
+      if ([...rows].some((row) => !before.get(id)?.has(row))) {
+        // Reject the whole edit when it would create a cycle or orphan a pinned input.
+        return {
+          doc,
+          changes: [],
+          rejected: operations.map(({ op }, index) => ({ index, op, reason: "conflict" as const })),
+        };
+      }
+    }
+    return result;
+  }
   const reject = (reason: RejectionReason): ApplyResult => ({
     doc,
     changes: [],
@@ -123,6 +96,9 @@ export function applyPlan(
     items: definition.items.map((item) => ({ ...item, id: make() })),
   });
   if (!initial.success) return reject("invalid");
+  const defs = definitions(doc);
+  defs.set(id, initial.data);
+  if (graph(doc, defs).errors.has(id)) return reject("not_found");
   const candidate = customModule(id, initial.data);
   const create: SystemOperationSpec<AnyWeekModule, { definition: Definition }> = {
     input: Create.omit({ op: true }),
