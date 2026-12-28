@@ -255,7 +255,7 @@ const family: Family = {
   "wrist-extension": {
     view: { yaw: 29, tilt: 19 },
     gear: [flatBench(-8, 8), { ...ACROSS, place: "front" }],
-    keys: [seatedWrist(-65), seatedWrist(50)],
+    keys: [seatedWrist(-28), seatedWrist(35)],
   },
 
   // ── Triceps ──────────────────────────────────────────────────────────────────────────────

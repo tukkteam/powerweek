@@ -227,6 +227,11 @@ describe("the exercises", () => {
           expect(far(s[wrist], start[wrist])).toBeLessThan(1e-6);
           expect(far(s[`elbow${side}`], start[`elbow${side}`])).toBeLessThan(1e-6);
           expect(far(s[hand], s[wrist])).toBeCloseTo(BODY.hand, 5);
+          // Keep the arc shallow, especially below the horizontal forearm.
+          const grip = sub(s[hand], s[wrist]);
+          const angle = (Math.atan2(grip[1], grip[2]) * 180) / Math.PI;
+          expect(angle).toBeGreaterThanOrEqual(-30);
+          expect(angle).toBeLessThanOrEqual(50);
         }
       }
     },
