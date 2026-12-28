@@ -1,3 +1,5 @@
+import { addDays, type DayKey } from "@tukkteam/modules/week";
+import { LOOKBACK } from "@/modules/custom/links";
 import type { Change, Doc, Json, Operation } from "@tukkteam/modules";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json as DbJson } from "@/lib/supabase/database.types";
@@ -92,16 +94,53 @@ export const entryKey = (isoDate: string, module: string, key: string) =>
   `${isoDate}|${module}|${key}`;
 
 /** Every fact between two dates, both included. */
-export async function fetchEntries(db: Db, from: string, to: string): Promise<Entries | null> {
-  const { data, error } = await db
-    .from("entries")
-    .select("on_date, module, key, value")
-    .gte("on_date", from)
-    .lte("on_date", to);
-  if (error || !data) return null;
-  return new Map(
-    data.map((row) => [entryKey(row.on_date, row.module, row.key), row.value as Json]),
-  );
+export function factsFor(entries: Entries, dates: Record<DayKey, string>) {
+  const calendar = new Map<string, string>();
+  return (moduleId: string, day: DayKey, key: string, daysAgo = 0) => {
+    let date = dates[day];
+    if (daysAgo) {
+      const offset = day + daysAgo;
+      if (!calendar.has(offset)) calendar.set(offset, addDays(date, -daysAgo));
+      date = calendar.get(offset)!;
+    }
+    return entries.get(entryKey(date, moduleId, key));
+  };
+}
+
+export async function fetchEntries(
+  db: Db,
+  from: string,
+  to: string,
+  practice: readonly string[] = [],
+): Promise<Entries | null> {
+  const result: Entries = new Map();
+  // A fully populated board can exceed one PostgREST page. Stable ordering
+  // also keeps the optional practice window separate from this week's facts.
+  const collect = async (start: string, end: string, ids?: readonly string[]) => {
+    const size = 500;
+    for (let offset = 0; offset < 30000; offset += size) {
+      let query = db
+        .from("entries")
+        .select("on_date, module, key, value")
+        .gte("on_date", start)
+        .lte("on_date", end);
+      if (ids) query = query.in("module", ids);
+      const { data, error } = await query
+        .order("on_date")
+        .order("module")
+        .order("key")
+        .range(offset, offset + size - 1);
+      if (error || !data) return false;
+      for (const row of data)
+        result.set(entryKey(row.on_date, row.module, row.key), row.value as Json);
+      if (data.length < size) return true;
+    }
+    return false;
+  };
+  if (!(await collect(from, to))) return null;
+  if (practice.length && !(await collect(addDays(from, -LOOKBACK), addDays(from, -1), practice)))
+    return null;
+  return result;
 }
 
 /** Store a fact, or remove it when `value` is null. Resolves false when it could not be saved. */

@@ -41,7 +41,9 @@ The plan is a screen of **modules**. You choose which ones you see and in what o
 - **Notes** (sand): one free note per day.
 - **Habits** (teal): what you repeat on some or all days, ticked or counted on each date, with the week as seven small bars.
 
-A module is one folder: what it stores, which changes it accepts and how it draws itself. That is enough for it to be used by voice, with receipts and undo. [docs/modules.md](docs/modules.md) is the contract and the guide to writing one.
+**Create your own module.** Try “Build a weekly shopping checklist from the ingredients in my meals” or “Make a rehearsal module that unlocks recording after 15 minutes of scales.” You can [connect your own cards](docs/personal-modules.md#connecting-modules) so a song that reaches its practice goal appears in a recording checklist. You can also start by hand from Add module. [Examples, capabilities and limits](docs/personal-modules.md).
+
+A built-in module is one folder: what it stores, which changes it accepts and how it draws itself. That is enough for it to be used by voice, with receipts and undo. [docs/modules.md](docs/modules.md) is the contract and the guide to writing one.
 
 | A blank plan asks what you want to organise                          | Arranging the screen: drag a card anywhere                                       |
 | -------------------------------------------------------------------- | -------------------------------------------------------------------------------- |

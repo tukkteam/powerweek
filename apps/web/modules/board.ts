@@ -7,7 +7,7 @@ import {
   type TimelineMarker,
   type TimelineSpan,
 } from "@tukkteam/modules/week";
-import { kernel } from "./index";
+import { kernelFor } from "./registry";
 
 /**
  * What the screens need from the modules, gathered in one place. Screens never ask a module
@@ -37,7 +37,7 @@ export const wearing = (entry: Shown, look: Look): Shown => ({
   t: entry.t.name === look.name ? entry.t : { ...entry.t, name: look.name },
 });
 
-function entries(doc: Doc, lang: string, ids: readonly string[]): Shown[] {
+function entries(doc: Doc, lang: string, ids: readonly string[], kernel = kernelFor(doc)): Shown[] {
   const broken = kernel.unreadable(doc);
   return ids.map((id) => {
     const known = kernel.get(id)!;
@@ -55,12 +55,12 @@ function entries(doc: Doc, lang: string, ids: readonly string[]): Shown[] {
 const idsOf = (modules: readonly { id: string }[]) => modules.map((module) => module.id);
 
 /** The modules on screen, in order, each with its look, its data and its strings. */
-export const shownModules = (doc: Doc, lang: string): Shown[] =>
-  entries(doc, lang, idsOf(kernel.onScreen(doc)));
+export const shownModules = (doc: Doc, lang: string, kernel = kernelFor(doc)): Shown[] =>
+  entries(doc, lang, idsOf(kernel.onScreen(doc)), kernel);
 
 /** Every module this build knows, on screen or not, in gallery order. */
 export const allModules = (doc: Doc, lang: string): Shown[] =>
-  entries(doc, lang, idsOf(kernel.modules));
+  entries(doc, lang, idsOf(kernelFor(doc).modules));
 
 function attempt<T>(run: () => T, fallback: T): T {
   try {

@@ -2,6 +2,8 @@
 
 Date: 2026-11-23 · Status: Proposed
 
+The personal module part of step 2 is implemented in [ADR 0022](0022-personal-modules.md). Sharing and publishing remain separate proposals.
+
 ## Context
 
 The aim is that people outside the team write modules, and that a person can browse and add them. That needs three things that do not exist yet: a way to add a module without redeploying the app, a way to run code nobody on the team wrote, and a reason for outsiders to bother. Building a marketplace first would mean building all three before the contract has been tried by anyone else.

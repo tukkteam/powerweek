@@ -16,7 +16,7 @@ import { WeekPulse } from "@/components/app/week-pulse";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { shortDate } from "@/lib/format";
 import { markHintSeen, useHintSeen } from "@/lib/panel-hint";
-import { kernel } from "@/modules";
+import { kernelFor } from "@/modules/registry";
 import { shownModules, summaries } from "@/modules/board";
 
 /**
@@ -25,18 +25,29 @@ import { shownModules, summaries } from "@/modules/board";
  * home screen, moved and resized in place (`Panel`).
  */
 export function TodayView() {
-  const { doc, today, dates, selectedDay, selectDay, listening, thinking, recordsOf, edit } =
-    useApp();
+  const {
+    doc,
+    today,
+    dates,
+    selectedDay,
+    selectDay,
+    listening,
+    thinking,
+    recordsOf,
+    readFact,
+    edit,
+  } = useApp();
   const { lang, dict } = useLocale();
   const [focus, setFocus] = useState<{ module: string; id: string; nonce: number } | null>(null);
   const pulse = useRef<HTMLElement>(null);
   const hinted = useHintSeen();
 
+  const kernel = useMemo(() => kernelFor(doc, readFact), [doc, readFact]);
   const shown = useMemo(
-    () => shownModules(panelFor(doc, selectedDay), lang),
-    [doc, selectedDay, lang],
+    () => shownModules(panelFor(doc, selectedDay), lang, kernel),
+    [doc, selectedDay, lang, kernel],
   );
-  const loads = useMemo(() => weekLoads(kernel, doc), [doc]);
+  const loads = useMemo(() => weekLoads(kernel, doc), [doc, kernel]);
   const { relation, now } = useDayClock(selectedDay);
   const dayIndex = DAY_KEYS.indexOf(selectedDay);
   const isToday = relation === "today";

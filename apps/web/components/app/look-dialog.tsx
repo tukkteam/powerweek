@@ -13,7 +13,7 @@ import { ModuleFace } from "@/components/app/module-face";
 import { useDialogMotion } from "@/components/app/use-dialog-motion";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
-import { kernel } from "@/modules";
+import { kernelFor } from "@/modules/registry";
 import { wearing, type Shown } from "@/modules/board";
 import { Background } from "@/modules/background";
 import { ModuleIcon, toneStyle } from "@/modules/look";
@@ -84,6 +84,7 @@ function LookForm({
   const nameId = useId();
   const problemId = useId();
   const id = entry.module.id;
+  const kernel = kernelFor(doc);
   const comes = kernel.look(id, undefined, lang);
 
   /** How it looked when this opened. */
@@ -330,7 +331,7 @@ function Choice({
 
 /** The module's own card with the look being chosen: to be seen, not used. */
 function Preview({ entry, day, relation, now }: Moment & { entry: Shown }) {
-  const { recordsOf, version, today } = useApp();
+  const { recordsOf, version, today, doc } = useApp();
   const { lang } = useLocale();
   const { module, look, t } = entry;
   const plain = (
@@ -344,7 +345,7 @@ function Preview({ entry, day, relation, now }: Moment & { entry: Shown }) {
         {entry.readable ? (
           <ModuleFace
             entry={entry}
-            size={kernel.sizeOf(module.id)}
+            size={kernelFor(doc).sizeOf(module.id)}
             resetKey={version}
             fallback={plain}
             props={{

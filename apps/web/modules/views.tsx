@@ -1,6 +1,8 @@
 "use client";
 
 import { views as agenda } from "./agenda/views";
+import { isCustom } from "./custom/definition";
+import { views as custom } from "./custom/views";
 import { views as fuel } from "./fuel/views";
 import { views as habits } from "./habits/views";
 import type { AnyViews } from "./host";
@@ -15,4 +17,4 @@ const VIEWS: Record<string, AnyViews> = { agenda, fuel, train, notes, habits };
 
 /** The views of a module, or undefined when it has none. */
 export const viewsOf = (id: string): AnyViews | undefined =>
-  Object.hasOwn(VIEWS, id) ? VIEWS[id] : undefined;
+  isCustom(id) ? custom : Object.hasOwn(VIEWS, id) ? VIEWS[id] : undefined;

@@ -1,7 +1,7 @@
 import type { Change, ChangeKind, Doc, Json, Look } from "@tukkteam/modules";
 import { isDayKey } from "@tukkteam/modules/week";
 import type { Dictionary, Locale } from "@/lib/i18n";
-import { kernel } from "@/modules";
+import { kernelFor } from "@/modules/registry";
 import type { BackgroundName, Tone } from "@/modules/palette";
 
 const intlLocale: Record<Locale, string> = { es: "es-ES", en: "en-GB" };
@@ -63,15 +63,12 @@ export const OP_CLASS: Record<ChangeKind, string> = {
   remove: "text-danger",
 };
 
-/** Where what the person chose of how their modules look is. */
-type Looks = Pick<Doc, "looks">;
-
 /**
  * The name a person sees for a module: with their plan, the one they gave it. Its id when this
  * build does not know it.
  */
-export function moduleName(id: string, lang: Locale, doc?: Looks): string {
-  return kernel.look(id, doc, lang).name;
+export function moduleName(id: string, lang: Locale, doc?: Doc): string {
+  return kernelFor(doc).look(id, doc, lang).name;
 }
 
 /** What a change of look says of one side of it, before or after: only the parts that changed. */
@@ -102,12 +99,7 @@ function describeLook(change: Change, name: string, dict: Dictionary): string {
  * changes to the screen itself, and to how a module looks, are described here. With their plan,
  * modules go by the names the person gave them. User content stays as written.
  */
-export function describeChange(
-  change: Change,
-  dict: Dictionary,
-  lang: Locale,
-  doc?: Looks,
-): string {
+export function describeChange(change: Change, dict: Dictionary, lang: Locale, doc?: Doc): string {
   if (change.module === "app") {
     const t = dict.modules.receipt;
     if (change.data?.reset) return dict.panels.reset;
@@ -119,7 +111,7 @@ export function describeChange(
       return t.order(
         order
           .map(String)
-          .filter((id) => kernel.get(id))
+          .filter((id) => kernelFor(doc).get(id))
           .map((id) => moduleName(id, lang, doc))
           .join(", "),
       );
@@ -135,7 +127,7 @@ export function describeChange(
   }
   const moved =
     change.kind === "move" && isDayKey(change.toDay) ? ` → ${dict.days.long[change.toDay]}` : "";
-  return `${kernel.describe(change, lang)}${moved}`;
+  return `${kernelFor(doc).describe(change, lang)}${moved}`;
 }
 
 /**

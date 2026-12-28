@@ -1,28 +1,25 @@
 import {
   DOC_VERSION,
-  parseOutput,
+  type Doc,
   type Change,
   type Operation,
   type Rejection,
 } from "@tukkteam/modules";
-import { dayKeyOf, isDayKey, weekDates } from "@tukkteam/modules/week";
+import { dayKeyOf, weekDates } from "@tukkteam/modules/week";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { completeJson, ModelError } from "@/lib/assistant/model";
+import { copy } from "@/modules/custom/messages";
+import { writeRecords } from "@/lib/assistant/records";
+import { report } from "@/lib/assistant/report";
 import { buildMessages } from "@/lib/assistant/prompt";
 import { locales } from "@/lib/i18n";
-import {
-  entryKey,
-  fetchEntries,
-  fetchPlan,
-  PlanError,
-  savePlan,
-  writeEntry,
-  type Db,
-} from "@/lib/plan-api";
+import { fetchEntries, fetchPlan, PlanError, savePlan, writeEntry, type Db } from "@/lib/plan-api";
 import { recordDate } from "@/lib/record-date";
 import { getServerSupabase } from "@/lib/supabase/server";
-import { kernel } from "@/modules";
+import { practiceSources } from "@/modules/connections";
+import { applyPlan } from "@/modules/registry";
+import { readReply, refusal } from "@/lib/assistant/compose";
 
 export const maxDuration = 60;
 
@@ -92,7 +89,7 @@ async function overLimit(db: Db, isAnonymous: boolean): Promise<boolean> {
 async function storeRecords(
   db: Db,
   userId: string,
-  doc: Parameters<typeof kernel.resolveRecords>[0],
+  doc: Doc,
   records: readonly Operation[],
   today: string,
   lang: (typeof locales)[number],
@@ -104,6 +101,7 @@ async function storeRecords(
     db,
     recordDate(week.mon, "sun", false),
     recordDate(week.sun, "mon", true),
+    practiceSources(doc),
   );
   if (!stored) {
     // What is stored could not be read. Resolving against nothing would count "one more" from
@@ -114,41 +112,9 @@ async function storeRecords(
       failed: records.length,
     };
   }
-  const resolved = kernel.resolveRecords(doc, records, {
-    lang,
-    get: (module, day, key, upcoming) =>
-      isDayKey(day)
-        ? stored.get(entryKey(recordDate(today, day, upcoming), module, key))
-        : undefined,
-  });
-  const changes: Change[] = [];
-  const rejected = [...resolved.rejected];
-  let failed = 0;
-  for (const [position, write] of resolved.writes.entries()) {
-    const isoDate = isDayKey(write.day) ? recordDate(today, write.day, write.upcoming) : null;
-    const saved =
-      isoDate !== null &&
-      (await writeEntry(db, {
-        userId,
-        isoDate,
-        module: write.module,
-        key: write.key,
-        value: write.value,
-      }));
-    const change = resolved.changes[position];
-    // The receipt carries the date, so it can say which Monday when it is not the one on screen.
-    if (saved && change) changes.push({ ...change, date: isoDate });
-    if (saved) continue;
-    // Not stored: count it, or the receipt would take the assistant's word for it.
-    failed += 1;
-    rejected.push({
-      index: write.index,
-      op: records[write.index]?.op ?? "",
-      reason: "unavailable",
-    });
-  }
-  rejected.sort((a, b) => a.index - b.index);
-  return { changes, rejected, failed };
+  return writeRecords(doc, records, today, lang, stored, (entry) =>
+    writeEntry(db, { userId, ...entry }),
+  );
 }
 
 /**
@@ -184,13 +150,13 @@ export async function POST(request: NextRequest) {
   }
 
   let modelName: string | null = null;
-  let parsed: ReturnType<typeof parseOutput>;
+  let parsed: ReturnType<typeof readReply>;
   try {
     const result = await completeJson(
       buildMessages({ lang, todayIso: today, todayKey: dayKeyOf(today), doc: current.doc }, input),
     );
     modelName = result.model;
-    parsed = parseOutput(kernel, result.content);
+    parsed = readReply(current.doc, result.content, lang);
   } catch (error) {
     await logRequest(db, user.id, "model_error", modelName, startedAt);
     console.error("assistant: model error", error instanceof ModelError ? error.message : error);
@@ -203,7 +169,27 @@ export async function POST(request: NextRequest) {
   }
   const { operations, records, reply, dropped } = parsed;
 
-  let applied = kernel.apply(current.doc, operations, { lang });
+  if (parsed.report) {
+    const week = weekDates(today);
+    const entries = await fetchEntries(db, week.mon, week.sun, practiceSources(current.doc));
+    if (!entries) {
+      await logRequest(db, user.id, "model_error", modelName, startedAt);
+      return fail("server_error", 500);
+    }
+    await logRequest(db, user.id, "no_changes", modelName, startedAt);
+    return NextResponse.json({
+      status: "no_changes",
+      ...current,
+      changes: [],
+      rejected: [],
+      dropped: 0,
+      undoable: false,
+      heading: parsed.report.view === "pending" ? copy[lang].remainingItems : copy[lang].report,
+      reply: report(current.doc, parsed.report, lang, today, entries),
+    });
+  }
+
+  let applied = applyPlan(current.doc, operations, { lang });
   if (applied.changes.length === 0) {
     const noted = await storeRecords(db, user.id, current.doc, records, today, lang);
     const done = noted.changes.length > 0;
@@ -221,6 +207,14 @@ export async function POST(request: NextRequest) {
       rejected: [...applied.rejected, ...noted.rejected],
       dropped,
       reply,
+      heading:
+        parsed.invalidCreation || operations[0]?.op === "modules.create"
+          ? copy[lang].invalid
+          : undefined,
+      explanation:
+        parsed.invalidCreation || operations[0]?.op === "modules.create"
+          ? refusal(lang, applied.rejected[0]?.reason)
+          : undefined,
       recorded: noted.changes.length,
       // Facts are not plan versions: there is nothing to undo.
       undoable: false,
@@ -248,7 +242,7 @@ export async function POST(request: NextRequest) {
     // Another device saved in between: re-apply the same operations to the fresh plan once.
     try {
       current = await fetchPlan(db);
-      applied = kernel.apply(current.doc, operations, { lang });
+      applied = applyPlan(current.doc, operations, { lang });
       if (applied.changes.length === 0) throw new PlanError("Nothing left to apply");
       version = await save(current.version);
     } catch (again) {
