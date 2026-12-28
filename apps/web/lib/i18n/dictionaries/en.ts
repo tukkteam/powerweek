@@ -453,7 +453,7 @@ export const en: Dictionary = {
     mic: {
       autoSend: "Send when I finish dictating",
       reviewHint: "Review and edit the text before sending it with the arrow.",
-      autoHint: "Your words go to the assistant as soon as you finish speaking.",
+      autoHint: "When you finish, the whole message is sent, including anything you already typed.",
       saveFailed: "This browser couldn't save your preference.",
       label: "Microphone for dictation",
       systemDefault: "System default",

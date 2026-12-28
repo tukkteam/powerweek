@@ -77,8 +77,8 @@ export function MicSettings() {
     if (support !== "pick" && support !== "system") return;
     const media = navigator.mediaDevices;
     refresh();
-    media.addEventListener?.("devicechange", refresh);
-    return () => media.removeEventListener?.("devicechange", refresh);
+    media?.addEventListener?.("devicechange", refresh);
+    return () => media?.removeEventListener?.("devicechange", refresh);
   }, [support, refresh]);
 
   const stopTest = useCallback(() => {

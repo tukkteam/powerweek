@@ -475,7 +475,7 @@ export const es = {
     mic: {
       autoSend: "Enviar al terminar de dictar",
       reviewHint: "Revisa y edita el texto antes de enviarlo con la flecha.",
-      autoHint: "El dictado se envía al asistente en cuanto terminas de hablar.",
+      autoHint: "Al terminar se envía el mensaje completo, incluido lo que ya habías escrito.",
       saveFailed: "Este navegador no ha podido guardar tu preferencia.",
       label: "Micrófono para dictar",
       systemDefault: "Predeterminado del sistema",

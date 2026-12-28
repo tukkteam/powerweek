@@ -14,7 +14,7 @@ import { useApp } from "@/components/app/app-provider";
 import { MicLevel } from "@/components/app/mic-level";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { speechLocale } from "@/lib/i18n";
-import { useAutoSend } from "@/lib/voice/dictation";
+import { readAutoSend, useAutoSend } from "@/lib/voice/dictation";
 import { readMicChoice } from "@/lib/voice/microphone";
 import {
   appendSpeech,
@@ -140,7 +140,9 @@ export function VoiceDock() {
       if (!isCurrent() || delivered || !value.trim()) return;
       delivered = true;
       const draft = appendSpeech(text, value);
-      if (autoSend && confirmed && draft.trim().length <= MAX_INPUT) void submit(draft);
+      // Another tab may have disabled automatic sending during the recording.
+      if (autoSend && confirmed && draft.trim().length <= MAX_INPUT && readAutoSend())
+        void submit(draft);
       else {
         review.current = true;
         setText(draft);
@@ -167,6 +169,7 @@ export function VoiceDock() {
         },
         onEnd: () => {
           if (!isCurrent()) return;
+          finish(partial, false);
           attempt.current += 1;
           reset();
         },
@@ -211,8 +214,9 @@ export function VoiceDock() {
     () => () => {
       attempt.current += 1;
       session.current?.abort();
+      setListening(false);
     },
-    [],
+    [setListening],
   );
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -299,8 +303,10 @@ export function VoiceDock() {
         </div>
       )}
 
+      {/* Keep Cancel distinct so its click cannot submit when the draft reappears. */}
       {listening ? (
         <button
+          key="cancel"
           type="button"
           onClick={cancelListening}
           className="h-11 shrink-0 self-center rounded-full px-3 text-[0.9375rem] font-bold text-ink-muted hover:text-ink"
@@ -309,6 +315,7 @@ export function VoiceDock() {
         </button>
       ) : hasText && !busy ? (
         <button
+          key="send"
           type="submit"
           disabled={tooLong}
           aria-label={dict.dock.send}

@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 const KEY = "pw-voice-auto-send";
 const listeners = new Set<() => void>();
 
-function readAutoSend() {
+export function readAutoSend() {
   try {
     return localStorage.getItem(KEY) === "on";
   } catch {
