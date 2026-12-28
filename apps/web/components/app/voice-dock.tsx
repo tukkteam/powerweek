@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, LoaderCircle, Mic, Square, X } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronUp, LoaderCircle, Mic, Square, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -15,6 +15,7 @@ import { useApp } from "@/components/app/app-provider";
 import { MicLevel } from "@/components/app/mic-level";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { speechLocale } from "@/lib/i18n";
+import { useDockScroll } from "@/components/app/use-dock-scroll";
 import { useDockMotion } from "@/components/app/use-dock-motion";
 import { buzz } from "@/lib/haptics";
 import { readVoiceOption, useVoiceDevice, useVoiceOptions } from "@/lib/voice/dictation";
@@ -40,6 +41,10 @@ export function VoiceDock() {
   const device = useVoiceDevice();
   const { autoSend, hold, vibrate } = useVoiceOptions(device);
   const { form, top: cap, sides, shadow, copy } = useDockMotion();
+  useDockScroll(form);
+  const [wide, setWide] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const readingPosition = useRef<{ start: number; end: number; scroll: number } | null>(null);
   const liveWords = useRef<HTMLParagraphElement>(null);
   const held = useRef<{ id: number; bounds: DOMRect; onRelease?: () => void } | null>(null);
   const feedback = useRef(false);
@@ -59,20 +64,38 @@ export function VoiceDock() {
   const tooLong = excess > 0;
   const canSpeak = useSyncExternalStore(subscribeNothing, speechSupported, () => false);
 
+  const busy = thinking || Boolean(pending);
+  const expanded = wide && !collapsed && !busy;
   useLayoutEffect(() => {
     const words = liveWords.current;
-    if (words) words.scrollTop = words.scrollHeight;
-  }, [heard]);
+    if (!words || !listening) return;
+    const line = parseFloat(getComputedStyle(words).lineHeight);
+    if (words.scrollHeight > 4 * line) setWide(true);
+    words.scrollTop = words.scrollHeight;
+  }, [heard, listening, expanded]);
 
   // Show the draft without summoning the phone keyboard until the user taps to edit.
   useLayoutEffect(() => {
     const field = inputRef.current;
     if (!field) return;
     const fit = () => {
+      const scroll = field.scrollTop;
+      const line = parseFloat(getComputedStyle(field).lineHeight);
       field.style.height = "auto";
-      field.style.height = field.scrollHeight + "px";
+      const full = field.scrollHeight;
+      field.style.height = full + "px";
+      field.scrollTop = scroll;
+      // Use the entire width for longer messages. Allow room for the change in wrapping.
+      if (full > 4 * line) setWide(true);
+      else if (!field.value.trim() || (full <= line && field.clientWidth >= 200)) setWide(false);
     };
     fit();
+    const saved = readingPosition.current;
+    if (saved && !review.current) {
+      field.setSelectionRange(saved.start, saved.end);
+      field.scrollTop = saved.scroll;
+    }
+    readingPosition.current = null;
     if (review.current) {
       review.current = false;
       field.scrollTop = field.scrollHeight;
@@ -82,20 +105,31 @@ export function VoiceDock() {
       }
     }
     let width = field.clientWidth;
+    let height = field.clientHeight;
+    let frame = 0;
     const resize = new ResizeObserver(() => {
-      if (field.clientWidth === width) return;
-      width = field.clientWidth;
-      fit();
+      if (field.clientWidth !== width) {
+        width = field.clientWidth;
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(fit);
+      }
+      if (field.clientHeight < height && field === document.activeElement) revealCaret(field);
+      height = field.clientHeight;
     });
     resize.observe(field);
-    return () => resize.disconnect();
-  }, [text, listening, thinking, pending]);
+    return () => {
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+    };
+  }, [text, listening, busy, expanded, collapsed]);
 
   const submit = useCallback(
     async (value: string) => {
       const input = value.trim();
       if (!input || thinking || sending.current || input.length > MAX_INPUT) return;
       sending.current = true;
+      setCollapsed(false);
+      readingPosition.current = null;
       setText("");
       setPending(input);
       try {
@@ -185,6 +219,7 @@ export function VoiceDock() {
       }
     };
     setHeard("");
+    setCollapsed(false);
     setListening(true);
 
     const started = await startSpeech(
@@ -304,12 +339,22 @@ export function VoiceDock() {
     } else cancelListening();
   }
 
+  const collapse = () => {
+    const field = inputRef.current;
+    if (!field) return;
+    readingPosition.current = {
+      start: field.selectionStart,
+      end: field.selectionEnd,
+      scroll: field.scrollTop,
+    };
+    setCollapsed(true);
+  };
+
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!listening) void submit(text);
   };
 
-  const busy = thinking || Boolean(pending);
   const status = listening
     ? autoSend
       ? dict.dock.listeningAuto
@@ -326,7 +371,7 @@ export function VoiceDock() {
     <form
       ref={form}
       onSubmit={onSubmit}
-      className="relative isolate flex items-end gap-2 p-[9px] text-line focus-within:text-line-strong"
+      className={`relative isolate flex items-end gap-2 p-[9px] text-line focus-within:text-line-strong ${expanded ? "flex-wrap" : ""}`}
     >
       <span
         ref={shadow}
@@ -385,7 +430,9 @@ export function VoiceDock() {
         )}
       </button>
 
-      <div className="min-w-0 flex-1 self-center overflow-hidden px-1">
+      <div
+        className={`min-w-0 self-center overflow-hidden ${expanded ? "order-first basis-full px-3 pt-1" : "flex-1 px-1"}`}
+      >
         <div ref={copy}>
           {status ? (
             <div aria-live="polite">
@@ -397,11 +444,22 @@ export function VoiceDock() {
               </p>
               <p
                 ref={liveWords}
-                className={`max-h-24 overflow-hidden wrap-anywhere text-base leading-6 ${shownText ? "text-ink" : "text-ink-muted"}`}
+                data-dock-scroll=""
+                className={`max-h-[var(--dock-text-height,50dvh)] overflow-y-auto overscroll-y-contain wrap-anywhere text-base leading-6 ${shownText ? "text-ink" : "text-ink-muted"}`}
               >
                 {shownText || (listening ? hint : "")}
               </p>
             </div>
+          ) : collapsed ? (
+            <button
+              type="button"
+              aria-label={dict.dock.expand}
+              onClick={() => setCollapsed(false)}
+              className="flex min-h-11 w-full items-center gap-2 rounded-full text-ink"
+            >
+              <span className="truncate">{text}</span>
+              <ChevronUp size={18} className="shrink-0" aria-hidden="true" />
+            </button>
           ) : (
             <div>
               <label htmlFor="pw-dock-input" className="sr-only">
@@ -410,6 +468,7 @@ export function VoiceDock() {
               <div className="py-2.5">
                 <textarea
                   ref={inputRef}
+                  data-dock-scroll=""
                   id="pw-dock-input"
                   rows={1}
                   value={text}
@@ -429,7 +488,7 @@ export function VoiceDock() {
                   enterKeyHint="send"
                   aria-invalid={tooLong || undefined}
                   aria-describedby={tooLong ? "pw-dock-limit" : undefined}
-                  className="block max-h-24 min-h-6 w-full resize-none bg-transparent text-base leading-6 text-ink outline-none placeholder:text-ink-muted"
+                  className="block max-h-[var(--dock-text-height,50dvh)] min-h-6 w-full resize-none overflow-y-auto overscroll-y-contain bg-transparent text-base leading-6 text-ink outline-none placeholder:text-ink-muted"
                 />
               </div>
               {tooLong ? (
@@ -441,6 +500,24 @@ export function VoiceDock() {
           )}
         </div>
       </div>
+
+      {expanded ? (
+        <div className="flex flex-1 items-center justify-center gap-3 self-center text-ink-muted">
+          {!listening ? (
+            <button
+              type="button"
+              onClick={collapse}
+              className="type-caption flex min-h-11 items-center gap-1 rounded-full px-2 hover:text-ink"
+            >
+              <ChevronDown size={16} aria-hidden="true" />
+              {dict.dock.collapse}
+            </button>
+          ) : null}
+          <span className="type-numeric">
+            {(listening ? heard : text).trim().length}/{MAX_INPUT}
+          </span>
+        </div>
+      ) : null}
 
       {/* Keep Cancel distinct so its click cannot submit when the draft reappears. */}
       {listening ? (
@@ -466,4 +543,40 @@ export function VoiceDock() {
       ) : null}
     </form>
   );
+}
+
+// A virtual keyboard can reduce the field without changing its selection. Measure the
+// caret with the same wrapping, without moving the selection or scrolling the page.
+function revealCaret(field: HTMLTextAreaElement) {
+  if (field.scrollHeight <= field.clientHeight) return;
+  const offset =
+    field.selectionDirection === "backward" ? field.selectionStart : field.selectionEnd;
+  if (offset === field.value.length) {
+    field.scrollTop = field.scrollHeight;
+    return;
+  }
+  const mirror = document.createElement("div");
+  const marker = document.createElement("span");
+  const style = getComputedStyle(field);
+  Object.assign(mirror.style, {
+    position: "fixed",
+    visibility: "hidden",
+    top: "0",
+    left: "0",
+    width: field.clientWidth + "px",
+    font: style.font,
+    lineHeight: style.lineHeight,
+    letterSpacing: style.letterSpacing,
+    whiteSpace: "pre-wrap",
+    overflowWrap: "break-word",
+  });
+  marker.textContent = field.value.slice(offset) || "\u200b";
+  mirror.append(field.value.slice(0, offset), marker);
+  document.body.append(mirror);
+  const top = marker.offsetTop;
+  mirror.remove();
+  const line = parseFloat(style.lineHeight);
+  if (top < field.scrollTop) field.scrollTop = Math.floor(top / line) * line;
+  else if (top + line > field.scrollTop + field.clientHeight)
+    field.scrollTop = (Math.floor(top / line) + 1) * line - field.clientHeight;
 }

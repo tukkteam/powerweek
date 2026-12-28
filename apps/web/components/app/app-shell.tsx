@@ -10,6 +10,7 @@ import { ChangeReceipt, NoticeToast } from "@/components/app/change-receipt";
 import { SCREENS, slideTo, type Screen } from "@/components/app/page-slide";
 import { SwapSlide } from "@/components/app/swap-slide";
 import { useTabPill } from "@/components/app/use-tab-pill";
+import { useDockViewport } from "@/components/app/use-dock-viewport";
 import { VoiceDock } from "@/components/app/voice-dock";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
@@ -47,28 +48,7 @@ function Chrome({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Some phone keyboards shrink only the visual viewport, leaving a fixed footer behind them.
-  const dock = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const view = window.visualViewport;
-    const footer = dock.current;
-    if (!view || !footer) return;
-    const align = () => {
-      const editing = footer.contains(document.activeElement) && view.scale === 1;
-      const inset = editing ? Math.max(0, window.innerHeight - view.height - view.offsetTop) : 0;
-      footer.style.bottom = inset ? `${inset}px` : "";
-    };
-    view.addEventListener("resize", align);
-    view.addEventListener("scroll", align);
-    footer.addEventListener("focusin", align);
-    footer.addEventListener("focusout", align);
-    return () => {
-      view.removeEventListener("resize", align);
-      view.removeEventListener("scroll", align);
-      footer.removeEventListener("focusin", align);
-      footer.removeEventListener("focusout", align);
-    };
-  }, []);
+  const dock = useDockViewport();
 
   const wentBack = useWentBack();
   const tabsRef = useTabPill(screen);
