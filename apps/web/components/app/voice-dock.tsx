@@ -72,7 +72,14 @@ export function VoiceDock() {
     if (!words || !listening) return;
     const line = parseFloat(getComputedStyle(words).lineHeight);
     if (words.scrollHeight > 4 * line) setWide(true);
-    if (followLiveWords.current) words.scrollTop = words.scrollHeight;
+    const follow = () => {
+      if (followLiveWords.current) words.scrollTop = words.scrollHeight;
+    };
+    follow();
+    // The available line count can change after the controls move below the transcript.
+    const resize = new ResizeObserver(follow);
+    resize.observe(words);
+    return () => resize.disconnect();
   }, [heard, listening, expanded]);
 
   // Show the draft without summoning the phone keyboard until the user taps to edit.
