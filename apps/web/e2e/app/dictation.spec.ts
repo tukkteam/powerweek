@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
-import { expect, startWith, test } from "./session";
+import { expect, handOn, startWith, test } from "./session";
 
-async function setup(page: Page) {
+async function setup(page: Page, mode: "Pulsar" | "Mantener" = "Pulsar") {
   await startWith(page, ["Agenda"]);
   const sent: string[] = [];
   await page.route("**/api/assistant", async (route) => {
@@ -27,7 +27,11 @@ async function setup(page: Page) {
       },
     };
   });
-  await page.reload();
+  await page.goto("/es/app/settings");
+  const modeButton = page.getByRole("button", { name: mode, exact: true });
+  await modeButton.click();
+  await expect(modeButton).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/es/app");
   return sent;
 }
 
@@ -66,4 +70,45 @@ test("automatic sending persists across pages and respects cancellation", async 
   await app.getByRole("button", { name: "Terminar y enviar" }).click();
   await expect.poll(() => sent).toEqual(["Añade pádel el jueves"]);
   await expect(field).toHaveValue("Añade pádel el jueves");
+});
+
+test("hold records until release and sliding outside cancels only this take", async ({
+  app,
+  isMobile,
+}) => {
+  const sent = await setup(app, "Mantener");
+  const field = app.locator("#pw-dock-input");
+  await field.fill("Añade");
+  const mic = app.getByRole("button", { name: "Mantén pulsado para hablar" });
+  const hand = await handOn(app, isMobile);
+  await expect(mic).toBeVisible();
+  const box = (await mic.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await hand.press(x, y);
+  await expect(app.getByText("Suelta para revisar")).toBeVisible();
+  await hand.move(x + box.width * 2, y);
+  await hand.release();
+  await expect(field).toHaveValue("Añade");
+  await hand.press(x, y);
+  await expect(app.getByText("Suelta para revisar")).toBeVisible();
+  await hand.release();
+  await expect(field).toHaveValue("Añade pádel el jueves");
+  expect(sent).toEqual([]);
+});
+
+test("profile controls edit only the chosen device", async ({ app }) => {
+  await setup(app);
+  await app.goto("/es/app/settings");
+  const select = (name: string) => app.getByRole("button", { name, exact: true });
+  const vibrate = app.getByRole("switch", { name: /Vibrar al empezar/ });
+  await select("Móvil").click();
+  await select("Mantener").click();
+  await vibrate.click();
+  await select("PC").click();
+  await select("Pulsar").click();
+  await expect(vibrate).toHaveAttribute("aria-checked", "true");
+  await select("Móvil").click();
+  await expect(select("Mantener")).toHaveAttribute("aria-pressed", "true");
+  await expect(vibrate).toHaveAttribute("aria-checked", "false");
 });

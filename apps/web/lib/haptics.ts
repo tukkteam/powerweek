@@ -47,6 +47,10 @@ export function useHaptics(): { available: boolean; on: boolean } {
 }
 
 /** Buzzes once, if the browser can and the person wants it. */
-export function buzz(kind: keyof typeof BUZZ) {
-  if (canVibrate() && hapticsOn()) navigator.vibrate(BUZZ[kind]);
+export function buzz(kind: keyof typeof BUZZ, enabled = hapticsOn()) {
+  if (!enabled || !canVibrate()) return;
+  // A browser or embedding frame can refuse vibration. Never block the action itself.
+  try {
+    navigator.vibrate(BUZZ[kind]);
+  } catch {}
 }

@@ -1,8 +1,22 @@
 "use client";
 
-import { Mic, Square } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { setAutoSend, useAutoSend } from "@/lib/voice/dictation";
+import { Mic, Monitor, Smartphone, Square } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { useTabPill } from "@/components/app/use-tab-pill";
+import {
+  setVoiceOption,
+  useVoiceDevice,
+  useVoiceOptions,
+  type VoiceDevice,
+  type VoiceOption,
+} from "@/lib/voice/dictation";
 import { MicLevel } from "@/components/app/mic-level";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
@@ -128,7 +142,12 @@ export function MicSettings() {
 
   if (support === "unknown") return null;
   if (support === "none")
-    return <p className="type-body text-ink-muted">{dict.dock.voiceUnsupported}</p>;
+    return (
+      <div className="flex flex-col gap-3">
+        <DictationSettings />
+        <p className="type-body text-ink-muted">{dict.dock.voiceUnsupported}</p>
+      </div>
+    );
 
   const known = mics.length > 0;
   const connected = choice ? resolveChoice(choice, mics) : null;
@@ -198,46 +217,139 @@ export function MicSettings() {
   );
 }
 
+function Choice({
+  label,
+  options,
+  second,
+  onChange,
+}: {
+  label: string;
+  options: [ReactNode, ReactNode];
+  second: boolean;
+  onChange: (second: boolean) => void;
+}) {
+  const pill = useTabPill<HTMLDivElement>(second);
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      ref={pill}
+      className="relative flex rounded-full border border-line bg-surface-raised p-1"
+    >
+      <span className="pw-tab-pill" aria-hidden="true" />
+      {options.map((option, i) => {
+        const selected = (i === 1) === second;
+        return (
+          <button
+            type="button"
+            key={i}
+            aria-pressed={selected}
+            onClick={() => onChange(i === 1)}
+            className={`relative flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full type-body font-semibold ${selected ? "text-bg" : "text-ink-muted"}`}
+          >
+            {option}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function VoiceSwitch({
+  label,
+  hint,
+  checked,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  checked: boolean;
+  onChange: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-label={label}
+      aria-description={hint}
+      aria-checked={checked}
+      onClick={onChange}
+      className="flex min-h-12 items-center justify-between gap-4 text-left"
+    >
+      <span className="flex flex-col gap-1">
+        <span className="type-body font-semibold">{label}</span>
+        <span className="type-caption text-ink-muted">{hint}</span>
+      </span>
+      <span
+        aria-hidden="true"
+        className={`flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors ${checked ? "bg-volt" : "bg-line-strong"}`}
+      >
+        <span
+          className={`size-6 rounded-full bg-bg transition-transform duration-(--spring-snappy-duration) ease-(--spring-snappy) ${checked ? "translate-x-5" : ""}`}
+        />
+      </span>
+    </button>
+  );
+}
+
 export function DictationSettings() {
   const { dict } = useLocale();
   const t = dict.settings.mic;
-  const autoSend = useAutoSend();
+  const active = useVoiceDevice();
+  const [selected, select] = useState<VoiceDevice | null>(null);
+  const device = selected ?? active;
+  const options = useVoiceOptions(device);
   const [saveError, setSaveError] = useState(false);
+  const save = (option: VoiceOption, value: boolean) =>
+    setSaveError(!setVoiceOption(device, option, value));
+
   return (
-    <>
-      <button
-        type="button"
-        role="switch"
-        aria-label={t.autoSend}
-        aria-describedby="pw-dictation-hint"
-        aria-checked={autoSend}
-        onClick={() => setSaveError(!setAutoSend(!autoSend))}
-        className="flex min-h-12 items-center justify-between gap-4 text-left"
-      >
-        <span className="flex flex-col gap-1">
-          <span className="type-body font-semibold">{t.autoSend}</span>
-          <span id="pw-dictation-hint" className="type-caption text-ink-muted">
-            {autoSend ? t.autoHint : t.reviewHint}
-          </span>
-        </span>
-        <span
-          aria-hidden="true"
-          className={`flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors ${
-            autoSend ? "bg-volt" : "bg-line-strong"
-          }`}
-        >
-          <span
-            className={`size-6 rounded-full bg-bg transition-transform duration-(--spring-snappy-duration) ease-(--spring-snappy) ${
-              autoSend ? "translate-x-5" : ""
-            }`}
-          />
-        </span>
-      </button>
+    <div className="flex flex-col gap-4 border-b border-line pb-4">
+      <div className="flex flex-col gap-2">
+        <Choice
+          label={t.device}
+          options={[
+            <>
+              <Smartphone size={17} aria-hidden="true" />
+              {t.mobile}
+            </>,
+            <>
+              <Monitor size={17} aria-hidden="true" />
+              {t.desktop}
+            </>,
+          ]}
+          second={device === "desktop"}
+          onChange={(desktop) => select(desktop ? "desktop" : "mobile")}
+        />
+        <p className="type-caption text-ink-muted">{t.local(t[active])}</p>
+      </div>
+      <div className="flex flex-col gap-2">
+        <span className="type-label text-ink-muted">{t.mode}</span>
+        <Choice
+          label={t.mode}
+          options={[t.tap, t.hold]}
+          second={options.hold}
+          onChange={(hold) => save("hold", hold)}
+        />
+        <p className="type-caption text-ink-muted">{options.hold ? t.holdHint : t.tapHint}</p>
+      </div>
+      <VoiceSwitch
+        label={t.vibrate}
+        hint={t.vibrateHint}
+        checked={options.vibrate}
+        onChange={() => save("vibrate", !options.vibrate)}
+      />
+      <VoiceSwitch
+        label={t.autoSend}
+        hint={options.autoSend ? t.autoHint : t.reviewHint}
+        checked={options.autoSend}
+        onChange={() => save("autoSend", !options.autoSend)}
+      />
       {saveError ? (
         <p role="alert" className="type-caption text-danger">
           {t.saveFailed}
         </p>
       ) : null}
-    </>
+    </div>
   );
 }

@@ -1,21 +1,46 @@
 import { useSyncExternalStore } from "react";
+import { hapticsOn } from "@/lib/haptics";
 
-// Like the microphone choice, the send preference belongs to this browser.
-const KEY = "pw-voice-auto-send";
+export type VoiceDevice = "mobile" | "desktop";
+export type VoiceOption = "hold" | "vibrate" | "autoSend";
+
+const pointerQuery = "(pointer: coarse)";
 const listeners = new Set<() => void>();
 
-export function readAutoSend() {
-  try {
-    return localStorage.getItem(KEY) === "on";
-  } catch {
-    return false;
-  }
+function watchPointer(listener: () => void) {
+  const pointer = window.matchMedia(pointerQuery);
+  pointer.addEventListener("change", listener);
+  return () => pointer.removeEventListener("change", listener);
 }
 
-export function setAutoSend(enabled: boolean) {
+// A narrow desktop window still uses a mouse. Tablets usually have a coarse primary pointer.
+export function useVoiceDevice(): VoiceDevice {
+  const touch = useSyncExternalStore(
+    watchPointer,
+    () => window.matchMedia(pointerQuery).matches,
+    () => false,
+  );
+  return touch ? "mobile" : "desktop";
+}
+
+function key(device: VoiceDevice, option: VoiceOption) {
+  return `pw-voice-${device}-${option}`;
+}
+
+export function readVoiceOption(device: VoiceDevice, option: VoiceOption): boolean {
   try {
-    if (enabled) localStorage.setItem(KEY, "on");
-    else localStorage.removeItem(KEY);
+    const value = localStorage.getItem(key(device, option));
+    if (value !== null) return value === "on";
+    // Respect the previous, shared preference until this profile has its own value.
+    if (option === "autoSend") return localStorage.getItem("pw-voice-auto-send") === "on";
+  } catch {}
+  if (option === "vibrate") return hapticsOn();
+  return option === "hold" && device === "mobile";
+}
+
+export function setVoiceOption(device: VoiceDevice, option: VoiceOption, enabled: boolean) {
+  try {
+    localStorage.setItem(key(device, option), enabled ? "on" : "off");
   } catch {
     return false;
   }
@@ -26,7 +51,7 @@ export function setAutoSend(enabled: boolean) {
 function subscribe(listener: () => void) {
   listeners.add(listener);
   const onStorage = (event: StorageEvent) => {
-    if (!event.key || event.key === KEY) listener();
+    if (!event.key || event.key.startsWith("pw-voice-") || event.key === "pw-haptics") listener();
   };
   window.addEventListener("storage", onStorage);
   return () => {
@@ -35,6 +60,17 @@ function subscribe(listener: () => void) {
   };
 }
 
-export function useAutoSend() {
-  return useSyncExternalStore(subscribe, readAutoSend, () => false);
+function useVoiceOption(device: VoiceDevice, option: VoiceOption) {
+  return useSyncExternalStore(
+    subscribe,
+    () => readVoiceOption(device, option),
+    () => false,
+  );
+}
+
+export function useVoiceOptions(device: VoiceDevice) {
+  const hold = useVoiceOption(device, "hold");
+  const vibrate = useVoiceOption(device, "vibrate");
+  const autoSend = useVoiceOption(device, "autoSend");
+  return { hold, vibrate, autoSend };
 }
