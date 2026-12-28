@@ -16,7 +16,7 @@ import { placeOver, useDrag } from "@/components/app/use-drag";
 import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import { moveInList, placeForKey } from "@/lib/arrange";
-import { kernel } from "@/modules";
+import { kernelFor } from "@/modules/registry";
 import { allModules, summaries } from "@/modules/board";
 import { ModuleIcon, toneStyle } from "@/modules/look";
 
@@ -51,7 +51,8 @@ export function ModuleDesk({
   const { lang, dict } = useLocale();
   const t = dict.modules;
   const hintId = useId();
-  const initial = useMemo(() => kernel.onScreen(doc).map((module) => module.id), [doc]);
+  const kernel = kernelFor(doc);
+  const initial = useMemo(() => kernel.onScreen(doc).map((module) => module.id), [doc, kernel]);
   const [desk, setDesk] = useState<Desk>({ order: initial, hand: null, top: null });
   const [said, setSaid] = useState("");
   const { order, hand } = desk;

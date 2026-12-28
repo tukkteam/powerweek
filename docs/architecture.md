@@ -42,6 +42,8 @@ PowerWeek is a **web-first** product. The web app is the only implementation of 
         └── lib/plan-api     my_plan · save_plan · undo_plan · entries
 ```
 
+[Personal modules](personal-modules.md) are bound by [the app registry](../apps/web/modules/registry.ts) after reading the plan. It supplies read-only projections of selected meal, agenda and workout titles to a bounded interpreter. No module imports another. See [ADR 0022](adr/0022-personal-modules.md).
+
 Screens never read a module's data directly. They ask [`modules/board.ts`](../apps/web/modules/board.ts) what the modules on screen contribute (a count, a load, spans for the timeline), and they render a module's card through a slot that gives it its colour and contains its failures. A module that throws contributes nothing; the rest of the screen keeps working.
 
 ## Request flows

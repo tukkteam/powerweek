@@ -39,6 +39,7 @@ import { unmet } from "@/lib/receipt";
 import { createRecordSync, type RecordSync } from "@/lib/record-sync";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { kernel } from "@/modules";
+import { applyPlan } from "@/modules/registry";
 import type { ModuleRecords } from "@/modules/host";
 
 export interface AppUser {
@@ -72,6 +73,7 @@ const scopedOperation = (panel: PanelEdit) => {
 };
 
 export interface Receipt {
+  heading?: string;
   panel?: PanelEdit;
   id: number;
   source: "assistant" | "manual";
@@ -315,6 +317,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       reply = "",
       skipped: ReturnType<typeof unmet> = { count: 0, problem: null },
       panel?: PanelEdit,
+      heading?: string,
     ) => {
       counter.current += 1;
       updateReceipt({
@@ -323,6 +326,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         changes,
         version: nextVersion,
         reply,
+        heading,
         skipped: skipped.count,
         problem: skipped.problem,
         panel,
@@ -398,7 +402,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           return;
         const panel = { ...current.panel, only, revised: true };
         const operations = [scopedOperation(panel)];
-        const result = kernel.apply(panel.before, operations, { lang });
+        const result = applyPlan(panel.before, operations, { lang });
         if (!result.changes.length) return;
         try {
           const saved = await savePlan(supabase, {
@@ -435,7 +439,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               }
             : undefined;
         const operations = panel ? [scopedOperation(panel)] : requested;
-        const result = kernel.apply(before, operations, { lang });
+        const result = applyPlan(before, operations, { lang });
         // Nothing to save. Asking for what is already so is not a failure.
         if (result.changes.length === 0)
           return result.rejected.every((rejection) => rejection.reason === "noop");
@@ -518,12 +522,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
             "assistant",
             changes,
             changes.length && body.undoable !== false ? (body.version as number) : null,
-            String(body.reply ?? ""),
-            unmet({
-              changes: changes.length,
-              rejected: (body.rejected ?? []) as Rejection[],
-              dropped: Number(body.dropped ?? 0),
-            }),
+            String(body.explanation ?? body.reply ?? ""),
+            body.explanation
+              ? { count: 0, problem: null }
+              : unmet({
+                  changes: changes.length,
+                  rejected: (body.rejected ?? []) as Rejection[],
+                  dropped: Number(body.dropped ?? 0),
+                }),
+            undefined,
+            body.heading,
           );
           return true;
         } catch {

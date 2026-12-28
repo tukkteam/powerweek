@@ -31,7 +31,7 @@ import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import { dateRange, dayOfMonth } from "@/lib/format";
 import { reducedMotion } from "@/lib/motion";
-import { kernel } from "@/modules";
+import { kernelFor } from "@/modules/registry";
 import { loadOf, shownModules, summaries, type Shown } from "@/modules/board";
 import { ModuleIcon, toneStyle } from "@/modules/look";
 import { viewsOf } from "@/modules/views";
@@ -60,7 +60,7 @@ const HOVER_DELAY = 320;
  * The day button always opens Today. In Overview each filled card opens its detail in place.
  */
 export function WeekView() {
-  const { doc, today, dates, selectDay, edit, thinking } = useApp();
+  const { doc, today, dates, selectDay, edit, thinking, recordsOf } = useApp();
   const { lang, dict } = useLocale();
   const router = useRouter();
   const now = useNowMinutes();
@@ -76,16 +76,17 @@ export function WeekView() {
   const preview = useRef<HTMLDivElement>(null);
   const hoverTimer = useRef<number | null>(null);
 
+  const kernel = useMemo(() => kernelFor(doc, recordsOf("fuel").get), [doc, recordsOf]);
   const byDay = useMemo(
-    () => eachDay((day) => shownModules(panelFor(doc, day), lang)),
-    [doc, lang],
+    () => eachDay((day) => shownModules(panelFor(doc, day), lang, kernel)),
+    [doc, lang, kernel],
   );
   const shown = [
     ...new Map(
       DAY_KEYS.flatMap((day) => byDay[day]).map((entry) => [entry.module.id, entry]),
     ).values(),
   ];
-  const loads = useMemo(() => weekLoads(kernel, doc), [doc]);
+  const loads = useMemo(() => weekLoads(kernel, doc), [doc, kernel]);
 
   const open = useCallback(
     (day: DayKey) => {

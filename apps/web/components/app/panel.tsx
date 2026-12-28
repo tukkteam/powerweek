@@ -54,7 +54,8 @@ import { PANEL_GRID, placeStyle } from "@/lib/panel-grid";
 import { markHintSeen } from "@/lib/panel-hint";
 import { speedometer } from "@/lib/speedometer";
 import type { Swing } from "@/lib/spring";
-import { kernel } from "@/modules";
+import { Builder } from "@/modules/custom/editors";
+import { canCreate, kernelFor } from "@/modules/registry";
 import type { Shown } from "@/modules/board";
 import { toneStyle } from "@/modules/look";
 
@@ -148,16 +149,17 @@ export function Panel({
   /** Something of a module tapped on the day's timeline. */
   focus: { module: string; id: string; nonce: number } | null;
 }) {
-  const { doc, edit, thinking, dismissReceipt } = useApp();
+  const { doc, edit, thinking, dismissReceipt, receipt } = useApp();
   const { dict } = useLocale();
   const t = dict.modules;
   const keysId = useId();
 
+  const kernel = kernelFor(doc);
   const layoutKey = JSON.stringify(panelFor(doc, day).layout);
   // The modules this build knows. Any other stays where it is: saving never touches it.
   const known = useMemo(
     () => (JSON.parse(layoutKey) as Place[]).filter((place) => kernel.get(place.module)),
-    [layoutKey],
+    [layoutKey, kernel],
   );
   const [draft, setDraft] = useState<Draft | null>(null);
   // The screen changed: by what was just saved, by voice, or on another device. A draft made from
@@ -172,6 +174,7 @@ export function Panel({
   const [selected, setSelected] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [pulling, setPulling] = useState<string | null>(null);
+  const [building, setBuilding] = useState(false);
   const [adding, setAdding] = useState(false);
   /** The module whose name, colour and icon are being changed. */
   const [styling, setStyling] = useState<string | null>(null);
@@ -221,7 +224,7 @@ export function Panel({
         .filter((id) => entries.has(id)),
     [reading, entries],
   );
-  const off = kernel.modules.length > known.length;
+  const off = kernel.modules.length > known.length || canCreate(doc);
   const bottom = bottomOf(places);
   // A card in hand can go as low as the first row under the others, so the rows it may need are
   // there from the moment it is lifted: the page never grows under it while it moves.
@@ -665,6 +668,19 @@ export function Panel({
     if (keys.current) drag.reveal(keys.current.id);
   }, [places, order, drag]);
 
+  // A generated card may be several screens below the voice dock. Reveal it once
+  // on the device that created it without moving focus out of the editor.
+  const revealed = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (!receipt || revealed.current === receipt.id) return;
+    const change = receipt.changes.find((c) => c.module === "app" && c.data?.created);
+    if (!change) return;
+    const node = tiles.current.get(change.label);
+    if (!node) return;
+    revealed.current = receipt.id;
+    node.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+  }, [receipt, order]);
+
   // React moves a card in the page when the reading order changes, and a moved one loses the focus.
   useLayoutEffect(() => {
     const target = focusNext.current ?? (keys.current ? null : selectedRef.current);
@@ -897,8 +913,16 @@ export function Panel({
         doc={doc}
         places={places}
         onAdd={add}
+        onCreate={() => setBuilding(true)}
         onClose={() => setAdding(false)}
       />
+      {building && (
+        <Builder
+          dispatch={edit}
+          close={() => setBuilding(false)}
+          taken={(name) => !!kernel.find(name, doc)}
+        />
+      )}
       <LookDialog
         entry={(styling !== null && entries.get(styling)) || null}
         day={day}

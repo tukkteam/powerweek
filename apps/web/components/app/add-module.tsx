@@ -1,10 +1,12 @@
 "use client";
 
 import { isOnScreen, type Doc, type Place } from "@tukkteam/modules";
-import { Plus, X } from "lucide-react";
+import { Plus, X, Blocks } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useDialogMotion } from "@/components/app/use-dialog-motion";
 import { useLocale } from "@/components/i18n/locale-provider";
+import { canCreate } from "@/modules/registry";
+import { copy } from "@/modules/custom/messages";
 import { allModules } from "@/modules/board";
 import { ModuleIcon, toneStyle } from "@/modules/look";
 
@@ -14,12 +16,14 @@ export function AddModule({
   doc,
   places,
   onAdd,
+  onCreate,
   onClose,
 }: {
   open: boolean;
   doc: Doc;
   /** The screen as it is being left, which may not be saved yet. */
   places: readonly Place[];
+  onCreate: () => void;
   onAdd: (id: string) => void;
   onClose: () => void;
 }) {
@@ -47,7 +51,8 @@ export function AddModule({
         const id = chosen.current;
         chosen.current = null;
         onClose();
-        if (id) onAdd(id);
+        if (id === "new") onCreate();
+        else if (id) onAdd(id);
       }}
       className="m-auto w-[min(92vw,440px)] rounded-3xl border border-line bg-surface-raised p-0 text-ink shadow-float"
     >
@@ -95,6 +100,22 @@ export function AddModule({
               );
             })}
           </ul>
+          {canCreate(doc) && (
+            <button
+              type="button"
+              className="flex items-center gap-3 rounded-[14px] border border-dashed border-line-strong p-3 text-left hover:bg-surface"
+              onClick={() => {
+                chosen.current = "new";
+                close();
+              }}
+            >
+              <Blocks size={22} aria-hidden="true" className="shrink-0" />
+              <span className="flex flex-col gap-1">
+                <span className="type-heading">{copy[lang].create}</span>
+                <span className="type-caption text-ink-muted">{copy[lang].builder}</span>
+              </span>
+            </button>
+          )}
         </div>
       ) : null}
     </dialog>

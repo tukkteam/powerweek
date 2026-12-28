@@ -9,7 +9,7 @@ import { useLocale } from "@/components/i18n/locale-provider";
 import { Button } from "@/components/ui/button";
 import type { Dictionary, Locale } from "@/lib/i18n";
 import { describeChange, OP_CLASS, OP_SYMBOL, whereChanged } from "@/lib/format";
-import { kernel } from "@/modules";
+import { kernelFor } from "@/modules/registry";
 import { toneStyle } from "@/modules/look";
 
 const VISIBLE = 5;
@@ -95,13 +95,14 @@ export function ChangeReceipt() {
       className="pw-rise rounded-3xl border border-line bg-surface-raised p-4 shadow-float"
     >
       <p className="type-heading">
-        {count
-          ? dict.receipt.title(count)
-          : unmet
-            ? dict.receipt.failed[unmet]
-            : receipt.reply.trim().endsWith("?")
-              ? dict.receipt.question
-              : dict.receipt.nothing}
+        {receipt.heading ??
+          (count
+            ? dict.receipt.title(count)
+            : unmet
+              ? dict.receipt.failed[unmet]
+              : receipt.reply.trim().endsWith("?")
+                ? dict.receipt.question
+                : dict.receipt.nothing)}
       </p>
       {/* When nothing could be done, the assistant's sentence would claim otherwise. */}
       {receipt.reply && receipt.source === "assistant" && !unmet ? (
@@ -160,7 +161,7 @@ export function ChangeReceipt() {
 
 /** The colour of what changed: that of the module, also when it is its place or its look. */
 const toneOf = (change: Change, doc: Doc): string =>
-  kernel.look(change.module === "app" ? change.label : change.module, doc).tone;
+  kernelFor(doc).look(change.module === "app" ? change.label : change.module, doc).tone;
 
 /**
  * What was done to the panel, in a few words. A card that changes size moves others, and one that
