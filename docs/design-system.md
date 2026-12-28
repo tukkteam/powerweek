@@ -60,6 +60,10 @@ Every text pair passes WCAG AA in both themes; the palette was checked with a co
 | Voice Dock     | `components/app/voice-dock.tsx`                             | Mic on the left, growing text field, send arrow on the right once there is text. Hold on mobile or click twice on desktop to record. Review by default. Enter sends, Shift+Enter adds a line. On phones the keyboard waits for a tap to edit. |
 | Change Receipt | `components/app/change-receipt.tsx`                         | `+` added, `~` changed, `→` moved, `−` removed; Undo; auto-dismiss unless hovered or focused                                                                                                                                                  |
 
+### Voice Dock
+
+Long dictation and drafts use the full width above the controls. The number of visible lines follows the visual viewport, leaving room for the header, notices, keyboard and safe area. Collapse a draft to check the plan and expand it to return to the same place. Scrolling over the dock stays inside it, including at the first and last line.
+
 ### Module tones
 
 Every module keeps one colour everywhere. A module names a **tone** and the host sets it on the element that wraps the module (`toneStyle` in [`modules/look.tsx`](../apps/web/modules/look.tsx)); inside, views never name a colour: they write `text-tone`, `bg-tone`, `bg-tone/15`. That is what lets a new module, or a person, pick a colour without touching a view. The tone a module names is only the one it comes with: each person can choose another of the seven, another icon and another name ([ADR 0019](adr/0019-a-module-wears-the-look-its-person-gives-it.md)), and something behind its card ([Card backgrounds](#card-backgrounds)).
@@ -165,8 +169,6 @@ Instead of drawings, a jointed figure performs the exercise ([ADR 0013](adr/0013
 - **An exercise** is a layout: a view (`yaw`: 0 face on, 90 from the side), its gear and two or three key poses. Zoom and position are worked out so everything fits. Exercises live by family in `figure/library/` (`barbell.ts`, `machine.ts`, `core.ts`…), built from `library/kit.ts`: the usual views, the usual places a body is put (on a bench, on the floor, on a seat, hanging) and gear in several pieces.
 - **To add or change one**, copy the exercise most like it, change the numbers, and look: `pnpm figure <slug>` draws three stills to `tmp/figure.png` (`--turn` shows one pose from eight sides, `--family cable` a whole file, `--missing` what the catalogue still lacks) and prints what the tests would find wrong. Three things to know: a limb is posed the same way in every key (by angles in all of them, or by `reach`, `grip` or `plant` in all of them), since poses are blended field by field; whatever rests on the floor rests on it, neither sunk nor floating; and variants of one movement share their numbers, so they differ only in what makes them different.
 - **Movement** is computed as it plays: poses are blended by angle, so limbs swing round their joints, and the loop rests at either end. Nothing is stored per frame. `figure.test.ts` checks every exercise all the way round its loop (`checks.ts`): bones keep their length, nothing goes through the floor or off the canvas, every limb is posed one way.
-
-Long dictation and drafts use the full width above the controls. The number of visible lines follows the visual viewport, leaving room for the header, notices, keyboard and safe area. Collapse a draft to check the plan and expand it to return to the same place. Scrolling over the dock stays inside it, including at the first and last line.
 
 ## Voice and copy
 

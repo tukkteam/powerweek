@@ -46,6 +46,7 @@ export function VoiceDock() {
   const [collapsed, setCollapsed] = useState(false);
   const readingPosition = useRef<{ start: number; end: number; scroll: number } | null>(null);
   const liveWords = useRef<HTMLParagraphElement>(null);
+  const followLiveWords = useRef(true);
   const held = useRef<{ id: number; bounds: DOMRect; onRelease?: () => void } | null>(null);
   const feedback = useRef(false);
   const [holding, setHolding] = useState(false);
@@ -71,7 +72,7 @@ export function VoiceDock() {
     if (!words || !listening) return;
     const line = parseFloat(getComputedStyle(words).lineHeight);
     if (words.scrollHeight > 4 * line) setWide(true);
-    words.scrollTop = words.scrollHeight;
+    if (followLiveWords.current) words.scrollTop = words.scrollHeight;
   }, [heard, listening, expanded]);
 
   // Show the draft without summoning the phone keyboard until the user taps to edit.
@@ -220,6 +221,7 @@ export function VoiceDock() {
     };
     setHeard("");
     setCollapsed(false);
+    followLiveWords.current = true;
     setListening(true);
 
     const started = await startSpeech(
@@ -444,6 +446,11 @@ export function VoiceDock() {
               </p>
               <p
                 ref={liveWords}
+                onScroll={(event) => {
+                  const area = event.currentTarget;
+                  followLiveWords.current =
+                    area.scrollTop + area.clientHeight >= area.scrollHeight - 1;
+                }}
                 data-dock-scroll=""
                 className={`max-h-[var(--dock-text-height,50dvh)] overflow-y-auto overscroll-y-contain wrap-anywhere text-base leading-6 ${shownText ? "text-ink" : "text-ink-muted"}`}
               >
