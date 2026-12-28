@@ -5,7 +5,18 @@ import { limb } from "./canvas";
 import { problems } from "./checks";
 import { anchored } from "./gear";
 import { EXERCISES, FAMILIES, hasFigure, poseAt, viewOf } from "./library";
-import { BODY, bendTo, blendPose, cross, size, skeleton, sub, type Pose, type Vec } from "./rig";
+import {
+  BODY,
+  bendTo,
+  blendPose,
+  cross,
+  mix,
+  size,
+  skeleton,
+  sub,
+  type Pose,
+  type Vec,
+} from "./rig";
 import { CANVAS, draw, frame, nearer, project } from "./scene";
 
 const far = (a: Vec, b: Vec) => size(sub(a, b));
@@ -256,6 +267,29 @@ describe("the exercises", () => {
       expect(s.toeR[1] - BODY.forefoot).toBeCloseTo(step.high, 5);
       expect(far(s.handR, [x, y - 2, z + 16])).toBeLessThan(0.01);
       expect(s.head[1] - BODY.head).toBeGreaterThan(y + 8.1);
+    }
+  });
+
+  it("keeps the donkey raise lever centred on the pad along the lower back", () => {
+    const ex = EXERCISES["donkey-calf-raise"]!;
+    const rail = ex.gear!.find((item) => item.kind === "rail")!;
+    const pad = ex
+      .gear!.filter((item) => item.kind === "pad")
+      .find((item) => item.place === "front")!;
+    expect(pad).toBeDefined();
+    for (const phase of [0, 0.25, 0.5, 0.75]) {
+      const s = skeleton(poseAt(ex, phase, sway));
+      const from = anchored(pad.from, s);
+      const to = anchored(pad.to, s);
+      const end = anchored(rail.points.at(-1)!, s);
+      expect(far(mix(from, to, 0.5), end)).toBeLessThan(1e-6);
+      expect(from[2]).toBeGreaterThan(s.pelvis[2]);
+      expect(to[2]).toBeLessThan((s.pelvis[2] + s.chest[2]) / 2);
+      expect(end[1] - s.pelvis[1]).toBeGreaterThan(BODY.leg);
+      expect((to[1] - from[1]) / (to[2] - from[2])).toBeCloseTo(
+        (s.chest[1] - s.pelvis[1]) / (s.chest[2] - s.pelvis[2]),
+        2,
+      );
     }
   });
 

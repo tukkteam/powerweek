@@ -131,6 +131,13 @@ const HEELS_DOWN: Pose["legs"] = { sole: SOLE, point: -5 };
 const HEELS_UP: Pose["legs"] = { sole: SOLE, point: 41 };
 const ON_BLOCK: Pose["pin"] = { what: "toes", to: [0, 12.5, 14] };
 
+const DONKEY_LEAN = 80;
+/** Centre the pad just above the hips and follow the slope of the back. */
+const lumbarPad = (along: number): Anchor => ({
+  on: "hips",
+  by: [0, 8.4 + along / Math.tan((DONKEY_LEAN * Math.PI) / 180), 7 + along],
+});
+
 const shoulderPad = (z: number): Anchor => ({ on: "shoulderR", by: [0, 5.75, z] });
 const CALF_PIVOT: Vec = [13, 105, 44];
 /** A slight change of inclination follows the 48-unit arc from the pivot to the pad.
@@ -540,23 +547,22 @@ const family: Family = {
     gear: [
       step(14, 10),
       stack(-42),
-      // The arm that rests on the hips, and the pad the forearms lean on.
-      { kind: "rail", points: [[0, 0.6, -33], [0, 72, -33], "hips"] },
-      { kind: "plate", at: "hips", along: [1, 0, 0], radius: 7, thick: 18, place: "back" },
+      { kind: "rail", points: [[0, 0.6, -33], [0, 72, -33], lumbarPad(0)] },
+      { kind: "pad", from: lumbarPad(-6), to: lumbarPad(6), wide: 10, thick: 5.2, place: "front" },
       { kind: "pad", from: [0, 38, 42], to: [0, 38, 58] },
       post([0, 36, 50]),
     ],
     keys: [
       {
         pin: ON_BLOCK,
-        lean: 80,
+        lean: DONKEY_LEAN,
         nod: -30,
         legs: HEELS_DOWN,
         ...hands([11, 44, 52], [0.2, -1, -0.3]),
       },
       {
         pin: ON_BLOCK,
-        lean: 80,
+        lean: DONKEY_LEAN,
         nod: -30,
         legs: HEELS_UP,
         ...hands([11, 44, 52], [0.2, -1, -0.3]),
