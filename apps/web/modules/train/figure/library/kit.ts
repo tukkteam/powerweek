@@ -75,6 +75,7 @@ export const sitting = (high = BENCH_HIGH, z = 0): Pose => ({
 export const seatedWrist = (wrist: number): Pose => ({
   ...sitting(),
   lean: 32,
+  nod: -12,
   arms: { flex: 32, bend: 90, wrist },
 });
 /** Hanging from a bar at `BAR_HIGH`, arms straight. */

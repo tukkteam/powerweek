@@ -91,7 +91,7 @@ export const BODY = {
   upperArm: 2 * UNIT,
   forearm: 2 * UNIT,
   /** Wrist to the centre of a weight held in a bent hand. */
-  hand: 0.5 * UNIT,
+  hand: 0.68 * UNIT,
   thigh: 2.75 * UNIT,
   shin: 2.75 * UNIT,
   /** Half the width of an arm and of a leg. A foot pivot stands this far off the floor. */
@@ -273,7 +273,7 @@ export function skeleton(pose: Pose): Skeleton {
     joints[`shoulder${side}`] = shoulder;
     joints[`elbow${side}`] = elbow;
     joints[`wrist${side}`] = wrist;
-    // The drawing ends at the wrist. Only a pose with a wrist angle moves the gear past it.
+    // Only a pose with a wrist angle extends the silhouette to the grip.
     joints[`hand${side}`] =
       arm.wrist === undefined
         ? wrist

@@ -140,9 +140,12 @@ export function draw(pose: Pose, gear: readonly Gear[], view: View): Drawing {
       [arm, BODY.arm * zoom],
       [leg, BODY.leg * zoom],
     ] as const) {
-      // A limb is two bars of one width with round ends: no hand, no foot.
       const lower = limb(joints[1], joints[2], wide, wide);
-      const shape = limb(joints[0], joints[1], wide, wide) + lower;
+      let shape = limb(joints[0], joints[1], wide, wide) + lower;
+      // Keep the grip in the arm's silhouette and mask, with no gap at the wrist.
+      if (joints === arm && size(sub(s[`hand${side}`], s[`wrist${side}`])) > 0) {
+        shape += limb(joints[2], at(`hand${side}`), wide, wide * 0.85);
+      }
       // A limb is on the far side when the joint it hangs from is well behind the middle of
       // the body (the chest for an arm, the hips for a leg), wherever the limb itself reaches.
       const far =

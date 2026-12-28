@@ -182,14 +182,34 @@ describe("the exercises", () => {
     }
   });
 
-  it("keeps the reverse curl bar in line with both forearms", () => {
+  it("keeps the original grip on the reverse curl", () => {
     for (const phase of [0, 0.25, 0.5]) {
       const s = skeleton(poseAt(EXERCISES["reverse-curl"]!, phase, sway));
-      for (const side of ["L", "R"] as const) {
-        expect(far(s[`elbow${side}`], s[`hand${side}`])).toBeCloseTo(BODY.forearm + BODY.hand, 5);
-      }
+      expect(s.handL).toEqual(s.wristL);
+      expect(s.handR).toEqual(s.wristR);
     }
   });
+
+  it.each(["wrist-curl", "wrist-extension"])(
+    "%s draws both grips as part of the arm all the way to the weight",
+    (slug) => {
+      const exercise = EXERCISES[slug]!;
+      const view = viewOf(exercise);
+      for (const phase of [0, 0.25, 0.5, 0.75]) {
+        const pose = poseAt(exercise, phase, sway);
+        const arms = (p: Pose) => draw(p, [], view).parts.filter((part) => part.shape);
+        // Same elbows and wrists. The only two moving silhouettes must be the arms.
+        const still = arms({
+          ...pose,
+          armL: { ...pose.armL, wrist: undefined },
+          armR: { ...pose.armR, wrist: undefined },
+        });
+        const changed = arms(pose).filter((part, i) => part.shape !== still[i]!.shape);
+        expect(changed).toHaveLength(2);
+        for (const arm of changed) expect(arm.halo).toBe(arm.shape);
+      }
+    },
+  );
 
   it.each(["wrist-curl", "wrist-extension"])(
     "%s lifts the weights while both forearms stay still",
