@@ -195,7 +195,7 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
       about:
         "custom module (" +
         initial.period +
-        "). Edit via .put using existing id and full item. Log properties via .log item=owner, property=field title, value=observed value.",
+        "). Edit via .put using existing id and full item. Log each property via .log item=the field id from items, value=observed value. Match propertyOf to the activity.",
       view: (state) => ({
         period: state.period,
         source: state.source,

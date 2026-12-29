@@ -146,6 +146,76 @@ test("changes propagate across three modules without overwriting their sources",
   await expect(cards.nth(2)).not.toContainText("Faro");
 });
 
+test("activities keep one reading order, with their own fields alongside or underneath", async ({
+  app: page,
+}) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await startWith(page, ["Agenda"]);
+  await startCard(page, "Guitarra");
+  const card = personal(page);
+  const items = ["Escalas en grupos de dos, tres y cuatro", "Improvisación", "Cover"];
+  const add = async (label: string, owner?: string) => {
+    await card.getByRole("button", { name: /^Añadir (el primer elemento|a Guitarra)$/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Añadir elemento" });
+    if (owner) {
+      await dialog.getByLabel("Propiedad de").selectOption({ label: owner });
+      await dialog.getByLabel("Unidad").fill("BPM");
+    }
+    await dialog.getByLabel("Título", { exact: true }).fill(label);
+    await dialog.getByRole("button", { name: "Guardar" }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  for (const name of items) {
+    await add(name);
+    if (name !== "Cover") await add("BPM máx.", name);
+  }
+  const aligned = async (beside: boolean) => {
+    await expect(card.locator("ol > li")).toHaveCount(3);
+    const box = (name: string) =>
+      button(page, name).evaluate((el) => {
+        const { x, y, right, bottom, height } = el.getBoundingClientRect();
+        return { x, y, right, bottom, height };
+      });
+    const owners = await Promise.all(items.map(box));
+    expect(owners[0]!.x).toBe(owners[2]!.x);
+    expect(owners[2]!.y).toBeGreaterThan(owners[1]!.y);
+    const fields = await Promise.all(
+      items.slice(0, 2).map((name) => box("Registrar · " + name + " · BPM máx.")),
+    );
+    expect(fields[0]!.x).toBe(fields[1]!.x);
+    for (const [index, field] of fields.entries()) {
+      const owner = owners[index]!;
+      expect(field.height).toBeGreaterThanOrEqual(44);
+      expect(field.bottom).toBeLessThanOrEqual(owners[index + 1]!.y);
+      if (beside) {
+        expect(Math.abs(field.y - owner.y)).toBeLessThan(2);
+        expect(field.x).toBeGreaterThan(owner.right);
+      } else {
+        expect(field.y).toBeGreaterThanOrEqual(owner.bottom);
+      }
+    }
+  };
+  await resizeCard(page, "Guitarra", -2, 1);
+  await expect(() => aligned(true)).toPass({ timeout: 5000 });
+  await resizeCard(page, "Guitarra", -1, 0);
+  await expect(() => aligned(false)).toPass({ timeout: 5000 });
+  await add("Pulso", "Improvisación");
+  await button(page, "Propiedades · Improvisación").click();
+  const sheet = page.getByRole("dialog", { name: "Guitarra, entero" });
+  await expect(
+    sheet.getByRole("button", { name: "Registrar · Improvisación · Pulso" }),
+  ).toBeVisible();
+  await sheet.getByRole("button", { name: "Cerrar" }).click();
+  await expect(sheet).toBeHidden();
+  await add("Pulso", items[0]!);
+  await resizeCard(page, "Guitarra", 1, 0);
+  await expect(card.getByRole("button", { name: /Registrar · .* · Pulso/ })).toHaveCount(2);
+  await resizeCard(page, "Guitarra", 2, 0);
+  await expect(() => aligned(true)).toPass({ timeout: 5000 });
+  await expect(button(page, "Registrar · Improvisación · Pulso")).toBeVisible();
+});
+
 test("start empty, attach a measurement and correct a maximum without changing the check", async ({
   app: page,
 }) => {
@@ -210,7 +280,10 @@ test("start empty, attach a measurement and correct a maximum without changing t
   await field.getByLabel("Título", { exact: true }).fill("Observaciones");
   await field.getByRole("combobox", { name: "Tipo" }).selectOption("note");
   await save(field);
-  await expect(button(page, "Registrar · Escalas · Observaciones")).toBeVisible();
+  const note = { name: "Registrar · Escalas · Observaciones", exact: true };
+  const full = page.getByRole("dialog", { name: "Estudio, entero" });
+  await expect(full.getByRole("button", note)).toBeVisible();
   await page.reload();
+  await expect(card.getByRole("button", note)).toBeVisible();
   await expect(action).toContainText("102 BPM");
 });

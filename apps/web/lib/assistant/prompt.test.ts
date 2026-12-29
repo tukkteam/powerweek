@@ -16,6 +16,14 @@ describe("assistant prompt", () => {
     expect(system?.content).toContain("Today is fri; tomorrow is sat");
   });
 
+  it("keeps short personal labels and longer instructions separate in the model example", () => {
+    const [system] = buildMessages({ ...at, lang: "es", doc: blank }, "crea un módulo");
+    expect(system?.content).toContain('"title":"Escalas","detail":"Grupos de 2, 3 y 4"');
+    expect(system?.content).toContain('"title":"BPM max","propertyOf":"Escalas"');
+    expect(system?.content).toContain("Preserve explicit names and existing titles");
+    expect(system?.content).toContain('"item":"FIELD_ID","day":"mon","value":112');
+  });
+
   it("asks for replies in the interface language and names modules as the user sees them", () => {
     const [es] = buildMessages({ ...at, lang: "es", doc: blank }, "x");
     const [en] = buildMessages({ ...at, lang: "en", doc: blank }, "x");

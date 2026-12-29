@@ -6,9 +6,15 @@ Puedes usar un módulo como origen de otro y encadenar varios. Pídelo por voz o
 
 Pide «Crea un módulo de práctica de guitarra con tres ejercicios. Escalas en grupos de 2, 3 y 4, improvisar con el metrónomo en los tiempos débiles y avanzar con un cover. Quiero guardar los BPM máximos de los dos primeros ejercicios cada día».
 
+Cada ejercicio ocupa una fila. Si hay espacio, sus propiedades se alinean a la derecha. Si estrechas la tarjeta, pasan debajo del ejercicio. Pulsa **+N** para ver las propiedades que faltan o abre el módulo por el título para consultar todos los nombres e instrucciones.
+
+![Tarjeta ancha con los BPM de cada ejercicio a su derecha](images/properties-row.png)
+
 | Tarjeta de práctica                                                        | Registro e historial                                                                 |
 | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | ![Tres ejercicios y dos medidas asociadas](images/properties-practice.png) | ![Detalle de la medida con los registros de dos días](images/properties-history.png) |
+
+Puedes usar nombres breves como «Escalas» y dejar «Grupos de 2, 3 y 4» en **Detalle**. Si prefieres un nombre concreto, díselo al asistente o edítalo tocando el título del ejercicio. El texto se conserva aunque solo quepa una parte en la tarjeta.
 
 La tarjeta cuenta tres ejercicios. Cada ejercicio tiene su propia casilla. Registrar una medida deja la casilla tal como estaba. Si quieres marcar el ejercicio y guardar una marca, puedes pedir ambas cosas en la misma frase.
 
