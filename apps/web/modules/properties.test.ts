@@ -65,6 +65,7 @@ describe("a card can start empty and evolve one field at a time", () => {
     expect(result.rejected).toEqual([]);
     expect(state(result.doc).items).toEqual([]);
     expect(result.doc.layout.map((x) => x.module)).toContain(a);
+    expect(result.doc.layout.find((p) => p.module === a)?.w).toBe(4);
     expect(start({ ...base, items }, "modules.start").rejected[0]?.reason).toBe("invalid");
     expect(start(def).rejected[0]?.reason).toBe("invalid");
     const doc = applyPlan(result.doc, [
@@ -232,6 +233,23 @@ describe("a card can start empty and evolve one field at a time", () => {
       put("a3", { ...tempo, propertyOf: "Modos", unit: "Hz" }),
     ]).doc;
     expect(read(changed, saved).rows[0]!.properties[0]?.value).toBeNull();
+  });
+  it("accepts a duplicated id only when both references agree, with no partial edits", () => {
+    const doc = guitar();
+    const update = assistant(doc, [put("a3", { ...tempo, title: "Velocidad", id: "a3" })]);
+    expect(update.dropped).toBe(0);
+    expect(state(applyPlan(doc, update.operations).doc).items[1]).toMatchObject({
+      title: "Velocidad",
+      id: "a3",
+    });
+    for (const invalid of [
+      put("a3", { ...tempo, id: "a5" }),
+      { op: a + ".put", item: { ...tempo, id: "a3" } },
+    ]) {
+      const result = assistant(doc, [{ op: a + ".remove", id: "a6" }, invalid]);
+      expect(result.dropped).toBe(2);
+      expect(result.operations).toEqual([]);
+    }
   });
   it("exposes a property explicitly without adding exercise duplicates to existing links", () => {
     const doc = guitar();

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, startWith, test } from "./session";
+import { expect, resizeCard, startWith, test } from "./session";
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 async function startCard(page: Page, name: string) {
@@ -184,6 +184,14 @@ test("start empty, attach a measurement and correct a maximum without changing t
   await store();
   await page.reload();
   await expect(action).toContainText("112 BPM");
+  // A narrow card stacks label and reading, leaving the full unit visible.
+  await resizeCard(page, "Estudio", -2, 0);
+  const reading = action.getByText("112 BPM", { exact: true });
+  await expect(reading).toBeVisible();
+  await expect
+    .poll(() => reading.evaluate((el) => el.scrollWidth <= el.clientWidth + 1))
+    .toBe(true);
+  await resizeCard(page, "Estudio", 2, 0);
   await expect(button(page, "Escalas")).toHaveAttribute("aria-pressed", "false");
   await action.click();
   await expect(log.getByRole("region", { name: "Evolución" })).toContainText("112 BPM");

@@ -38,7 +38,8 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
     icon: initial.icon,
     tone: initial.tone,
     size: {
-      w: initial.items.length > 1 || initial.source || initial.items.some((i) => i.from) ? 4 : 2,
+      // A blank card will usually gain more rows. Reserve the standard width.
+      w: initial.items.length !== 1 || initial.source || initial.items.some((i) => i.from) ? 4 : 2,
       h: initial.items.length > 3 ? 4 : 3,
     },
     schema: StateSchema,

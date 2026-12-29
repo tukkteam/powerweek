@@ -90,10 +90,10 @@ function PropertyValue({
       ? Math.round((field.value - previous) * 1000) / 1000
       : 0;
   return (
-    <div className="flex min-w-0 items-center gap-1">
+    <div className="@container flex min-w-0 items-center gap-1">
       <button
         type="button"
-        className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl bg-tone/[0.07] px-3 text-left hover:bg-tone/15"
+        className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl bg-tone/[0.07] px-3 text-left hover:bg-tone/15 @max-[13rem]:flex-col @max-[13rem]:justify-center @max-[13rem]:gap-0 @max-[13rem]:px-1.5"
         aria-label={t.record + " · " + label}
         aria-description={[propertyValue(field), delta ? t.changeBy(delta) : ""]
           .filter(Boolean)
@@ -103,7 +103,9 @@ function PropertyValue({
           isCheck ? save(field.done ? null : true) : edit({ type: "log", row: field })
         }
       >
-        <span className="truncate text-sm font-medium">{title}</span>
+        <span className="max-w-full truncate text-sm font-medium @max-[13rem]:text-xs">
+          {title}
+        </span>
         {delta !== 0 && (
           <span
             title={t.changeBy(delta)}
@@ -113,10 +115,16 @@ function PropertyValue({
             {delta}
           </span>
         )}
-        <span className="ml-auto max-w-[55%] truncate font-bold text-tone tabular-nums">
+        <span className="ml-auto max-w-[55%] truncate font-bold text-tone tabular-nums @max-[13rem]:ml-0 @max-[13rem]:max-w-full @max-[13rem]:text-sm">
           {propertyValue(field)}
         </span>
-        {!isCheck && <ChevronRight className="shrink-0 text-ink-muted" size={14} aria-hidden />}
+        {!isCheck && (
+          <ChevronRight
+            className="shrink-0 text-ink-muted @max-[13rem]:hidden"
+            size={14}
+            aria-hidden
+          />
+        )}
       </button>
       {full && (
         <button
