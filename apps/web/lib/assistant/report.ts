@@ -1,11 +1,11 @@
-import type { Doc } from "@tukkteam/modules";
+import { sameText, type Doc } from "@tukkteam/modules";
 import { DayKeySchema, dayKeyOf, weekDates } from "@tukkteam/modules/week";
 import { z } from "zod";
 import type { Locale } from "@/lib/i18n/config";
 import { factsFor, type Entries } from "@/lib/plan-api";
 import { isCustom, StateSchema } from "@/modules/custom/definition";
 import { copy } from "@/modules/custom/messages";
-import { measure } from "@/modules/custom/program";
+import { measure, series, propertyValue } from "@/modules/custom/program";
 import { bindFeeds } from "@/modules/connections";
 import { kernelFor } from "@/modules/registry";
 
@@ -13,7 +13,9 @@ export const Report = z.strictObject({
   op: z.literal("modules.report"),
   module: z.string().refine(isCustom),
   day: DayKeySchema.optional(),
-  view: z.enum(["pending", "summary", "all"]).default("summary"),
+  item: z.string().trim().min(1).max(96).optional(),
+  property: z.string().trim().min(1).max(96).optional(),
+  view: z.enum(["pending", "summary", "all", "history"]).default("summary"),
 });
 
 /** The model chooses a query. Only PowerWeek sees the user's dated answers. */
@@ -36,6 +38,38 @@ export function report(
   const feed = bindFeeds(doc, read).get(id)!;
   const result = measure(data, day, feed, (d, key) => read(id, d, key));
   const name = registry.look(id, doc, lang).name;
+  if (query.view === "history") {
+    const matches = (r: { id: string; title: string }, filter?: string) =>
+      !filter || r.id === filter || sameText(r.title, filter);
+    const history: string[] = [];
+    for (const owner of data.items.filter((i) => !i.propertyOf && matches(i, query.item))) {
+      for (const field of data.items.filter(
+        (i) =>
+          i.propertyOf &&
+          sameText(i.propertyOf, owner.title) &&
+          i.kind === "counter" &&
+          matches(i, query.property),
+      )) {
+        const values = series(field, data.period, day, feed).filter((v) => v !== null);
+        const unit = field.unit ? " " + field.unit : "";
+        const trend = values.length
+          ? values.slice(-7).join(" → ") + unit + " · " + t.best + " " + Math.max(...values) + unit
+          : t.noHistory;
+        const line = owner.title + " · " + field.title + " · " + trend;
+        if (history.join(" · ").length + line.length > 360) {
+          history.push("…");
+          break;
+        }
+        history.push(line);
+      }
+      if (history.at(-1) === "…") break;
+    }
+    return [
+      name,
+      data.period === "week" ? t.lastWeeks : t.lastDays,
+      ...(history.length ? history : [t.noMeasure]),
+    ].join(" · ");
+  }
   const lines = [
     name,
     data.metric && t[data.metric.op],
@@ -73,6 +107,7 @@ export function report(
         row.priority ? "★ " + row.priority : "",
         value,
         row.unit,
+        ...row.properties.map((field) => field.title + " " + propertyValue(field)),
         row.from?.order && t.recency(row.age),
         row.suggested ? t.suggested : "",
       ]

@@ -2,12 +2,21 @@ import type { Page } from "@playwright/test";
 import { expect, startWith, test } from "./session";
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
-async function builder(page: Page, name: string) {
+async function startCard(page: Page, name: string) {
   await button(page, "Añadir módulo").click();
   await page.getByRole("button", { name: /Crear módulo/ }).click();
   const dialog = page.getByRole("dialog", { name: "Crear módulo" });
   await dialog.getByLabel("Nombre del módulo").fill(name);
-  return dialog;
+  await expect(dialog.getByLabel("Título", { exact: true })).toHaveCount(0);
+  await expect(dialog).toContainText("pulsa +");
+  await dialog.getByRole("button", { name: "Guardar" }).click();
+  await expect(dialog).toHaveCount(0);
+}
+async function builder(page: Page, name: string) {
+  await startCard(page, name);
+  const card = personal(page).filter({ hasText: name });
+  await card.getByRole("button", { name: "Añadir el primer elemento" }).click();
+  return page.getByRole("dialog", { name: "Añadir elemento" });
 }
 const personal = (page: Page) => page.locator('[id^="module-made-"]');
 
@@ -38,8 +47,13 @@ test("create, increment, reload and undo a personal reading tracker", async ({ a
   await checklist.getByRole("button", { name: "Guardar" }).click();
   await expect(personal(page)).toHaveCount(2);
   await button(page, "Deshacer").click();
-  await expect(personal(page)).toHaveCount(1);
-  await expect(card).toContainText("1/20");
+  await expect(button(page, "Añadir el primer elemento")).toBeVisible();
+  await startCard(page, "Otra tarjeta");
+  await expect(personal(page)).toHaveCount(3);
+  await button(page, "Deshacer").click();
+  await expect(personal(page)).toHaveCount(2);
+  await expect(personal(page).filter({ hasText: "Otra tarjeta" })).toHaveCount(0);
+  await expect(card.first()).toContainText("1/20");
 });
 
 test("a choice reveals its own task and the check survives a change of choice", async ({
@@ -130,4 +144,65 @@ test("changes propagate across three modules without overwriting their sources",
   await save(add);
   await expect(cards.nth(1)).toContainText("Faro");
   await expect(cards.nth(2)).not.toContainText("Faro");
+});
+
+test("start empty, attach a measurement and correct a maximum without changing the check", async ({
+  app: page,
+}) => {
+  test.setTimeout(60_000);
+  await startWith(page, ["Agenda"]);
+  await startCard(page, "Estudio");
+  await page.reload();
+  const card = personal(page);
+  await card.getByRole("button", { name: "Añadir el primer elemento" }).click();
+  const add = page.getByRole("dialog", { name: "Añadir elemento" });
+  await add.getByLabel("Título", { exact: true }).fill("Escalas");
+  const save = async (dialog: ReturnType<typeof personal>) => {
+    await dialog.getByRole("button", { name: "Guardar" }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await save(add);
+  await button(page, "Añadir a Estudio").click();
+  await add.getByLabel("Propiedad de").selectOption({ label: "Escalas" });
+  await add.getByLabel("Título", { exact: true }).fill("Tempo");
+  await add.getByLabel("Unidad").fill("BPM");
+  await add.getByLabel("Valor a guardar").selectOption("max");
+  await save(add);
+  const action = button(page, "Registrar · Escalas · Tempo");
+  await expect(action).toContainText("— BPM");
+  await action.click();
+  const log = page.getByRole("dialog", { name: "Escalas · Tempo" });
+  const value = log.getByRole("spinbutton");
+  const store = async () => {
+    const wait = page.waitForResponse(
+      (r) => r.url().includes("/rest/v1/entries") && r.request().method() === "POST",
+    );
+    await save(log);
+    expect((await wait).ok()).toBe(true);
+  };
+  await value.fill("112");
+  await store();
+  await page.reload();
+  await expect(action).toContainText("112 BPM");
+  await expect(button(page, "Escalas")).toHaveAttribute("aria-pressed", "false");
+  await action.click();
+  await expect(log.getByRole("region", { name: "Evolución" })).toContainText("112 BPM");
+  await value.fill("102");
+  expect(await value.evaluate((e: HTMLInputElement) => e.validity.rangeUnderflow)).toBe(true);
+  await log.getByLabel("Corregir el máximo guardado").check();
+  await store();
+  await expect(action).toContainText("102 BPM");
+  await button(page, "Abrir Estudio entero").click();
+  const all = page.locator("summary").filter({ hasText: "Todos los elementos" }).last();
+  await expect(all).toContainText("1");
+  await all.click();
+  await button(page, "Añadir propiedad · Escalas").click();
+  const field = page.getByRole("dialog", { name: "Añadir propiedad" });
+  await expect(field.getByLabel("Propiedad de")).toHaveValue("Escalas");
+  await field.getByLabel("Título", { exact: true }).fill("Observaciones");
+  await field.getByRole("combobox", { name: "Tipo" }).selectOption("note");
+  await save(field);
+  await expect(button(page, "Registrar · Escalas · Observaciones")).toBeVisible();
+  await page.reload();
+  await expect(action).toContainText("102 BPM");
 });

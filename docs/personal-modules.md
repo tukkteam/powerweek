@@ -1,6 +1,6 @@
 # Personal modules
 
-Describe what you need in the voice dock, by speech or text. You can also use **Add module → Create module** on a panel, start with one item, then add more. Each module has a card of its own. Open the title for the full list and edit individual items, including items currently hidden by a rule. The sliders change the metric. Use the usual panel controls to move, size, style or hide a card.
+Describe what you need in the voice dock, by speech or text. You can also use **Add module → Create module** on a panel. Save the empty card, then select **Add the first item**. Use **+** on the card for further items or ask the assistant. Each module has a card of its own. Open the title for the full list and edit individual items, including items currently hidden by a rule. The sliders change the metric. Use the usual panel controls to move, size, style or hide a card.
 
 These two cards came from voice dock requests on a test plan. The first tracks rehearsal minutes. The second combines three tomatoes from two meals into a single checkbox.
 
@@ -9,6 +9,24 @@ These two cards came from voice dock requests on a test plan. The first tracks r
 | ![Rehearsal with preparation checks, time goals, a choice and notes](images/personal-rehearsal.png) | ![Shopping list with tomatoes checked and three ingredients left](images/personal-shopping.png) |
 
 The [week board on desktop](images/personal-week.png) shows how the rehearsal starts fresh on Tuesday while the shopping check carries over from Monday.
+
+## Properties on items
+
+A personal card can hold activities with their own measurements, checks, choices and notes. For a working example see [guitar practice and its history](modulos-conectados.md#un-ejercicio-con-sus-propias-medidas). Open the card title, expand **All items**, and choose **Add property** under an activity. The form also offers **Property of** when adding an item. Measurements can keep the latest value or the highest value per period.
+
+```json
+[
+  { "kind": "check", "title": "Scales" },
+  { "kind": "counter", "title": "Tempo", "unit": "BPM", "capture": "max", "propertyOf": "Scales" },
+  { "kind": "note", "title": "What to practise next", "propertyOf": "Scales" }
+]
+```
+
+- **Ownership.** The array stays flat. `propertyOf` names a unique activity in the same card. The host updates the reference on rename and refuses dangling or nested properties, ambiguous titles, and properties on merged or per-source templates (`when` or `each`). Fields inherit the activity's visibility and the card's period. Each has a stable record key and counts toward the 64-field limit. Only activities contribute to progress and ordinary cross-module lists. To filter on a particular measurement, pin its id in `from.item`.
+- **Logging.** Send `{"op":"made-example.log","item":"Scales","property":"Tempo","day":"tue","value":112}`. Properties accept absolute values. A numeric field keeps the latest value by default. With `capture:"max"`, lower observations keep the previous maximum. For an explicit correction include `correct:true`. A null value clears the entry. Logging a measurement and checking the activity are independent. Simultaneous writes from different devices retain the existing last-write-wins semantics.
+- **Progress.** Tap a measurement for 28 daily or four weekly values, including the selected period. A card compares against the last available earlier reading in that window. Ask for `modules.report` with `view:"history"` and optional `item` and `property` to see the last seven observed values and the highest one in the window. Queries run in the host, without disclosing past measurements to the model.
+- **Editing.** Reuse the id of a standalone measurement in `.put` to attach it to an activity. Keep its kind and unit to retain its records. Changing a minutes counter into a check gives it a new key. Moving it back with Undo restores the prior definition. A personal edit batch with an invalid change is rolled back. Dated writes still have their own confirmation and recovery.
+- **Empty cards.** The manual editor uses a separate `modules.start` operation with an empty list. The assistant still supplies complete `modules.create` definitions, except for the existing case of a title source without matches.
 
 ## Try it in Spanish or English
 
@@ -26,7 +44,7 @@ The supplied model interprets the request. Phrasing, names and the proposed rows
 
 [Guía en español con capturas y peticiones reales](modulos-conectados.md)
 
-Ask for a repertoire with a row per song, then a daily rehearsal module with one 20-minute counter per song, then a recording checklist filtered to songs that have met today's target. New songs and edits flow through immediately. Each card owns its entries. A new date starts a fresh daily queue. You can also use **Create module → Connect to**, or edit a row from **All items** in an existing module.
+Ask for a repertoire with a row per song, then a daily rehearsal module with one 20-minute counter per song, then a recording checklist filtered to songs that have met today's target. New songs and edits flow through immediately. Each card owns its entries. A new date starts a fresh daily queue. You can also use **Add item → Connect to**, or edit a row from **All items** in an existing module.
 
 The following are three individual item definitions in three separate modules, in order. Substitute actual module ids from the source catalogue.
 
@@ -125,10 +143,10 @@ Use the generated id shown in the assistant context in place of `made-example`. 
 | `made-example.metric` | `metric` or `null`                                   | Replace or reset the calculation.                                                               |
 | `made-example.log`    | `item` (id or unique title), `day`, `value` or `add` | Log a fact, clear with null, or increment a counter. Use the exact row id for a repeated title. |
 
-The module has the same layout, appearance and undo behaviour as other modules. Creation places it in the default panel and existing day panels. Facts are stored in `entries` outside plan undo. A new request receives the visible definitions with ids, without dated logs. For a question such as «¿Qué me falta por comprar?» the model can request a read-only `modules.report` with the module id, an optional weekday and `view` set to `summary`, `all` or `pending`. PowerWeek then computes the answer from this week’s entries without a second model call. Long lists show a count of the omitted rows. The assistant cannot inspect historical totals. Only successfully stored answers affect later steps in the same request. For example, «Elijo la ensalada para cenar y ya he comprado los tomates» first updates the chosen meal, then checks the corresponding quantity. Like other record operations, multiple writes do not form a database transaction.
+The module has the same layout, appearance and undo behaviour as other modules. Creation places it in the default panel and existing day panels. Facts are stored in `entries` outside plan undo. A new request receives the visible definitions with ids, without dated logs. For a question such as «¿Qué me falta por comprar?» the model can request a read-only `modules.report` with the module id, an optional weekday and `view` set to `summary`, `all`, `history` or `pending`. PowerWeek then computes the answer from this week’s entries without a second model call. Long lists show a count of the omitted rows. The model cannot inspect the results of history queries. Only successfully stored answers affect later steps in the same request. For example, «Elijo la ensalada para cenar y ya he comprado los tomates» first updates the chosen meal, then checks the corresponding quantity. Like other record operations, multiple writes do not form a database transaction.
 
 ## Verification
 
-Run `pnpm --filter @powerweek/web test modules/custom.test.ts modules/connections.test.ts` for compilation, isolation, calculations, source changes and malformed input. With a build pointing at **local** Supabase run `E2E_APP=1 pnpm --filter @powerweek/web e2e e2e/app/custom.spec.ts e2e/app/dictation.spec.ts`. For the live model use a disposable local plan, try the sentences above and verify receipts, Week, reload, hiding and undo. Also request a module that reads email and sends alerts. The assistant should explain the limitation without changing the plan.
+Run `pnpm --filter @powerweek/web test modules/custom.test.ts modules/connections.test.ts modules/properties.test.ts` for compilation, isolation, calculations, source changes and malformed input. With a build pointing at **local** Supabase run `E2E_APP=1 pnpm --filter @powerweek/web e2e e2e/app/custom.spec.ts e2e/app/dictation.spec.ts`. For the live model use a disposable local plan, try the sentences above and verify receipts, Week, reload, hiding and undo. Also request a module that reads email and sends alerts. The assistant should explain the limitation without changing the plan.
 
 See [ADR 0022](adr/0022-personal-modules.md) for the execution boundary.

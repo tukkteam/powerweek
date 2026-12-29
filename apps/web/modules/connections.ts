@@ -1,6 +1,13 @@
 import { sameText, type Doc, type Json } from "@tukkteam/modules";
 import { DAY_KEYS, type DayKey } from "@tukkteam/modules/week";
-import { isCustom, MAX_CUSTOM, StateSchema, type State, type Item } from "./custom/definition";
+import {
+  fieldName,
+  isCustom,
+  MAX_CUSTOM,
+  StateSchema,
+  type State,
+  type Item,
+} from "./custom/definition";
 import { LOOKBACK, type Port, type Signal } from "./custom/links";
 import { measure, type Feed } from "./custom/program";
 import { eatenKey, mealSlots, MEAL_SLOTS, pickKey } from "./fuel/module";
@@ -27,7 +34,9 @@ export function definitions(doc: Doc) {
 type Definitions = ReturnType<typeof definitions>;
 export function practiceSources(doc: Doc) {
   return [...definitions(doc)]
-    .filter(([, state]) => state.items.some((i) => i.from?.order))
+    .filter(([, state]) =>
+      state.items.some((i) => i.from?.order || (i.propertyOf && i.kind === "counter")),
+    )
     .map(([id]) => id);
 }
 
@@ -65,13 +74,14 @@ export function catalog(doc: Doc, defs = definitions(doc)): Port[] {
       return {
         id,
         name: alias ? { es: alias, en: alias } : data.name,
-        fields: data.items.map(({ id, title, kind, unit, options, group }) => ({
-          id,
-          title,
-          kind,
-          unit,
-          options,
-          group,
+        fields: data.items.map((item) => ({
+          id: item.id,
+          title: fieldName(item),
+          kind: item.kind,
+          unit: item.unit,
+          options: item.options,
+          group: item.group,
+          propertyOf: item.propertyOf,
         })),
       };
     }),
@@ -85,7 +95,8 @@ function compatible(item: Item, port: Port) {
       !link.item && !link.group && !link.equals && link.min === undefined && link.mode !== "sum"
     );
   const fields = port.fields.filter(
-    (f) => (!link.item || f.id === link.item) && (!link.group || f.group === link.group),
+    (f) =>
+      (link.item ? f.id === link.item : !f.propertyOf) && (!link.group || f.group === link.group),
   );
   if (link.equals) return fields.some((f) => f.options?.some((o) => sameText(o, link.equals!)));
   if (link.mode === "sum" || link.min !== undefined)
@@ -202,21 +213,23 @@ export function bindFeeds(doc: Doc, read: ReadFact = () => undefined, defs = def
     for (const day of data.period === "week" ? (["mon"] as const) : DAY_KEYS) {
       const result = measure(data, day, source, (d, k) => read(id, d, k));
       if (result.broken || result.overflow) return null;
-      for (const r of result.rows) {
-        signals.push({
-          day: data.period === "week" ? undefined : day,
-          key: r.key,
-          item: r.parts[0]!.id,
-          title: r.title,
-          group: r.group,
-          priority: r.priority,
-          done: r.done,
-          logged: r.value !== null,
-          number: r.kind === "counter" ? Number(r.value) : undefined,
-          unit: r.unit,
-          choice: r.kind === "choice" && typeof r.value === "string" ? r.value : undefined,
-        });
-      }
+      for (const row of result.rows)
+        for (const r of [row, ...row.properties]) {
+          signals.push({
+            day: data.period === "week" ? undefined : day,
+            key: r.key,
+            item: r.parts[0]!.id,
+            title: fieldName(r),
+            property: !!r.propertyOf,
+            group: r.group,
+            priority: r.priority,
+            done: r.done,
+            logged: r.value !== null,
+            number: r.kind === "counter" ? Number(r.value) : undefined,
+            unit: r.unit,
+            choice: r.kind === "choice" && typeof r.value === "string" ? r.value : undefined,
+          });
+        }
     }
     outputs.set(id, signals);
     return signals;
@@ -243,7 +256,11 @@ export function bindFeeds(doc: Doc, read: ReadFact = () => undefined, defs = def
       }
       return ages.get(token);
     };
-    const result = { ...base, links: { ports: allowed(id), inputs, broken, age } };
+    const result: Feed = {
+      ...base,
+      past: (day, key, ago) => read(id, day, key, ago),
+      links: { ports: allowed(id), inputs, broken, age },
+    };
     feeds.set(id, result);
     for (const item of data.items) {
       if (!item.from || broken.has(item.id)) continue;

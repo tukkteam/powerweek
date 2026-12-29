@@ -1,7 +1,17 @@
 import { parts, sameText } from "@tukkteam/modules";
 import { DAY_KEYS, defineWeekModule, DayKeySchema, toMinutes } from "@tukkteam/modules/week";
 import { z } from "zod";
-import { Id, ItemInput, MAX_ITEMS, MAX_VALUE, Metric, StateSchema, type State } from "./definition";
+import {
+  belongsTo,
+  fieldName,
+  Id,
+  ItemInput,
+  MAX_ITEMS,
+  MAX_VALUE,
+  Metric,
+  StateSchema,
+  type State,
+} from "./definition";
 import { words, type Messages } from "./messages";
 import {
   answerFor,
@@ -9,6 +19,7 @@ import {
   emptyFeed,
   next,
   project,
+  propertiesFor,
   read,
   recordDay,
   Value,
@@ -52,15 +63,30 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
             old?.from?.module === item.from?.module &&
             old?.from?.item === item.from?.item &&
             (old?.from?.mode ?? "gate") === (item.from?.mode ?? "gate");
-          const key = old && old.kind === item.kind && sameOrigin ? old.id : ctx.newId();
+          // A former minutes counter must never become a tempo reading. Moving a
+          // matching BPM counter under an exercise, however, keeps its dated values.
+          const sameScale =
+            !(old?.propertyOf || item.propertyOf) ||
+            (old?.unit ?? "").toLowerCase() === (item.unit ?? "").toLowerCase();
+          const key =
+            old && old.kind === item.kind && sameOrigin && sameScale ? old.id : ctx.newId();
           const row = { ...item, id: key };
           if (old) {
             // Keep dependent steps connected across a rename.
-            for (const other of data.items)
-              if (other.after && sameText(other.after, old.title)) other.after = item.title;
+            if (!old.propertyOf)
+              for (const other of data.items) {
+                if (belongsTo(other, old)) {
+                  if (item.propertyOf) return "conflict";
+                  other.propertyOf = item.title;
+                }
+                if (other.after && sameText(other.after, old.title)) {
+                  if (item.propertyOf) return "conflict";
+                  other.after = item.title;
+                }
+              }
             data.items[at] = row;
           } else data.items.push(row);
-          ctx.change({ kind: old ? "update" : "add", scope: "week", label: item.title });
+          ctx.change({ kind: old ? "update" : "add", scope: "week", label: fieldName(item) });
         },
       }),
       remove: operation({
@@ -69,9 +95,15 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
         apply(data, { id }, ctx) {
           const at = data.items.findIndex((i) => i.id === id);
           if (at < 0) return "not_found";
-          if (data.items.some((row) => row.after && sameText(row.after, data.items[at]!.title)))
+          const old = data.items[at]!;
+          if (
+            !old.propertyOf &&
+            data.items.some(
+              (row) => belongsTo(row, old) || (row.after && sameText(row.after, old.title)),
+            )
+          )
             return "conflict";
-          ctx.change({ kind: "remove", scope: "week", label: data.items[at]!.title });
+          ctx.change({ kind: "remove", scope: "week", label: fieldName(old) });
           data.items.splice(at, 1);
         },
       }),
@@ -94,6 +126,8 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
       log: record({
         input: z.strictObject({
           item: z.string().trim().min(1).max(140),
+          property: z.string().trim().min(1).max(96).optional(),
+          correct: z.boolean().optional(),
           day: initial.period === "week" ? DayKeySchema.default("mon") : DayKeySchema,
           value: Value.optional(),
           add: z.number().min(-MAX_VALUE).max(MAX_VALUE).optional(),
@@ -118,7 +152,14 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
               (r.from?.mode !== "each" && r.parts.some((i) => sameText(i.title, input.item))),
           );
           if (!exact && matches.length > 1) return "conflict";
-          const row = exact ?? matches[0];
+          const owner = exact ?? matches[0];
+          const row = input.property
+            ? owner &&
+              propertiesFor(data, owner).find(
+                (f) => f.id === input.property || sameText(f.title, input.property!),
+              )
+            : (owner ??
+              rows.flatMap((r) => propertiesFor(data, r)).find((p) => p.id === input.item));
           if (!row) return "not_found";
           if (row.total !== undefined) return "invalid";
           const before = read(row, ctx.get(day, row.key));
@@ -130,7 +171,7 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
             {
               kind: value === null ? "remove" : before === null ? "add" : "update",
               ...(data.period === "week" ? { scope: "week" } : { day }),
-              label: row.title,
+              label: fieldName(row),
               data: { value, unit: row.unit ?? "" },
             },
           );
@@ -150,7 +191,10 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
       return [t.name, change.label, result].filter(Boolean).join(" · ").trim();
     },
     assistant: {
-      about: "custom module (" + initial.period + "). Use its own operations for changes and logs.",
+      about:
+        "custom module (" +
+        initial.period +
+        "). Edit via .put using existing id and full item. Log properties via .log item=owner, property=field title, value=observed value.",
       view: (state) => ({
         period: state.period,
         source: state.source,
@@ -167,7 +211,7 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
             : state.items.some((i) => i.from)
               ? new Set(DAY_KEYS.flatMap((d) => project(state, d, feed).rows.map((r) => r.key)))
                   .size
-              : state.items.length;
+              : state.items.filter((i) => !i.propertyOf).length;
         return n ? t.name + " · " + n : null;
       },
       timeline(state, day, facts) {
