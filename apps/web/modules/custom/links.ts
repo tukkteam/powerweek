@@ -7,13 +7,14 @@ export const LOOKBACK = 28;
 export type Port = {
   id: string;
   name: { es: string; en: string };
-  fields: Pick<Item, "id" | "title" | "kind" | "unit" | "options" | "group">[];
+  fields: Pick<Item, "id" | "title" | "kind" | "unit" | "options" | "group" | "propertyOf">[];
 };
 
 /** A weekly output has no day. Text notes reveal only the presence of a note. */
 export type Signal = {
   key: string;
   item: string;
+  property?: boolean;
   title: string;
   day?: DayKey;
   group?: string;
@@ -41,7 +42,7 @@ export function linkedRows(item: Item, day: DayKey, weekly: boolean, feed: Feed)
   const matches = signals.filter(
     (s) =>
       (weekly || !s.day || s.day === day) &&
-      (!link.item || link.item === s.item) &&
+      (link.item ? link.item === s.item : !s.property) &&
       (!link.group || link.group === s.group) &&
       (!link.state || (link.state === "logged" ? s.logged : s.done === (link.state === "done"))) &&
       (!link.equals || (s.choice && sameText(s.choice, link.equals))) &&

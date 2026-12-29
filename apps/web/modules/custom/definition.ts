@@ -54,6 +54,9 @@ export const Link = z
   .refine((l) => !(l.min !== undefined && l.equals) && (!l.order || l.mode === "each"));
 export type Link = z.infer<typeof Link>;
 const fields = {
+  // Properties are records of their own, scoped to one named item.
+  propertyOf: word(96).optional(),
+  capture: z.literal("max").optional(),
   from: Link.optional(),
   priority: z.number().int().min(1).max(5).optional(),
   title: word(96),
@@ -73,6 +76,19 @@ const fields = {
   suggested: z.boolean().optional(),
 };
 const validItem = (item: z.infer<typeof RawItem>) =>
+  (!item.capture || (item.propertyOf && item.kind === "counter")) &&
+  (!item.propertyOf ||
+    (!item.from &&
+      !item.when &&
+      !item.days &&
+      !item.time &&
+      !item.after &&
+      !item.equals &&
+      !item.priority &&
+      !item.amount &&
+      !item.suggested &&
+      !item.group &&
+      !item.target)) &&
   (!item.from || (!item.when && !item.after)) &&
   (item.from?.mode !== "sum" || (item.kind === "counter" && !item.from.equals)) &&
   (item.kind === "choice") === Boolean(item.options) &&
@@ -97,17 +113,42 @@ const meta = {
 };
 const raw = z.strictObject({ ...meta, items: z.array(ItemInput).max(MAX_ITEMS) });
 export type Definition = z.infer<typeof raw>;
+type Field = Definition["items"][number];
+
+export const belongsTo = (item: Field, owner: Field) =>
+  !!item.propertyOf && !owner.propertyOf && sameText(item.propertyOf, owner.title);
+
+export const canOwn = (item: Field, items: Field[]) =>
+  !item.propertyOf &&
+  !item.when &&
+  item.from?.mode !== "each" &&
+  items.filter((i) => !i.propertyOf && sameText(i.title, item.title)).length === 1;
+
+export const fieldName = (item: Field) =>
+  item.propertyOf ? item.propertyOf + " · " + item.title : item.title;
+
 /** Reject forward references, cycles and ambiguous titles. Rules can only
  * consult earlier rows of this module, and a condition can never write a fact. */
 const validLinks = (d: Definition) =>
   d.items.length <= MAX_ITEMS &&
   d.items.every((item, index) => {
+    if (item.propertyOf) {
+      const owner = d.items.find((i) => belongsTo(item, i));
+      return (
+        !!owner &&
+        canOwn(owner, d.items) &&
+        d.items.every(
+          (other) =>
+            other === item || !belongsTo(other, owner) || !sameText(item.title, other.title),
+        )
+      );
+    }
     if (item.when && !d.source) return false;
     if (item.from?.order && d.period !== "day") return false;
     if (d.period === "week" && (item.time || (item.days && !item.when))) return false;
     if (!item.after) return item.equals === undefined;
     if (item.when) return false;
-    const matches = d.items.filter((i) => sameText(i.title, item.after!));
+    const matches = d.items.filter((i) => !i.propertyOf && sameText(i.title, item.after!));
     const parent = matches[0];
     return (
       matches.length === 1 &&
@@ -123,7 +164,7 @@ const compatible = (d: Definition) => {
   return (
     new Set(
       d.items
-        .filter((i) => i.kind === "counter" && (!m.group || m.group === i.group))
+        .filter((i) => !i.propertyOf && i.kind === "counter" && (!m.group || m.group === i.group))
         .map((i) => i.unit),
     ).size <= 1
   );
@@ -141,6 +182,19 @@ export const StateSchema = raw
   .refine((d) => unique(d.items.map((i) => i.id)), "Duplicate ids")
   .refine(fits, "The module is too large");
 export type State = z.infer<typeof StateSchema>;
+// Starting an empty card is an explicit manual action. A malformed assistant
+// definition with no items must still fail validation.
+export const Start = z.strictObject({
+  op: z.literal("modules.start"),
+  definition: z.strictObject({
+    name: meta.name,
+    tone: meta.tone,
+    icon: meta.icon,
+    period: meta.period,
+    source: meta.source,
+    items: z.array(ItemInput).length(0),
+  }),
+});
 export const Create = z.strictObject({
   op: z.literal("modules.create"),
   definition: DefinitionSchema,

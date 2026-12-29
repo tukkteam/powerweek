@@ -14,6 +14,7 @@ import { type AnyWeekModule } from "@tukkteam/modules/week";
 import { locales } from "@/lib/i18n/config";
 import {
   Create,
+  Start,
   isCustom,
   MAX_CUSTOM,
   PREFIX,
@@ -58,10 +59,23 @@ export function applyPlan(
   options: ApplyOptions = {},
 ): ApplyResult {
   const current = kernelFor(doc);
-  const op = "modules.create";
-  if (!operations.some((o) => o.op === op)) {
+  const op = operations.find((o) => o.op === "modules.create" || o.op === "modules.start")?.op;
+  if (!op) {
     const result = current.apply(doc, operations, options);
     if (result.doc === doc || !operations.some((o) => isCustom(o.op.split(".")[0]!))) return result;
+    if (result.rejected.some((r) => r.reason !== "noop"))
+      return {
+        doc,
+        changes: [],
+        rejected: operations.map(
+          ({ op }, index) =>
+            result.rejected.find((r) => r.index === index) ?? {
+              index,
+              op,
+              reason: "conflict" as const,
+            },
+        ),
+      };
     const after = graph(result.doc).errors;
     if (!after.size) return result;
     const before = graph(doc).errors;
@@ -82,7 +96,8 @@ export function applyPlan(
     changes: [],
     rejected: [{ index: 0, op, reason }],
   });
-  const parsed = Create.safeParse(operations[0]);
+  const schema = op === "modules.start" ? Start : Create;
+  const parsed = schema.safeParse(operations[0]);
   if (operations.length !== 1 || !parsed.success) return reject("invalid");
   const { definition } = parsed.data;
   if (!canCreate(doc)) return reject("limit");
@@ -101,7 +116,7 @@ export function applyPlan(
   if (graph(doc, defs).errors.has(id)) return reject("not_found");
   const candidate = customModule(id, initial.data);
   const create: SystemOperationSpec<AnyWeekModule, { definition: Definition }> = {
-    input: Create.omit({ op: true }),
+    input: schema.omit({ op: true }),
     examples: [{ fields: { definition } }],
     apply(plan, _, ctx) {
       const panels = [plan.layout, ...Object.values(plan.layouts ?? {})];

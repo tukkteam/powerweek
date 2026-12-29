@@ -10,6 +10,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { completeJson, ModelError } from "@/lib/assistant/model";
 import { copy } from "@/modules/custom/messages";
+import { isCustom } from "@/modules/custom/definition";
 import { writeRecords } from "@/lib/assistant/records";
 import { report } from "@/lib/assistant/report";
 import { buildMessages } from "@/lib/assistant/prompt";
@@ -93,7 +94,7 @@ async function storeRecords(
   records: readonly Operation[],
   today: string,
   lang: (typeof locales)[number],
-): Promise<{ changes: Change[]; rejected: Rejection[]; failed: number }> {
+): Promise<{ changes: Change[]; rejected: Rejection[]; failed: number; keptPeak?: boolean }> {
   if (records.length === 0) return { changes: [], rejected: [], failed: 0 };
   // Every date a weekday can mean here: the week on screen, the day before it and the day after.
   const week = weekDates(today);
@@ -191,7 +192,16 @@ export async function POST(request: NextRequest) {
 
   let applied = applyPlan(current.doc, operations, { lang });
   if (applied.changes.length === 0) {
-    const noted = await storeRecords(db, user.id, current.doc, records, today, lang);
+    const aborted =
+      applied.rejected.some((r) => r.reason !== "noop") &&
+      operations.some((o) => isCustom(o.op.split(".")[0]!));
+    const noted = await storeRecords(db, user.id, current.doc, aborted ? [] : records, today, lang);
+    const kept =
+      noted.keptPeak &&
+      !noted.changes.length &&
+      !applied.rejected.length &&
+      !dropped &&
+      noted.rejected.every((r) => r.reason === "noop");
     const done = noted.changes.length > 0;
     if (!done && noted.failed > 0) {
       // Nothing was stored at all: that is an error, not an answer with nothing to change.
@@ -206,13 +216,15 @@ export async function POST(request: NextRequest) {
       changes: noted.changes,
       rejected: [...applied.rejected, ...noted.rejected],
       dropped,
-      reply,
-      heading:
-        parsed.invalidCreation || operations[0]?.op === "modules.create"
+      reply: noted.keptPeak ? copy[lang].retained : reply,
+      heading: kept
+        ? copy[lang].peak
+        : parsed.invalidCreation || operations[0]?.op === "modules.create"
           ? copy[lang].invalid
           : undefined,
-      explanation:
-        parsed.invalidCreation || operations[0]?.op === "modules.create"
+      explanation: kept
+        ? copy[lang].retained
+        : parsed.invalidCreation || operations[0]?.op === "modules.create"
           ? refusal(lang, applied.rejected[0]?.reason)
           : undefined,
       recorded: noted.changes.length,
@@ -260,7 +272,7 @@ export async function POST(request: NextRequest) {
     changes: [...applied.changes, ...noted.changes],
     rejected: [...applied.rejected, ...noted.rejected],
     dropped,
-    reply,
+    reply: noted.keptPeak ? copy[lang].retained : reply,
     recorded: noted.changes.length,
   });
 }

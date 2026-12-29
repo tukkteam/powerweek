@@ -1,14 +1,24 @@
 "use client";
 
 import { sameText, MAX_NAME, compact, type Operation } from "@tukkteam/modules";
-import { DAY_KEYS, isDayKey } from "@tukkteam/modules/week";
+import { DAY_KEYS, isDayKey, type DayKey } from "@tukkteam/modules/week";
 import { useState } from "react";
 import { EditorDialog, Field, fieldClass, type FormReader } from "@/components/app/editor-dialog";
 import { useLocale } from "@/components/i18n/locale-provider";
-import { MAX_VALUE, kinds, sources, metrics, type Item, type State } from "./definition";
+import {
+  belongsTo,
+  canOwn,
+  fieldName,
+  MAX_VALUE,
+  kinds,
+  sources,
+  metrics,
+  type Item,
+  type State,
+} from "./definition";
 import type { Port } from "./links";
 import { copy, type Messages } from "./messages";
-import type { Measured, Value } from "./program";
+import { series, type Measured, type Value } from "./program";
 
 type Dispatch = (ops: Operation[]) => Promise<boolean>;
 const decimal = {
@@ -32,6 +42,8 @@ function itemFrom(form: FormReader) {
   const days = form.all("days").filter(isDayKey);
   return compact({
     kind: form.text("kind"),
+    propertyOf: form.orUndefined("propertyOf"),
+    capture: form.orUndefined("capture"),
     priority: number(form, "priority"),
     from: form.text("origin")
       ? compact({
@@ -76,7 +88,7 @@ function LinkFields({
   const t = copy[lang];
   const initial = item?.from?.module === port.id ? item.from : undefined;
   const [picked, pick] = useState(initial?.item ?? "");
-  const fields = port.fields.filter((f) => !picked || f.id === picked);
+  const fields = port.fields.filter((f) => (picked ? f.id === picked : !f.propertyOf));
   const counters = fields.some((f) => f.kind === "counter");
   const choices = [...new Set(fields.flatMap((f) => f.options ?? []))];
   const [mode, setMode] = useState<string>(initial ? (initial.mode ?? "gate") : "each");
@@ -170,17 +182,19 @@ function LinkFields({
 
 function Fields({
   ports,
-  preset,
   item,
   period,
   linked,
   when,
   titles = [],
   parents = [],
+  owners,
+  defaultOwner,
 }: {
   ports: Port[];
-  preset?: string;
   parents?: Item[];
+  owners: Item[];
+  defaultOwner?: string;
   item?: Item;
   period: string;
   linked: boolean;
@@ -189,14 +203,38 @@ function Fields({
 }) {
   const { lang, dict } = useLocale();
   const t = copy[lang];
+  const [owner, setOwner] = useState(
+    owners.find((o) => item && belongsTo(item, o))?.title ?? defaultOwner ?? "",
+  );
   const [after, setAfter] = useState(item?.after ?? "");
   const [origin, connect] = useState(item?.from?.module ?? "");
-  const port = ports.find((p) => p.id === (preset ?? origin));
+  const port = ports.find((p) => p.id === origin);
   const [match, setMatch] = useState(item?.when ?? when ?? "");
   const options = parents.find((p) => sameText(p.title, after))?.options;
-  const [kind, pick] = useState<string>(item?.kind ?? "check");
+  const [kind, pick] = useState<string>(item?.kind ?? (defaultOwner ? "counter" : "check"));
   return (
     <>
+      {owners.length > 0 && (
+        <Field label={t.owner}>
+          <select
+            className={fieldClass}
+            name="propertyOf"
+            value={owner}
+            onChange={(e) => {
+              const next = e.currentTarget.value;
+              if (next && !owner && !item) pick("counter");
+              setOwner(next);
+            }}
+          >
+            <option value="">{t.standalone}</option>
+            {owners.map((o) => (
+              <option key={o.id} value={o.title}>
+                {o.title}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
       <Field label={t.title}>
         <input
           className={fieldClass}
@@ -216,14 +254,22 @@ function Fields({
           >
             {kinds.map((k) => (
               <option key={k} value={k}>
-                {t[k]}
+                {owner && k === "counter" ? t.measure : t[k]}
               </option>
             ))}
           </select>
         </Field>
-        <Field label={t.group}>
-          <input className={fieldClass} name="group" maxLength={36} defaultValue={item?.group} />
-        </Field>
+        {owner ? (
+          kind === "counter" && (
+            <Field label={t.unit}>
+              <input className={fieldClass} name="unit" maxLength={16} defaultValue={item?.unit} />
+            </Field>
+          )
+        ) : (
+          <Field label={t.group}>
+            <input className={fieldClass} name="group" maxLength={36} defaultValue={item?.group} />
+          </Field>
+        )}
       </div>
       {kind === "choice" && (
         <Field label={t.options}>
@@ -246,121 +292,142 @@ function Fields({
           />
         </Field>
       )}
-      {(kind === "counter" || kind === "check") && (
-        <div key={kind} className="grid grid-cols-2 gap-3">
-          <Field label={kind === "counter" ? t.target : t.amount}>
+      {owner && kind === "counter" && (
+        <Field label={t.capture}>
+          <select className={fieldClass} name="capture" defaultValue={item?.capture ?? ""}>
+            <option value="">{t.last}</option>
+            <option value="max">{t.peak}</option>
+          </select>
+        </Field>
+      )}
+      {!owner && (
+        <>
+          {(kind === "counter" || kind === "check") && (
+            <div key={kind} className="grid grid-cols-2 gap-3">
+              <Field label={kind === "counter" ? t.target : t.amount}>
+                <input
+                  {...decimal}
+                  name={kind === "counter" ? "target" : "amount"}
+                  defaultValue={kind === "counter" ? item?.target : item?.amount}
+                />
+              </Field>
+              <Field label={t.unit}>
+                <input
+                  className={fieldClass}
+                  maxLength={16}
+                  name="unit"
+                  defaultValue={item?.unit}
+                />
+              </Field>
+            </div>
+          )}
+          {!after && !when && (
+            <Field label={t.source}>
+              <select
+                className={fieldClass}
+                value={origin}
+                onChange={(e) => connect(e.target.value)}
+              >
+                <option value="">{t.none}</option>
+                {origin && !port && <option value={origin}>{t.broken}</option>}
+                {ports.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name[lang]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          {port && <LinkFields key={port.id} port={port} item={item} period={period} kind={kind} />}
+          {!port && parents.length > 0 && (
+            <Field label={t.after}>
+              <select
+                className={fieldClass}
+                name="after"
+                value={after}
+                onChange={(e) => setAfter(e.target.value)}
+              >
+                <option value="">{t.always}</option>
+                {parents.map((p) => (
+                  <option key={p.id} value={p.title}>
+                    {p.title}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          {options && (
+            <Field label={t.equals}>
+              <select
+                className={fieldClass}
+                key={after}
+                name="equals"
+                defaultValue={item?.equals ?? ""}
+              >
+                <option value="">{t.none}</option>
+                {options.map((o) => (
+                  <option key={o}>{o}</option>
+                ))}
+              </select>
+            </Field>
+          )}
+          {linked && !port && !after && (
+            <Field label={t.when} hint={t.sourceHint}>
+              <input
+                className={fieldClass}
+                name="when"
+                list="pw-titles"
+                maxLength={140}
+                placeholder={t.always}
+                value={match}
+                onChange={(e) => setMatch(e.target.value)}
+              />
+              <datalist id="pw-titles">
+                {titles.map((v) => (
+                  <option key={v} value={v} />
+                ))}
+              </datalist>
+            </Field>
+          )}
+          {period === "day" && (
+            <Field label={t.time}>
+              <input type="time" className={fieldClass} name="time" defaultValue={item?.time} />
+            </Field>
+          )}
+          {(period === "day" || (linked && !port && !after && match.trim().length > 0)) && (
+            <fieldset>
+              <legend className="type-label mb-2 text-ink-muted">{t.days}</legend>
+              <div className="grid grid-cols-7 gap-1">
+                {DAY_KEYS.map((day) => (
+                  <label
+                    key={day}
+                    className="relative flex h-11 cursor-pointer items-center justify-center rounded-xl border border-line text-sm has-checked:bg-ink has-checked:text-bg has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus"
+                  >
+                    <input
+                      className="sr-only"
+                      type="checkbox"
+                      name="days"
+                      value={day}
+                      defaultChecked={item?.days?.includes(day) ?? true}
+                    />
+                    {dict.days.short[day]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          <Field label={t.priority}>
             <input
-              {...decimal}
-              name={kind === "counter" ? "target" : "amount"}
-              defaultValue={kind === "counter" ? item?.target : item?.amount}
+              type="number"
+              className={fieldClass}
+              name="priority"
+              min={1}
+              max={5}
+              defaultValue={item?.priority}
             />
           </Field>
-          <Field label={t.unit}>
-            <input className={fieldClass} maxLength={16} name="unit" defaultValue={item?.unit} />
-          </Field>
-        </div>
+        </>
       )}
-      {preset === undefined && !after && !when && (
-        <Field label={t.source}>
-          <select className={fieldClass} value={origin} onChange={(e) => connect(e.target.value)}>
-            <option value="">{t.none}</option>
-            {origin && !port && <option value={origin}>{t.broken}</option>}
-            {ports.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name[lang]}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-      {port && <LinkFields key={port.id} port={port} item={item} period={period} kind={kind} />}
-      {!port && parents.length > 0 && (
-        <Field label={t.after}>
-          <select
-            className={fieldClass}
-            name="after"
-            value={after}
-            onChange={(e) => setAfter(e.target.value)}
-          >
-            <option value="">{t.always}</option>
-            {parents.map((p) => (
-              <option key={p.id} value={p.title}>
-                {p.title}
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-      {options && (
-        <Field label={t.equals}>
-          <select
-            className={fieldClass}
-            key={after}
-            name="equals"
-            defaultValue={item?.equals ?? ""}
-          >
-            <option value="">{t.none}</option>
-            {options.map((o) => (
-              <option key={o}>{o}</option>
-            ))}
-          </select>
-        </Field>
-      )}
-      {linked && !port && !after && (
-        <Field label={t.when} hint={t.sourceHint}>
-          <input
-            className={fieldClass}
-            name="when"
-            list="pw-titles"
-            maxLength={140}
-            placeholder={t.always}
-            value={match}
-            onChange={(e) => setMatch(e.target.value)}
-          />
-          <datalist id="pw-titles">
-            {titles.map((v) => (
-              <option key={v} value={v} />
-            ))}
-          </datalist>
-        </Field>
-      )}
-      {period === "day" && (
-        <Field label={t.time}>
-          <input type="time" className={fieldClass} name="time" defaultValue={item?.time} />
-        </Field>
-      )}
-      {(period === "day" || (linked && !port && !after && match.trim().length > 0)) && (
-        <fieldset>
-          <legend className="type-label mb-2 text-ink-muted">{t.days}</legend>
-          <div className="grid grid-cols-7 gap-1">
-            {DAY_KEYS.map((day) => (
-              <label
-                key={day}
-                className="relative flex h-11 cursor-pointer items-center justify-center rounded-xl border border-line text-sm has-checked:bg-ink has-checked:text-bg has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus"
-              >
-                <input
-                  className="sr-only"
-                  type="checkbox"
-                  name="days"
-                  value={day}
-                  defaultChecked={item?.days?.includes(day) ?? true}
-                />
-                {dict.days.short[day]}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      )}
-      <Field label={t.priority}>
-        <input
-          type="number"
-          className={fieldClass}
-          name="priority"
-          min={1}
-          max={5}
-          defaultValue={item?.priority}
-        />
-      </Field>
       <Field label={t.detail}>
         <input className={fieldClass} name="detail" maxLength={160} defaultValue={item?.detail} />
       </Field>
@@ -375,21 +442,18 @@ function Fields({
 }
 
 export function Builder({
-  ports,
   close,
   dispatch,
   taken,
 }: {
   close: () => void;
   dispatch: Dispatch;
-  ports: Port[];
   taken: (s: string) => boolean;
 }) {
   const { lang } = useLocale();
   const t = copy[lang];
   const [period, setPeriod] = useState("day");
   const [source, setSource] = useState("");
-  const legacy = source.startsWith("title:") ? source.slice(6) : undefined;
   return (
     <EditorDialog
       open
@@ -400,19 +464,18 @@ export function Builder({
       onSubmit={(form) => {
         const name = form.text("name");
         return {
-          op: "modules.create",
+          op: "modules.start",
           definition: compact({
             name: { es: name, en: name },
             period,
-            source: legacy,
+            source: source || undefined,
             tone: "teal",
             icon: "list-checks",
-            items: [itemFrom(form)],
+            items: [],
           }),
         };
       }}
     >
-      <p className="type-body text-ink-muted">{t.builder}</p>
       <Field label={t.name}>
         <input
           className={fieldClass}
@@ -424,40 +487,42 @@ export function Builder({
           }
         />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label={t.period}>
-          <select className={fieldClass} value={period} onChange={(e) => setPeriod(e.target.value)}>
-            <option value="day">{t.day}</option>
-            <option value="week">{t.week}</option>
-          </select>
-        </Field>
-        <Field label={t.source}>
-          <select className={fieldClass} value={source} onChange={(e) => setSource(e.target.value)}>
-            <option value="">{t.none}</option>
-            <optgroup label={t.typed}>
-              {ports.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name[lang]}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label={t.byTitle}>
+      <Field label={t.period}>
+        <select className={fieldClass} value={period} onChange={(e) => setPeriod(e.target.value)}>
+          <option value="day">{t.day}</option>
+          <option value="week">{t.week}</option>
+        </select>
+      </Field>
+      <details className="rounded-2xl border border-line px-3">
+        <summary className="cursor-pointer py-3 text-sm font-medium">
+          {t.mapping}
+          {source && " · " + t[source as (typeof sources)[number]]}
+        </summary>
+        <div className="flex flex-col gap-3 pb-3">
+          <Field label={t.source}>
+            <select
+              className={fieldClass}
+              value={source}
+              onChange={(e) => setSource(e.target.value)}
+            >
+              <option value="">{t.none}</option>
               {sources.map((s) => (
-                <option key={s} value={"title:" + s}>
+                <option key={s} value={s}>
                   {t[s]}
                 </option>
               ))}
-            </optgroup>
-          </select>
-        </Field>
-      </div>
-      <h3 className="type-heading border-t border-line pt-4">{t.start}</h3>
-      <Fields ports={ports} preset={source} period={period} linked={!!legacy} />
+            </select>
+          </Field>
+          <p className="type-caption text-ink-muted">{t.mappingHint}</p>
+        </div>
+      </details>
+      <p className="type-body rounded-2xl border border-line bg-surface p-4 text-ink">{t.start}</p>
     </EditorDialog>
   );
 }
 
 export function ItemEditor({
+  owner,
   data,
   t,
   item,
@@ -467,32 +532,45 @@ export function ItemEditor({
 }: {
   data: State;
   t: Messages;
+  owner?: string;
   item?: Item;
   when?: string;
   close: () => void;
   dispatch: Dispatch;
 }) {
+  const hasFields = item && data.items.some((i) => belongsTo(i, item));
   const parents = data.items
     .slice(0, item ? data.items.indexOf(item) : undefined)
     .filter(
       (p) =>
+        !p.propertyOf &&
         p.from?.mode !== "each" &&
-        data.items.filter((i) => sameText(p.title, i.title)).length === 1,
+        data.items.filter((i) => !i.propertyOf && sameText(p.title, i.title)).length === 1,
     );
-  const dependent = item && data.items.some((i) => i.after && sameText(i.after, item.title));
+  const dependent =
+    item && !item.propertyOf && data.items.some((i) => i.after && sameText(i.after, item.title));
   return (
     <EditorDialog
       open
       formKey={item?.id ?? "add"}
-      title={item ? t.edit : t.add}
+      title={item ? (item.propertyOf ? t.editProperty : t.edit) : owner ? t.addProperty : t.add}
       onClose={close}
       dispatch={dispatch}
-      onDelete={item && !dependent ? () => ({ op: t.id + ".remove", id: item.id }) : undefined}
+      onDelete={
+        item && !dependent && !hasFields ? () => ({ op: t.id + ".remove", id: item.id }) : undefined
+      }
       onSubmit={(form) => compact({ op: t.id + ".put", id: item?.id, item: itemFrom(form) })}
     >
+      {hasFields && <p className="type-caption text-ink-muted">{t.keepOwner}</p>}
       {dependent && <p className="type-caption text-ink-muted">{t.depends}</p>}
       <Fields
         ports={t.feed().links?.ports ?? []}
+        defaultOwner={owner}
+        owners={
+          hasFields || when || dependent
+            ? []
+            : data.items.filter((i) => i !== item && canOwn(i, data.items))
+        }
         parents={parents}
         item={item}
         period={data.period}
@@ -504,23 +582,88 @@ export function ItemEditor({
   );
 }
 
+function History({
+  today,
+  row,
+  period,
+  t,
+  day,
+}: {
+  row: Measured;
+  period: State["period"];
+  t: Messages;
+  day: DayKey;
+  today: DayKey;
+}) {
+  const { dict } = useLocale();
+  const values = series(row, period, day, t.feed());
+  const samples = values.flatMap((v, i) =>
+    v === null ? [] : [{ value: v, ago: values.length - i - 1 }],
+  );
+  if (!samples.length) return <p className="type-caption text-ink-muted">{t.noHistory}</p>;
+  const peak = Math.max(...samples.map((s) => s.value));
+  const when = (ago: number) => {
+    if (period === "week") return t.weeklyAgo(ago);
+    const index = DAY_KEYS.indexOf(day) - ago;
+    const age = DAY_KEYS.indexOf(today) - index;
+    return age < 0 ? dict.days.long[DAY_KEYS[index]!] : t.recency(age);
+  };
+  return (
+    <section className="rounded-2xl border border-line bg-surface p-4" aria-label={t.history}>
+      <div className="flex flex-wrap justify-between gap-2 text-sm">
+        <span className="text-ink-muted">{period === "week" ? t.lastWeeks : t.lastDays}</span>
+        <strong className="text-tone tabular-nums">
+          {t.best} {peak} {row.unit}
+        </strong>
+      </div>
+      <div className="my-3 flex h-16 items-end gap-1" aria-hidden="true">
+        {values.map((n, i) => (
+          <span
+            key={i}
+            className={"flex-1 rounded-t-md " + (n === null ? "bg-line" : "bg-tone")}
+            style={{ height: n === null ? "2px" : Math.max(6, (100 * n) / (peak || 1)) + "%" }}
+          />
+        ))}
+      </div>
+      <ol className="flex max-h-32 flex-col gap-1 overflow-y-auto text-sm">
+        {samples.reverse().map((s) => (
+          <li key={s.ago} className="flex justify-between gap-2">
+            <span className="text-ink-muted">{when(s.ago)}</span>
+            <span className="font-bold tabular-nums">
+              {s.value} {row.unit}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 export function LogEditor({
+  today,
+  period,
+  day,
   row,
   t,
   close,
   save,
 }: {
+  period: State["period"];
+  day: DayKey;
+  today: DayKey;
   row: Measured;
   t: Messages;
   close: () => void;
   save: (v: Value) => void;
 }) {
   const value = String(row.value ?? "");
+  const [correct, setCorrect] = useState(false);
+  const max = row.capture === "max" && typeof row.value === "number" ? row.value : undefined;
   return (
     <EditorDialog
       open
       formKey={row.id}
-      title={row.title}
+      title={fieldName(row)}
       onClose={close}
       dispatch={async ([op]) => {
         save(op!.value as Value);
@@ -534,7 +677,23 @@ export function LogEditor({
       })}
     >
       {row.detail && <p className="type-body text-ink-muted">{row.detail}</p>}
-      <Field label={row.unit ?? t[row.kind]}>
+      {max !== undefined && (
+        <>
+          <p className="type-caption text-ink-muted">{t.keepMax}</p>
+          <label className="flex items-center gap-2 min-h-11">
+            <input
+              type="checkbox"
+              className="size-5"
+              checked={correct}
+              onChange={(e) => setCorrect(e.target.checked)}
+            />
+            {t.correction}
+          </label>
+        </>
+      )}
+      <Field
+        label={row.unit ?? (row.propertyOf && row.kind === "counter" ? t.measure : t[row.kind])}
+      >
         {row.kind === "choice" ? (
           <select className={fieldClass} name="value" required defaultValue={value}>
             <option value="">{t.choose}</option>
@@ -543,11 +702,20 @@ export function LogEditor({
             ))}
           </select>
         ) : row.kind === "counter" ? (
-          <input {...decimal} name="value" min={0} defaultValue={value} required />
+          <input
+            {...decimal}
+            name="value"
+            min={correct ? 0 : (max ?? 0)}
+            defaultValue={value}
+            required
+          />
         ) : (
           <textarea className={area} name="value" maxLength={400} defaultValue={value} required />
         )}
       </Field>
+      {row.propertyOf && row.kind === "counter" && (
+        <History today={today} row={row} period={period} day={day} t={t} />
+      )}
     </EditorDialog>
   );
 }

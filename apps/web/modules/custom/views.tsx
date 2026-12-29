@@ -21,14 +21,23 @@ import { useLocale } from "@/components/i18n/locale-provider";
 import { buzz } from "@/lib/haptics";
 import { useJustDone } from "@/lib/use-just-done";
 import type { CardProps, ModuleViews, ViewProps } from "../host";
-import { MAX_ITEMS, type Item, type State } from "./definition";
+import { belongsTo, canOwn, fieldName, MAX_ITEMS, type Item, type State } from "./definition";
 import { ItemEditor, LogEditor, MetricEditor } from "./editors";
 import type { Messages } from "./messages";
-import { complete, measure, next, recordDay, type Measured, type Value } from "./program";
+import {
+  complete,
+  measure,
+  next,
+  recordDay,
+  propertyValue,
+  series,
+  type Measured,
+  type Value,
+} from "./program";
 
 type Props = ViewProps<State, Messages>;
 type Editor =
-  | { type: "edit"; item?: Item; when?: string }
+  | { type: "edit"; item?: Item; when?: string; owner?: string }
   | { type: "log"; row: Measured }
   | { type: "metric" };
 const densities = [
@@ -47,7 +56,89 @@ const amount = (r: Measured) =>
       : "";
 const quantity = (r: Measured) => [amount(r), r.unit].filter(Boolean).join(" ");
 const line = (r: Measured) =>
-  [r.title, quantity(r), typeof r.value === "string" ? r.value : ""].filter(Boolean).join(" · ");
+  [
+    r.title,
+    quantity(r),
+    typeof r.value === "string" ? r.value : "",
+    ...r.properties.map((p) => p.title + " " + propertyValue(p)),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+function PropertyValue({
+  field,
+  t,
+  edit,
+  save,
+  full,
+  history,
+}: {
+  field: Measured;
+  t: Messages;
+  edit: (editor: Editor) => void;
+  save: (v: Value) => void;
+  full: boolean;
+  history: number[];
+}) {
+  const { dict } = useLocale();
+  const isCheck = field.kind === "check";
+  const label = fieldName(field);
+  const title = field.title;
+  const previous = history.at(-1);
+  const delta =
+    typeof field.value === "number" && previous !== undefined
+      ? Math.round((field.value - previous) * 1000) / 1000
+      : 0;
+  return (
+    <div className="@container flex min-w-0 items-center gap-1">
+      <button
+        type="button"
+        className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl bg-tone/[0.07] px-3 text-left hover:bg-tone/15 @max-[13rem]:flex-col @max-[13rem]:justify-center @max-[13rem]:gap-0 @max-[13rem]:px-1.5"
+        aria-label={t.record + " · " + label}
+        aria-description={[propertyValue(field), delta ? t.changeBy(delta) : ""]
+          .filter(Boolean)
+          .join(" · ")}
+        aria-pressed={isCheck ? field.done : undefined}
+        onClick={() =>
+          isCheck ? save(field.done ? null : true) : edit({ type: "log", row: field })
+        }
+      >
+        <span className="max-w-full truncate text-sm font-medium @max-[13rem]:text-xs">
+          {title}
+        </span>
+        {delta !== 0 && (
+          <span
+            title={t.changeBy(delta)}
+            className="type-caption shrink-0 text-ink-muted tabular-nums @max-[18rem]:hidden"
+          >
+            {delta > 0 ? "+" : ""}
+            {delta}
+          </span>
+        )}
+        <span className="ml-auto max-w-[55%] truncate font-bold text-tone tabular-nums @max-[13rem]:ml-0 @max-[13rem]:max-w-full @max-[13rem]:text-sm">
+          {propertyValue(field)}
+        </span>
+        {!isCheck && (
+          <ChevronRight
+            className="shrink-0 text-ink-muted @max-[13rem]:hidden"
+            size={14}
+            aria-hidden
+          />
+        )}
+      </button>
+      {full && (
+        <button
+          type="button"
+          aria-label={dict.app.editItem(label)}
+          className={iconButton}
+          onClick={() => edit({ type: "edit", item: field.parts[0] })}
+        >
+          <Pencil size={16} />
+        </button>
+      )}
+    </div>
+  );
+}
 
 function ItemRow({
   row: r,
@@ -66,6 +157,7 @@ function ItemRow({
 }) {
   const { dict } = useLocale();
   const justDone = useJustDone(r.done);
+  const full = !useRoom().bounded;
   const check = r.kind === "check";
   const counter = r.kind === "counter";
   const log = () => edit({ type: "log", row: r });
@@ -126,13 +218,19 @@ function ItemRow({
         <span className="min-w-0 flex-1">
           <span
             className={
-              "block truncate font-semibold " +
+              (full
+                ? "block [overflow-wrap:anywhere] "
+                : r.properties.length
+                  ? "line-clamp-2 leading-5 [overflow-wrap:anywhere] "
+                  : "block truncate ") +
+              "font-semibold " +
               (r.done && check ? "text-ink-muted line-through" : "text-ink")
             }
           >
             {r.title}
           </span>
-          {inline || (rich && info) || r.suggested || r.group || r.time || r.from || r.priority ? (
+          {(full || !r.properties.length || rich) &&
+          (inline || (rich && info) || r.suggested || r.group || r.time || r.from || r.priority) ? (
             <span className="type-caption block truncate text-ink-muted">{inline || info}</span>
           ) : null}
           {counter && r.target && rich ? (
@@ -304,6 +402,7 @@ function Card(props: CardProps<State, Messages>) {
     records.set(recordDay(data, day), row.key, value);
   };
   const canAdd = data.items.length < MAX_ITEMS;
+  const roots = data.items.filter((i) => !i.propertyOf);
   const expanded = !room.bounded;
   const tracker =
     room.bounded &&
@@ -315,7 +414,8 @@ function Card(props: CardProps<State, Messages>) {
     rows[0]?.kind === "counter"
       ? rows[0]
       : undefined;
-  const highlights = !tracker && (expanded || (room.height >= 230 && room.width >= 230));
+  const highlights =
+    data.items.length > 0 && !tracker && (expanded || (room.height >= 230 && room.width >= 230));
   const status = [
     data.source ? t[data.source] : "",
     ...new Set(data.items.map((i) => t.origin(i.from?.module)).filter(Boolean)),
@@ -325,22 +425,64 @@ function Card(props: CardProps<State, Messages>) {
   ]
     .filter(Boolean)
     .join(" · ");
-  const render = (r: Measured, density: string) => (
-    <ItemRow
-      row={r}
-      t={t}
-      edit={set}
-      save={(v) => save(r, v)}
-      rich={density === "rich"}
-      small={density === "dense" || (expanded && room.width < 340)}
-    />
-  );
+  const render = (r: Measured, density: string) => {
+    const row = (
+      <ItemRow
+        row={r}
+        t={t}
+        edit={set}
+        save={(v) => save(r, v)}
+        rich={density === "rich"}
+        small={density === "dense" || (expanded && room.width < 340)}
+      />
+    );
+    if (!r.properties.length) return row;
+    return (
+      <div className="flex h-full flex-col justify-center">
+        <div>{row}</div>
+        <div className={"flex min-w-0 gap-1 " + (expanded ? "flex-col" : "items-center")}>
+          {(expanded ? r.properties : r.properties.slice(0, 1)).map((field) => (
+            <div className={expanded ? "" : "min-w-0 flex-1"} key={field.key}>
+              <PropertyValue
+                field={field}
+                t={t}
+                edit={set}
+                save={(v) => save(field, v)}
+                full={expanded}
+                history={
+                  field.kind === "counter"
+                    ? series(field, data.period, day, t.feed())
+                        .slice(0, -1)
+                        .filter((n) => n !== null)
+                    : []
+                }
+              />
+            </div>
+          ))}
+          {!expanded && r.properties.length > 1 && (
+            <button
+              type="button"
+              className={iconButton}
+              onClick={full.open}
+              aria-label={t.properties + " · " + r.title}
+            >
+              +{r.properties.length - 1}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
   return (
     <>
       <ModuleCard
         title={t.name}
-        meta={!tracker && !highlights && room.width >= 230 && score.length < 10 ? score : undefined}
-        addLabel={canAdd ? dict.app.addTo(t.name) : undefined}
+        meta={
+          data.items.length > 0 && !tracker && !highlights && room.width >= 230 && score.length < 10
+            ? score
+            : undefined
+        }
+        addLabel={canAdd && data.items.length ? dict.app.addTo(t.name) : undefined}
         onAdd={() => set({ type: "edit" })}
         settingsLabel={t.total}
         onSettings={() => set({ type: "metric" })}
@@ -410,7 +552,16 @@ function Card(props: CardProps<State, Messages>) {
         {data.source === "meals" && rows.some((r) => r.suggested) && expanded && (
           <p className="type-caption my-2 text-ink-muted">{t.review}</p>
         )}
-        {tracker ? (
+        {!data.items.length ? (
+          <button
+            type="button"
+            className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-2xl border border-dashed border-line-strong px-2 text-sm font-bold text-tone hover:bg-tone/10"
+            onClick={() => set({ type: "edit" })}
+          >
+            <Plus size={18} aria-hidden="true" />
+            {t.startItem}
+          </button>
+        ) : tracker ? (
           <Tracker
             props={props}
             row={tracker}
@@ -450,30 +601,60 @@ function Card(props: CardProps<State, Messages>) {
             <details className="mt-3 border-t border-line">
               <summary className="type-label flex min-h-11 cursor-pointer items-center gap-2 text-ink-muted">
                 <ListFilter size={16} />
-                {t.all} · {data.items.length}
+                {t.all} · {roots.length}
               </summary>
-              {data.items.map((item) => (
-                <button
-                  type="button"
-                  key={item.id}
-                  className="flex min-h-11 w-full items-center justify-between gap-2 text-left"
-                  onClick={() => set({ type: "edit", item })}
-                >
-                  <span className="min-w-0 [overflow-wrap:anywhere]">
-                    {[
-                      item.group,
-                      item.title,
-                      item.when,
-                      t.origin(item.from?.module),
-                      item.after && t.after + " " + item.after,
-                      item.equals,
-                      item.detail,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                  <Pencil size={15} className="shrink-0 text-ink-muted" />
-                </button>
+              {roots.map((item) => (
+                <div className="border-t border-line py-1" key={item.id}>
+                  <button
+                    type="button"
+                    className="flex min-h-11 w-full items-center justify-between gap-2 text-left font-semibold"
+                    onClick={() => set({ type: "edit", item })}
+                  >
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                      {[
+                        item.group,
+                        item.title,
+                        item.when,
+                        t.origin(item.from?.module),
+                        item.after && t.after + " " + item.after,
+                        item.equals,
+                        item.detail,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                    <Pencil size={15} className="shrink-0 text-ink-muted" />
+                  </button>
+                  {data.items
+                    .filter((field) => belongsTo(field, item))
+                    .map((field) => (
+                      <button
+                        type="button"
+                        key={field.id}
+                        aria-label={t.editProperty + " · " + fieldName(field)}
+                        className="flex min-h-11 w-full items-center justify-between gap-2 pl-4 text-left text-sm"
+                        onClick={() => set({ type: "edit", item: field })}
+                      >
+                        <span className="min-w-0 [overflow-wrap:anywhere]">
+                          {[field.title, field.capture ? t.peak : undefined, field.unit]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                        <Pencil size={15} className="shrink-0 text-ink-muted" />
+                      </button>
+                    ))}
+                  {canAdd && canOwn(item, data.items) && (
+                    <button
+                      type="button"
+                      onClick={() => set({ type: "edit", owner: item.title })}
+                      aria-label={t.addProperty + " · " + item.title}
+                      className="flex min-h-11 items-center gap-2 pl-4 text-sm font-semibold text-tone"
+                    >
+                      <Plus size={16} aria-hidden />
+                      {t.addProperty}
+                    </button>
+                  )}
+                </div>
               ))}
             </details>
           </>
@@ -481,6 +662,11 @@ function Card(props: CardProps<State, Messages>) {
           <FitList
             items={rows}
             densities={densities}
+            heightOf={
+              rows.some((r) => r.properties.length)
+                ? (r, d) => d.row + (r.properties.length ? 48 : 0)
+                : undefined
+            }
             label={t.name}
             keyOf={(r) => r.key}
             row={render}
@@ -496,13 +682,22 @@ function Card(props: CardProps<State, Messages>) {
           data={data}
           t={t}
           dispatch={dispatch}
+          owner={editor.owner}
           item={editor.item}
           when={editor.when}
           close={close}
         />
       )}
       {editor?.type === "log" && (
-        <LogEditor row={editor.row} t={t} close={close} save={(v) => save(editor.row, v)} />
+        <LogEditor
+          today={props.today}
+          day={day}
+          period={data.period}
+          row={editor.row}
+          t={t}
+          close={close}
+          save={(v) => save(editor.row, v)}
+        />
       )}
       {editor?.type === "metric" && (
         <MetricEditor data={data} t={t} dispatch={dispatch} close={close} />

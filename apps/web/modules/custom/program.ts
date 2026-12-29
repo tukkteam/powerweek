@@ -2,11 +2,16 @@ import { sameText, type Json } from "@tukkteam/modules";
 import type { DayKey } from "@tukkteam/modules/week";
 import { z } from "zod";
 import { linkedRows, type Connections } from "./links";
-import { MAX_ITEMS, MAX_VALUE, type Item, type State } from "./definition";
+import { belongsTo, MAX_ITEMS, MAX_VALUE, type Item, type State } from "./definition";
 
 /** The only information allowed across the boundary. One selected title per occurrence. */
 export type Occurrence = { day: DayKey; title: string };
-export type Feed = { events: Occurrence[]; pending: DayKey[]; links?: Connections };
+export type Feed = {
+  events: Occurrence[];
+  pending: DayKey[];
+  links?: Connections;
+  past?: (day: DayKey, key: string, daysAgo: number) => Json | undefined;
+};
 export const emptyFeed: Feed = { events: [], pending: [] };
 export type Row = Item & {
   key: string;
@@ -57,6 +62,7 @@ export function project(
   let broken = false;
   let overflow = false;
   for (const item of data.items) {
+    if (item.propertyOf) continue;
     if (!weekly && item.days && !item.days.includes(day)) continue;
     if (item.from) {
       const result = linkedRows(item, day, weekly, feed);
@@ -64,7 +70,7 @@ export function project(
       const metric = data.metric;
       const row = result.rows[0];
       if (
-        data.items.length === 1 &&
+        data.items.filter((i) => !i.propertyOf).length === 1 &&
         row?.total !== undefined &&
         row.target === undefined &&
         metric?.op === "sum" &&
@@ -171,8 +177,10 @@ export function answerFor(row: Row, raw: Json | undefined): Value {
 export function next(
   item: Item,
   before: Value,
-  input: { value?: Value; add?: number },
+  input: { value?: Value; add?: number; correct?: boolean },
 ): Value | undefined {
+  if (input.correct && (!item.capture || typeof input.value !== "number")) return undefined;
+  if (item.propertyOf && input.add !== undefined) return undefined;
   if (input.add !== undefined) {
     if (item.kind !== "counter" || input.value !== undefined) return undefined;
     const value = round(Number(before) + input.add);
@@ -180,14 +188,53 @@ export function next(
   }
   if (input.value === null || (input.value === false && item.kind === "check")) return null;
   if (input.value === undefined) return item.kind === "check" ? true : undefined;
-  return read(item, input.value) ?? undefined;
+  const value = read(item, input.value);
+  if (
+    item.capture === "max" &&
+    !input.correct &&
+    typeof value === "number" &&
+    typeof before === "number"
+  )
+    return Math.max(value, before);
+  return value ?? undefined;
 }
 export function complete(item: Item, value: Value) {
   return typeof value === "number" && item.target !== undefined
     ? value >= item.target
     : value !== null;
 }
-export type Measured = Row & { value: Value; done: boolean };
+export type Measured = Row & { value: Value; done: boolean; properties: Measured[] };
+
+export function propertyValue(r: Measured) {
+  return [r.value === null ? "—" : r.value === true ? "✓" : String(r.value), r.unit]
+    .filter(Boolean)
+    .join(" ");
+}
+
+const propertyRow = (item: Item): Row => ({
+  ...item,
+  key: item.id,
+  parts: [item],
+  matches: [],
+});
+
+export function propertiesFor(data: State, owner: Row) {
+  // A property follows the visibility of its owner, never a similarly named generated row.
+  return owner.from?.mode === "each" || owner.when
+    ? []
+    : data.items.filter((i) => belongsTo(i, owner)).map(propertyRow);
+}
+
+/** Last four weeks or 28 days, oldest first. Missing observations stay missing. */
+export function series(row: Item, period: State["period"], day: DayKey, feed: Feed) {
+  const weekly = period === "week";
+  const length = weekly ? 4 : 28;
+  return Array.from({ length }, (_, i) => {
+    const ago = length - 1 - i;
+    const value = read(row, feed.past?.(weekly ? "mon" : day, row.id, ago * (weekly ? 7 : 1)));
+    return typeof value === "number" ? value : null;
+  });
+}
 export function measure(
   data: State,
   day: DayKey,
@@ -198,10 +245,16 @@ export function measure(
   const { rows, broken, overflow, missing, pending, locked } = project(data, day, feed, (key) =>
     get(date, key),
   );
-  const measured = rows.map((r) => {
+  const observed = (r: Row, properties: Measured[] = []): Measured => {
     const value = answerFor(r, get(date, r.key));
-    return { ...r, value, done: complete(r, value) };
-  });
+    return { ...r, value, done: complete(r, value), properties };
+  };
+  const measured = rows.map((r) =>
+    observed(
+      r,
+      propertiesFor(data, r).map((field) => observed(field)),
+    ),
+  );
   const done = measured.filter((r) => r.done).length;
   const metric = data.metric;
   const selected = measured.filter(

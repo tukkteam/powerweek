@@ -1,6 +1,27 @@
 # Conectar módulos en PowerWeek
 
-Puedes usar un módulo como origen de otro y encadenar varios. Pídelo por voz o escribe en la barra inferior. También puedes hacerlo a mano desde **Añadir módulo → Crear módulo → Conectar con**.
+Puedes usar un módulo como origen de otro y encadenar varios. Pídelo por voz o escribe en la barra inferior. También puedes hacerlo a mano. Crea y guarda una tarjeta desde **Añadir módulo → Crear módulo**. Al añadirle un elemento, usa **Conectar con** para elegir su origen.
+
+## Un ejercicio con sus propias medidas
+
+Pide «Crea un módulo de práctica de guitarra con tres ejercicios. Escalas en grupos de 2, 3 y 4, improvisar con el metrónomo en los tiempos débiles y avanzar con un cover. Quiero guardar los BPM máximos de los dos primeros ejercicios cada día».
+
+| Tarjeta de práctica                                                        | Registro e historial                                                                 |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| ![Tres ejercicios y dos medidas asociadas](images/properties-practice.png) | ![Detalle de la medida con los registros de dos días](images/properties-history.png) |
+
+La tarjeta cuenta tres ejercicios. Cada ejercicio tiene su propia casilla. Registrar una medida deja la casilla tal como estaba. Si quieres marcar el ejercicio y guardar una marca, puedes pedir ambas cosas en la misma frase.
+
+- «Ayer llegué a 100 BPM en escalas. Hoy he llegado a 112 en escalas y a 94 en improvisación». La diferencia de la tarjeta se calcula respecto a la última medición disponible de ese ejercicio.
+- «¿Cómo han evolucionado mis BPM en escalas?». También puedes tocar la medida para ver el historial. Se muestran hasta 28 días o cuatro semanas según el reinicio del módulo. Los huecos son periodos sin registro.
+- «Hoy he vuelto a practicar escalas a 106 BPM». Si guardas el máximo, siguen figurando los 112 de hoy. Para rectificar, di «Corrige el máximo de hoy en escalas. Eran 108 BPM» o marca **Corregir el máximo guardado** al editar el valor.
+- «En Práctica de guitarra, añade al cover una propiedad de texto para anotar qué parte he trabajado». La nueva propiedad comparte el calendario del ejercicio.
+
+**Si ya tienes una tarjeta con minutos**, prueba «En Práctica de guitarra quita los minutos y el objetivo total. Conserva los tres ejercicios como casillas. Convierte los dos contadores de BPM existentes en propiedades de sus respectivos ejercicios y guarda el máximo diario». Revisa el resultado y usa **Deshacer** si hace falta. Se conservan las mediciones cuando se reutilizan sus identificadores, tipo y unidad. Los registros de minutos quedan fuera de las nuevas casillas.
+
+**Para hacerlo a mano**, [guarda el módulo vacío](images/properties-create.png). Pulsa **Añadir el primer elemento** y crea una casilla por ejercicio. Pulsa **+**, selecciona **Propiedad de → Escalas**, escribe un título y elige **Medida**, la unidad **BPM** y **Valor a guardar → Máximo**. También puedes abrir la tarjeta por su título y elegir **Todos los elementos → Añadir propiedad**. Para otros usos puedes guardar el último valor, una elección, una nota o una casilla. El campo pertenece a un único elemento con nombre inequívoco.
+
+Cada propiedad ocupa uno de los 64 espacios de la definición. Un módulo conectado que tome todos los ejercicios recibe una fila por ejercicio. Si quieres que se active una tarea al alcanzar 120 BPM en escalas, selecciona esa medida en **Elemento de origen** y escribe 120 en **Valor mínimo**.
 
 ## De repertorio a grabación
 
