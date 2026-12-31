@@ -1,6 +1,7 @@
 import { sameText, type Json } from "@tukkteam/modules";
-import type { DayKey } from "@tukkteam/modules/week";
+import { DAY_KEYS, type DayKey } from "@tukkteam/modules/week";
 import { z } from "zod";
+import { comparison, extreme, lowerBest, round } from "./measurement";
 import { linkedRows, type Connections } from "./links";
 import { belongsTo, MAX_ITEMS, MAX_VALUE, type Item, type State } from "./definition";
 
@@ -10,6 +11,7 @@ export type Feed = {
   events: Occurrence[];
   pending: DayKey[];
   links?: Connections;
+  beforeWeek?: (key: string, lower: boolean) => number | null | undefined;
   past?: (day: DayKey, key: string, daysAgo: number) => Json | undefined;
 };
 export const emptyFeed: Feed = { events: [], pending: [] };
@@ -22,7 +24,6 @@ export type Row = Item & {
   age?: number;
 };
 export const recordDay = (data: State, day: DayKey) => (data.period === "week" ? "mon" : day);
-const round = (n: number) => Math.round(n * 1000) / 1000;
 // The model can copy "1 tomate" and "2 tomates" literally. Only fold a final s
 // after a vowel, and only on a pair of linked check labels. No fuzzy recipe joins.
 const sameLabel = (a: string, b: string) =>
@@ -179,8 +180,13 @@ export function next(
   before: Value,
   input: { value?: Value; add?: number; correct?: boolean },
 ): Value | undefined {
-  if (input.correct && (!item.capture || typeof input.value !== "number")) return undefined;
-  if (item.propertyOf && input.add !== undefined) return undefined;
+  if (
+    input.correct &&
+    (!item.capture || item.capture === "last" || typeof input.value !== "number")
+  )
+    return undefined;
+  if (item.propertyOf && input.add !== undefined && (item.capture !== "sum" || input.add < 0))
+    return undefined;
   if (input.add !== undefined) {
     if (item.kind !== "counter" || input.value !== undefined) return undefined;
     const value = round(Number(before) + input.add);
@@ -189,13 +195,14 @@ export function next(
   if (input.value === null || (input.value === false && item.kind === "check")) return null;
   if (input.value === undefined) return item.kind === "check" ? true : undefined;
   const value = read(item, input.value);
-  if (
-    item.capture === "max" &&
-    !input.correct &&
-    typeof value === "number" &&
-    typeof before === "number"
-  )
-    return Math.max(value, before);
+  if (!input.correct && typeof value === "number" && typeof before === "number") {
+    if (item.capture === "max") return Math.max(value, before);
+    if (item.capture === "min") return Math.min(value, before);
+    if (item.capture === "sum") {
+      const total = round(value + before);
+      return total <= MAX_VALUE ? total : undefined;
+    }
+  }
   return value ?? undefined;
 }
 export function complete(item: Item, value: Value) {
@@ -234,6 +241,38 @@ export function series(row: Item, period: State["period"], day: DayKey, feed: Fe
     const value = read(row, feed.past?.(weekly ? "mon" : day, row.id, ago * (weekly ? 7 : 1)));
     return typeof value === "number" ? value : null;
   });
+}
+
+export function readingChange(
+  row: Item & { value: Value },
+  period: State["period"],
+  day: DayKey,
+  feed: Feed,
+) {
+  if (typeof row.value !== "number" || row.compare === "none") return;
+  const weekly = period === "week";
+  if (row.compare === "best") {
+    // Pre-week result is stable. Fold in live values before the selected day,
+    // including optimistic edits and clears. Undefined means not available yet.
+    const older = feed.beforeWeek?.(row.id, lowerBest(row));
+    if (older === undefined) return;
+    const values = older === null ? [] : [older];
+    if (!weekly) {
+      for (const d of DAY_KEYS.slice(0, DAY_KEYS.indexOf(day))) {
+        const n = read(row, feed.past?.(d, row.id, 0));
+        if (typeof n === "number") values.push(n);
+      }
+    }
+    return comparison(row, row.value, [], values.length ? extreme(row, values) : undefined);
+  }
+  const prior = series(row, period, day, feed).slice(0, -1);
+  const first = read(row, feed.past?.(weekly ? "mon" : day, row.id, 28));
+  if (typeof first === "number") prior.unshift(first);
+  return comparison(
+    row,
+    row.value,
+    prior.filter((n) => n !== null),
+  );
 }
 export function measure(
   data: State,

@@ -25,10 +25,50 @@ A personal card can hold activities with their own measurements, checks, choices
 - **Card layout.** When a visible activity has properties, each activity gets one row. The right half holds the fields, with two side by side on wide cards. On narrow cards the fields sit underneath. Where height is scarce, a compact value can share the activity row. Extra fields open in the full module. Activity labels use at most two lines on the panel. The sheet shows full names and details.
 - **Labels.** The assistant chooses short, distinct activity names, puts instructions in `detail` and reuses short field labels across owners. Explicit names take priority. These are writing guidelines. The 96-character schema limit and stored titles stay the same.
 - **Ownership.** The array stays flat. `propertyOf` names a unique activity in the same card. The host updates the reference on rename and refuses dangling or nested properties, ambiguous titles, and properties on merged or per-source templates (`when` or `each`). Fields inherit the activity's visibility and the card's period. Each has a stable record key and counts toward the 64-field limit. Only activities contribute to progress and ordinary cross-module lists. To filter on a particular measurement, pin its id in `from.item`.
-- **Logging.** The assistant can use the property's own id as `item` and omit `property`, including when several activities use the same short label. To address a property by name, send `{"op":"made-example.log","item":"Scales","property":"Tempo","day":"tue","value":112}`. Properties accept absolute values. A numeric field keeps the latest value by default. With `capture:"max"`, lower observations keep the previous maximum. For an explicit correction include `correct:true`. A null value clears the entry. Logging a measurement and checking the activity are independent. Simultaneous writes from different devices retain the existing last-write-wins semantics.
-- **Progress.** Tap a measurement for 28 daily or four weekly values, including the selected period. A card compares against the last available earlier reading in that window. Ask for `modules.report` with `view:"history"` and optional `item` and `property` to see the last seven observed values and the highest one in the window. Queries run in the host, without disclosing past measurements to the model.
+- **Logging.** The assistant can use the property's own id as `item` and omit `property`, including when several activities use the same short label. To address a property by name, send `{"op":"made-example.log","item":"Scales","property":"Tempo","day":"tue","value":112}`. Numeric properties keep the latest observation by default. For retention and corrections see [Configuring a measurement](#configuring-a-measurement). A null value clears the entry. Logging a measurement and checking the activity are independent. Simultaneous writes from different devices retain the existing last-write-wins semantics.
+- **Progress.** Tap a measurement for its comparison and history. Ask for `modules.report` with `view:"history"` and optional `item` and `property` to focus on one activity or reading.
 - **Editing.** Reuse the id of a standalone measurement in `.put` to attach it to an activity. Keep its kind and unit to retain its records. Changing a minutes counter into a check gives it a new key. Moving it back with Undo restores the prior definition. A personal edit batch with an invalid change is rolled back. Dated writes still have their own confirmation and recovery.
 - **Empty cards.** The manual editor uses a separate `modules.start` operation with an empty list. The assistant still supplies complete `modules.create` definitions, except for the existing case of a title source without matches.
+
+## Configuring a measurement
+
+Open the full card, then the pencil next to a property. Select **Measurement** and choose the value to keep. **Comparison and display** sets the baseline, format, definition of improvement, goal and history visibility. Each numeric property has its own settings, even if several have the same title or unit.
+
+![A swimming card compares a time with a personal best, shows a distance goal and tracks a lap target](images/measurement-card.png)
+
+[See the same card on a phone](images/measurement-mobile.png) and [a guitar card after five assistant requests](images/measurement-guitar.png).
+
+| Option       | Values and defaults                                                                                                                                                                                                                             |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `capture`    | `last` by default, `max`, `min` or `sum`. One saved number per day or week.                                                                                                                                                                     |
+| `compare`    | `previous` by default uses the latest earlier reading in the preceding 28 days or four weeks. `average` uses that window's mean. `best` looks across **all** earlier periods. `none` hides the difference.                                      |
+| `difference` | `absolute` by default shows the signed change in the original unit. `percent` shows the signed change divided by the reference, formatted in the interface language. A zero denominator or a missing value hides the difference.                |
+| `direction`  | `higher`, `lower` or `neutral`. The default is higher for maxima, lower for minima and neutral otherwise. Lower favours a decrease. Neutral leaves the sign without a judgement. A neutral record uses the maximum, except for minimum capture. |
+| `display`    | `number` by default, `trend` for a small chart, `bar` for progress or `indicator` for a goal check. The exact reading stays visible. On tight cards tap the field for the full comparison.                                                      |
+| `goal`       | Required for bar and indicator only. A positive number with up to three decimals. Lower reaches the goal at or below it. Other directions use at or above. The goal never marks the parent complete.                                            |
+| `history`    | Defaults to `true`. Setting it to `false` hides the chart and list in the log editor. Dated entries remain available for explicit history queries, comparisons and any trend selected for the card.                                             |
+
+The selected period stays out of its own baseline. A zero is an observation. Missing periods are skipped. The history chart covers the selected period and the preceding 27 days or three weeks. A report with `view:"history"` shows up to seven observed values, the window extreme and the configured difference for the selected period. All calculations run in PowerWeek. Dated facts stay outside the model prompt.
+
+A `sum` field adds each observation to the period total. Its log accepts `value` as a contribution or `add` for an explicit increment. Use `value` with `correct:true` to replace the total, maximum or minimum. The editor offers the same correction. A new capture rule uses the existing value as its starting point. Only the resulting number is stored, so changing rules cannot reconstruct earlier attempts within a period.
+
+### Examples to try
+
+- «En Escalas quita la comparación de BPM. En Improvisar compárame en porcentaje con mi récord histórico y pon una gráfica».
+- «Crea un módulo de natación con una casilla de 50 m libres y una propiedad de tiempo en segundos que guarde el mínimo de cada día. Menos es mejor».
+- “Make a weekly reading card with Fiction and Essays. For each, add up the pages I read, show a bar up to 120 pages and hide comparisons.”
+
+An edit can update just the comparison on an existing field. Keep the module id and use the property's own id. This preserves the name, unit, other options, dates and links.
+
+```json
+{
+  "op": "made-example.configure",
+  "id": "tempo-field",
+  "settings": { "compare": "best", "difference": "percent", "direction": "higher" }
+}
+```
+
+A switch from a goal view to a number or trend clears the unused goal. The same [measurement contract](../apps/web/modules/custom/measurement.ts) validates new properties, manual edits and assistant edits. New options belong there, with labels in both languages, rendering, tests and a [capability guide](../apps/web/lib/assistant/capabilities.ts). A new activity that can use those options needs only a definition.
 
 ## Try it in Spanish or English
 
@@ -138,17 +178,18 @@ The complete schema is in [definition.ts](../apps/web/modules/custom/definition.
 
 Use the generated id shown in the assistant context in place of `made-example`. Operations use the module's own namespace.
 
-| Operation             | Fields                                               | Effect                                                                                          |
-| --------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `made-example.put`    | `item`, optional `id` beside it                      | Add a row or replace one in full. Changing kind gives it a new id.                              |
-| `made-example.remove` | `id`                                                 | Remove a row from the plan.                                                                     |
-| `made-example.metric` | `metric` or `null`                                   | Replace or reset the calculation.                                                               |
-| `made-example.log`    | `item` (id or unique title), `day`, `value` or `add` | Log a fact, clear with null, or increment a counter. Use the exact row id for a repeated title. |
+| Operation                | Fields                                               | Effect                                                                                          |
+| ------------------------ | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `made-example.put`       | `item`, optional `id` beside it                      | Add a row or replace one in full. Changing kind gives it a new id.                              |
+| `made-example.configure` | `id`, `settings`                                     | Patch only a numeric property’s measurement options.                                            |
+| `made-example.remove`    | `id`                                                 | Remove a row from the plan.                                                                     |
+| `made-example.metric`    | `metric` or `null`                                   | Replace or reset the calculation.                                                               |
+| `made-example.log`       | `item` (id or unique title), `day`, `value` or `add` | Log a fact, clear with null, or increment a counter. Use the exact row id for a repeated title. |
 
 The module has the same layout, appearance and undo behaviour as other modules. Creation places it in the default panel and existing day panels. Facts are stored in `entries` outside plan undo. A new request receives the visible definitions with ids, without dated logs. For a question such as «¿Qué me falta por comprar?» the model can request a read-only `modules.report` with the module id, an optional weekday and `view` set to `summary`, `all`, `history` or `pending`. PowerWeek then computes the answer from this week’s entries without a second model call. Long lists show a count of the omitted rows. The model cannot inspect the results of history queries. Only successfully stored answers affect later steps in the same request. For example, «Elijo la ensalada para cenar y ya he comprado los tomates» first updates the chosen meal, then checks the corresponding quantity. Like other record operations, multiple writes do not form a database transaction.
 
 ## Verification
 
-Run `pnpm --filter @powerweek/web test modules/custom.test.ts modules/connections.test.ts modules/properties.test.ts` for compilation, isolation, calculations, source changes and malformed input. With a build pointing at **local** Supabase run `E2E_APP=1 pnpm --filter @powerweek/web e2e e2e/app/custom.spec.ts e2e/app/dictation.spec.ts`. For the live model use a disposable local plan, try the sentences above and verify receipts, Week, reload, hiding and undo. Also request a module that reads email and sends alerts. The assistant should explain the limitation without changing the plan.
+Run `pnpm --filter @powerweek/web test modules/custom.test.ts modules/connections.test.ts modules/properties.test.ts modules/measurements.test.ts` for compilation, isolation, calculations, source changes and malformed input. With a build pointing at **local** Supabase run `E2E_APP=1 pnpm --filter @powerweek/web e2e e2e/app/custom.spec.ts e2e/app/dictation.spec.ts`. For the live model use a disposable local plan, try the sentences above and verify receipts, Week, reload, hiding and undo. Also request a module that reads email and sends alerts. The assistant should explain the limitation without changing the plan.
 
 See [ADR 0022](adr/0022-personal-modules.md) for the execution boundary.

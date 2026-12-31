@@ -11,7 +11,7 @@ import {
   NotebookPen,
   LockKeyhole,
 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { FitList } from "@/components/app/fit-list";
 import { CellHeader, ModuleCard } from "@/components/app/module-card";
 import { useFullView } from "@/components/app/module-sheet";
@@ -23,14 +23,16 @@ import { useJustDone } from "@/lib/use-just-done";
 import type { CardProps, ModuleViews, ViewProps } from "../host";
 import { belongsTo, canOwn, fieldName, MAX_ITEMS, type Item, type State } from "./definition";
 import { ItemEditor, LogEditor, MetricEditor } from "./editors";
-import type { Messages } from "./messages";
+import { describeChange, formatChange, type Messages } from "./messages";
+import { directionOf, progress } from "./measurement";
+import { MeasurementMark } from "./measurement-mark";
 import {
   complete,
   measure,
   next,
   recordDay,
   propertyValue,
-  series,
+  readingChange,
   type Measured,
   type Value,
 } from "./program";
@@ -80,70 +82,94 @@ function PropertyValue({
   edit,
   save,
   full,
-  history,
+  day,
+  period,
 }: {
   field: Measured;
   t: Messages;
   edit: (editor: Editor) => void;
   save: (v: Value) => void;
   full: boolean;
-  history: number[];
+  day: Props["day"];
+  period: State["period"];
 }) {
   const { dict } = useLocale();
+  const descriptionId = useId();
   const isCheck = field.kind === "check";
   const label = fieldName(field);
   const reading = propertyValue(field);
-  const previous = history.at(-1);
-  const delta =
-    typeof field.value === "number" && previous !== undefined
-      ? Math.round((field.value - previous) * 1000) / 1000
-      : 0;
+  const delta = readingChange(field, period, day, t.feed());
+  const goal = progress(field, typeof field.value === "number" ? field.value : null);
+  const goalText = field.goal
+    ? [
+        goal ? (goal.reached ? t.reached : t.pendingGoal) : t.target,
+        directionOf(field) === "lower" ? "≤" : "≥",
+        field.goal,
+        field.unit,
+      ]
+        .filter(Boolean)
+        .join(" ")
+    : "";
+  const description = [reading, describeChange(t.lang, field, delta), goalText]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <div className="flex min-w-0 items-center gap-1">
       <button
         type="button"
-        title={field.title + " · " + reading}
+        title={field.title + " · " + description}
         className={
-          "@container flex min-h-11 min-w-0 flex-1 items-center rounded-xl px-2.5 text-left ring-1 ring-tone/10 ring-inset hover:bg-tone/15 " +
+          "@container relative flex min-h-11 min-w-0 flex-1 items-center rounded-xl px-2.5 text-left ring-1 ring-tone/10 ring-inset hover:bg-tone/15 " +
           (field.value === null ? "bg-box-soft" : "bg-box")
         }
         aria-label={t.record + " · " + label}
-        aria-description={[reading, delta ? t.changeBy(delta) : ""].filter(Boolean).join(" · ")}
+        aria-describedby={descriptionId}
         aria-pressed={isCheck ? field.done : undefined}
         onClick={() =>
           isCheck ? save(field.done ? null : true) : edit({ type: "log", row: field })
         }
       >
         <span className="flex w-full min-w-0 items-center gap-2 @max-[10rem]:flex-col @max-[10rem]:gap-0">
-          <span
-            className={
-              "min-w-0 max-w-full text-sm font-medium @max-[10rem]:text-xs " +
-              (full ? "py-1 [overflow-wrap:anywhere]" : "truncate")
-            }
-          >
-            {field.title}
-          </span>
-          {delta !== 0 && (
+          <span className="contents @max-[10rem]:flex @max-[10rem]:w-full @max-[10rem]:items-center @max-[10rem]:justify-center @max-[10rem]:gap-1">
             <span
-              title={t.changeBy(delta)}
-              className="type-caption shrink-0 text-ink-muted tabular-nums @max-[15rem]:hidden"
+              className={
+                "min-w-0 max-w-full text-sm font-medium @max-[10rem]:text-xs " +
+                (full ? "py-1 [overflow-wrap:anywhere]" : "truncate")
+              }
             >
-              {delta > 0 ? "+" : ""}
-              {delta}
+              {field.title}
             </span>
-          )}
-          <span className="ml-auto max-w-[55%] shrink-0 truncate font-bold text-tone tabular-nums @max-[10rem]:ml-0 @max-[10rem]:max-w-full @max-[10rem]:text-sm">
-            {reading}
+            {field.display && field.display !== "number" && (
+              <MeasurementMark field={field} period={period} day={day} feed={t.feed()} />
+            )}
           </span>
-          {!isCheck && (
+          <span className="contents @max-[10rem]:flex @max-[10rem]:w-full @max-[10rem]:items-center @max-[10rem]:justify-center @max-[10rem]:gap-1">
+            {delta && delta.change !== 0 && (
+              <span
+                className={
+                  "type-caption order-1 hidden max-w-[27%] shrink-0 truncate tabular-nums @[7rem]:block @[10rem]:hidden @[15rem]:block @max-[10rem]:max-w-[46%] " +
+                  (delta.improved ? "rounded-md bg-tone/10 px-1 text-tone" : "text-ink-muted")
+                }
+              >
+                {formatChange(t.lang, field, delta)}
+              </span>
+            )}
+            <span className="order-3 ml-auto max-w-[50%] shrink-0 truncate font-bold text-tone tabular-nums @max-[10rem]:order-none @max-[10rem]:ml-0 @max-[10rem]:max-w-full @max-[10rem]:shrink @max-[10rem]:text-sm">
+              {reading}
+            </span>
+          </span>
+          {!isCheck && field.display !== "indicator" && field.display !== "trend" && (
             <ChevronRight
-              className="shrink-0 text-ink-muted @max-[12rem]:hidden"
+              className="order-4 shrink-0 text-ink-muted @max-[12rem]:hidden"
               size={14}
               aria-hidden
             />
           )}
         </span>
       </button>
+      <span hidden id={descriptionId}>
+        {description}
+      </span>
       {full && (
         <button
           type="button"
@@ -176,6 +202,7 @@ function ItemRow({
   save: (value: Value) => void;
 }) {
   const { dict } = useLocale();
+  const captionId = useId();
   const justDone = useJustDone(r.done);
   const full = !useRoom().bounded;
   const check = r.kind === "check";
@@ -245,7 +272,7 @@ function ItemRow({
         onClick={check || derived ? settings : log}
         title={paired && !full ? [r.title, info].filter(Boolean).join(" · ") : undefined}
         aria-label={check || derived ? dict.app.editItem(r.title) : t.record + " · " + r.title}
-        aria-description={paired && caption ? caption : undefined}
+        aria-describedby={paired && caption ? captionId : undefined}
         className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl text-left hover:bg-tone/[0.06]"
       >
         {rich &&
@@ -267,7 +294,9 @@ function ItemRow({
             {r.title}
           </span>
           {caption ? (
-            <span className={"type-caption text-ink-muted " + captionStyle}>{caption}</span>
+            <span id={captionId} className={"type-caption text-ink-muted " + captionStyle}>
+              {caption}
+            </span>
           ) : null}
           {counter && r.target && rich ? (
             <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-tone/15">
@@ -520,13 +549,8 @@ function Card(props: CardProps<State, Messages>) {
                   edit={set}
                   save={(v) => save(field, v)}
                   full={expanded}
-                  history={
-                    field.kind === "counter"
-                      ? series(field, data.period, day, t.feed())
-                          .slice(0, -1)
-                          .filter((n) => n !== null)
-                      : []
-                  }
+                  period={data.period}
+                  day={day}
                 />
               ))}
             </div>
@@ -708,7 +732,11 @@ function Card(props: CardProps<State, Messages>) {
                         onClick={() => set({ type: "edit", item: field })}
                       >
                         <span className="min-w-0 [overflow-wrap:anywhere]">
-                          {[field.title, field.capture ? t.peak : undefined, field.unit]
+                          {[
+                            field.title,
+                            field.capture ? t.optionsFor.capture[field.capture] : undefined,
+                            field.unit,
+                          ]
                             .filter(Boolean)
                             .join(" · ")}
                         </span>

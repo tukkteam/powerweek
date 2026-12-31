@@ -1,4 +1,5 @@
 import { addDays, type DayKey } from "@tukkteam/modules/week";
+import { MAX_VALUE, round } from "@/modules/custom/measurement";
 import { LOOKBACK } from "@/modules/custom/links";
 import type { Change, Doc, Json, Operation } from "@tukkteam/modules";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -93,10 +94,54 @@ export type Entries = Map<string, Json>;
 export const entryKey = (isoDate: string, module: string, key: string) =>
   `${isoDate}|${module}|${key}`;
 
-/** Every fact between two dates, both included. */
-export function factsFor(entries: Entries, dates: Record<DayKey, string>) {
+// Private aggregate inputs, separate from editable facts. A missing result
+// means unavailable. A null result means the query found no previous record.
+export type Bests = Map<string, number | null>;
+type Lookup = { module: string; keys: string[]; lower: boolean };
+const bestKey = (module: string, key: string, lower: boolean) => [module, key, lower].join("|");
+
+export async function fetchBests(
+  db: Db,
+  monday: string,
+  sources: Lookup[],
+  signal?: AbortSignal,
+): Promise<Bests> {
+  const bests: Bests = new Map();
+  // Only requested fields. Numeric JSONB bounds exclude strings, booleans and objects.
+  // The first result for a key wins. Drop resolved keys from subsequent queries
+  // so even decades of logs take at most one bounded query per field.
+  for (const { module, keys, lower } of sources) {
+    const pending = new Set(keys);
+    while (pending.size && !signal?.aborted) {
+      const query = db
+        .from("entries")
+        .select("key, value")
+        .eq("module", module)
+        .in("key", [...pending])
+        .lt("on_date", monday)
+        .gte("value", 0)
+        .lte("value", MAX_VALUE)
+        .order("value", { ascending: lower })
+        .limit(pending.size);
+      const { data, error } = await (signal ? query.abortSignal(signal) : query);
+      if (error || !data) break;
+      const count = pending.size;
+      for (const row of data)
+        if (typeof row.value === "number" && pending.delete(row.key))
+          bests.set(bestKey(module, row.key, lower), round(row.value));
+      if (data.length < count) {
+        for (const key of pending) bests.set(bestKey(module, key, lower), null);
+        break;
+      }
+      if (count === pending.size) break;
+    }
+  }
+  return bests;
+}
+
+export function factsFor(entries: Entries, dates: Record<DayKey, string>, bests?: Bests) {
   const calendar = new Map<string, string>();
-  return (moduleId: string, day: DayKey, key: string, daysAgo = 0) => {
+  const read = (moduleId: string, day: DayKey, key: string, daysAgo = 0) => {
     let date = dates[day];
     if (daysAgo) {
       const offset = day + daysAgo;
@@ -105,6 +150,10 @@ export function factsFor(entries: Entries, dates: Record<DayKey, string>) {
     }
     return entries.get(entryKey(date, moduleId, key));
   };
+  return Object.assign(read, {
+    beforeWeek: (module: string, key: string, lower: boolean) =>
+      bests?.get(bestKey(module, key, lower)),
+  });
 }
 
 export async function fetchEntries(

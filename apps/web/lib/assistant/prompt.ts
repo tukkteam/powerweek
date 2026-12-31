@@ -11,7 +11,7 @@ import type { Locale } from "@/lib/i18n/config";
 import { MAX_OPERATIONS } from "@/modules";
 import { catalog } from "@/modules/connections";
 import { kernelFor } from "@/modules/registry";
-import { compositionRules } from "./compose";
+import { compositionRules } from "./capabilities";
 
 export type { ChatMessage };
 
@@ -38,14 +38,14 @@ const WEEKDAY_NAME: Record<DayKey, string> = {
  * the rules that hold whatever modules are involved. Each module adds its own data, operations
  * and rules; the kernel puts it all together.
  */
-export function hostPrompt(ctx: Pick<PromptContext, "lang" | "todayKey">): PromptHost {
+export function hostPrompt(ctx: PromptContext, input: string): PromptHost {
   return {
     intro:
       "You are the planning assistant inside PowerWeek. You edit ONE recurring weekly plan that repeats every week, Monday to Sunday. Days have no dates.",
     conventions:
       'Day keys are mon, tue, wed, thu, fri, sat, sun. Times are 24h "HH:MM". In the plan json, days with nothing in a module are left out.',
     rules: [
-      ...compositionRules,
+      ...compositionRules(ctx.doc, input),
       "Change only what the user asks for. Never invent items, times, amounts or foods they did not mention, unless they ask you to propose meal options or design a new module.",
       'To change, move or remove something, use its exact "id" from the current plan. If it does not exist, change nothing and say so in "reply".',
       `Groups of days: weekdays = mon to fri, weekend = sat and sun, every day = all seven. An operation with a "days" field takes the whole group at once; one with a single "day" is written once per day. Today is ${ctx.todayKey}; tomorrow is ${tomorrowOf(ctx.todayKey)}.`,
@@ -72,7 +72,7 @@ export function buildMessages(ctx: PromptContext, input: string): ChatMessage[] 
   return [
     {
       role: "system",
-      content: systemPrompt(kernel, hostPrompt(ctx), {
+      content: systemPrompt(kernel, hostPrompt(ctx, input), {
         onScreen: [
           ...new Set([
             ...layoutIds(ctx.doc),

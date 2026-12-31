@@ -17,8 +17,10 @@ import {
   type State,
 } from "./definition";
 import type { Port } from "./links";
-import { copy, type Messages } from "./messages";
-import { series, type Measured, type Value } from "./program";
+import { copy, describeChange, type Messages } from "./messages";
+import { MeasurementFields, measurementFrom } from "./measurement-fields";
+import { directionOf, extreme, lowerBest, progress, round } from "./measurement";
+import { series, readingChange, next, type Measured, type Value } from "./program";
 
 type Dispatch = (ops: Operation[]) => Promise<boolean>;
 const decimal = {
@@ -43,7 +45,7 @@ function itemFrom(form: FormReader) {
   return compact({
     kind: form.text("kind"),
     propertyOf: form.orUndefined("propertyOf"),
-    capture: form.orUndefined("capture"),
+    ...measurementFrom(form),
     priority: number(form, "priority"),
     from: form.text("origin")
       ? compact({
@@ -292,14 +294,7 @@ function Fields({
           />
         </Field>
       )}
-      {owner && kind === "counter" && (
-        <Field label={t.capture}>
-          <select className={fieldClass} name="capture" defaultValue={item?.capture ?? ""}>
-            <option value="">{t.last}</option>
-            <option value="max">{t.peak}</option>
-          </select>
-        </Field>
-      )}
+      {owner && kind === "counter" && <MeasurementFields field={item} period={period} />}
       {!owner && (
         <>
           {(kind === "counter" || kind === "check") && (
@@ -601,7 +596,9 @@ function History({
     v === null ? [] : [{ value: v, ago: values.length - i - 1 }],
   );
   if (!samples.length) return <p className="type-caption text-ink-muted">{t.noHistory}</p>;
-  const peak = Math.max(...samples.map((s) => s.value));
+  const numbers = samples.map((s) => s.value);
+  const peak = Math.max(...numbers);
+  const label = t.optionsFor.capture[lowerBest(row) ? "min" : "max"];
   const when = (ago: number) => {
     if (period === "week") return t.weeklyAgo(ago);
     const index = DAY_KEYS.indexOf(day) - ago;
@@ -613,7 +610,7 @@ function History({
       <div className="flex flex-wrap justify-between gap-2 text-sm">
         <span className="text-ink-muted">{period === "week" ? t.lastWeeks : t.lastDays}</span>
         <strong className="text-tone tabular-nums">
-          {t.best} {peak} {row.unit}
+          {label} {extreme(row, numbers)} {row.unit}
         </strong>
       </div>
       <div className="my-3 flex h-16 items-end gap-1" aria-hidden="true">
@@ -658,7 +655,18 @@ export function LogEditor({
 }) {
   const value = String(row.value ?? "");
   const [correct, setCorrect] = useState(false);
-  const max = row.capture === "max" && typeof row.value === "number" ? row.value : undefined;
+  const current = typeof row.value === "number" ? row.value : null;
+  const sum = row.capture === "sum";
+  const add = sum && !correct;
+  const min = row.capture === "min";
+  const change = describeChange(t.lang, row, readingChange(row, period, day, t.feed()));
+  const goal = progress(row, current);
+  const canCorrect = row.capture && row.capture !== "last" && current !== null;
+  const maxInput = add
+    ? round(MAX_VALUE - (current ?? 0))
+    : min && !correct
+      ? (current ?? MAX_VALUE)
+      : MAX_VALUE;
   return (
     <EditorDialog
       open
@@ -666,7 +674,13 @@ export function LogEditor({
       title={fieldName(row)}
       onClose={close}
       dispatch={async ([op]) => {
-        save(op!.value as Value);
+        const input = op!.value as Value;
+        const result =
+          row.propertyOf && row.kind === "counter" && input !== null
+            ? next(row, row.value, { value: input, correct })
+            : input;
+        if (result === undefined) return false;
+        save(result);
         return true;
       }}
       onDelete={row.value !== null ? () => ({ op: "clear", value: null }) : undefined}
@@ -677,22 +691,44 @@ export function LogEditor({
       })}
     >
       {row.detail && <p className="type-body text-ink-muted">{row.detail}</p>}
-      {max !== undefined && (
-        <>
-          <p className="type-caption text-ink-muted">{t.keepMax}</p>
-          <label className="flex items-center gap-2 min-h-11">
-            <input
-              type="checkbox"
-              className="size-5"
-              checked={correct}
-              onChange={(e) => setCorrect(e.target.checked)}
-            />
-            {t.correction}
-          </label>
-        </>
+      {(change || row.goal || sum) && (
+        <div className="rounded-2xl border border-line bg-surface p-3 text-sm tabular-nums">
+          {sum && (
+            <p className="font-semibold">
+              {t.optionsFor.capture.sum} · {current ?? 0} {row.unit}
+            </p>
+          )}
+          {row.goal && (
+            <p>
+              {goal ? (goal.reached ? t.reached : t.pendingGoal) : t.target} ·{" "}
+              {directionOf(row) === "lower" ? "≤" : "≥"} {row.goal} {row.unit}
+            </p>
+          )}
+          {change && <p>{change}</p>}
+        </div>
+      )}
+      {(canCorrect || sum) && (
+        <p className="type-caption text-ink-muted">
+          {sum ? t.keepSum : min ? t.keepMin : t.keepMax}
+        </p>
+      )}
+      {canCorrect && (
+        <label className="flex items-center gap-2 min-h-11">
+          <input
+            type="checkbox"
+            className="size-5"
+            checked={correct}
+            onChange={(e) => setCorrect(e.target.checked)}
+          />
+          {sum ? t.correctSum : min ? t.correctMin : t.correction}
+        </label>
       )}
       <Field
-        label={row.unit ?? (row.propertyOf && row.kind === "counter" ? t.measure : t[row.kind])}
+        label={
+          add
+            ? [t.addAmount, row.unit].filter(Boolean).join(" · ")
+            : (row.unit ?? (row.propertyOf && row.kind === "counter" ? t.measure : t[row.kind]))
+        }
       >
         {row.kind === "choice" ? (
           <select className={fieldClass} name="value" required defaultValue={value}>
@@ -705,15 +741,17 @@ export function LogEditor({
           <input
             {...decimal}
             name="value"
-            min={correct ? 0 : (max ?? 0)}
-            defaultValue={value}
+            key={add ? "add" : "value"}
+            min={!correct && row.capture === "max" ? (current ?? 0) : 0}
+            max={maxInput}
+            defaultValue={add ? "" : value}
             required
           />
         ) : (
           <textarea className={area} name="value" maxLength={400} defaultValue={value} required />
         )}
       </Field>
-      {row.propertyOf && row.kind === "counter" && (
+      {row.propertyOf && row.kind === "counter" && row.history !== false && (
         <History today={today} row={row} period={period} day={day} t={t} />
       )}
     </EditorDialog>

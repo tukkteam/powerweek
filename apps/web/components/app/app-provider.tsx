@@ -28,6 +28,8 @@ import type { Locale } from "@/lib/i18n";
 import {
   entryKey,
   fetchEntries,
+  fetchBests,
+  type Bests,
   factsFor,
   fetchPlan,
   PlanError,
@@ -40,7 +42,7 @@ import { unmet } from "@/lib/receipt";
 import { createRecordSync, type RecordSync } from "@/lib/record-sync";
 import { getBrowserSupabase } from "@/lib/supabase/client";
 import { kernel } from "@/modules";
-import { practiceSources, type ReadFact } from "@/modules/connections";
+import { recordSources, practiceSources, type ReadFact } from "@/modules/connections";
 import { applyPlan } from "@/modules/registry";
 import type { ModuleRecords } from "@/modules/host";
 
@@ -292,6 +294,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // tapped, written behind, and never out of step with what is stored (see `record-sync.ts`).
   const userId = user?.id;
   const generalError = dict.errors.generic;
+  // A record comparison must never block the week's editable logs.
+  const lookup = useMemo(() => JSON.stringify(recordSources(doc)), [doc]);
+  const [bests, setBests] = useState<{
+    monday: string;
+    userId: string;
+    lookup: string;
+    values: Bests;
+  }>();
+  useEffect(() => {
+    if (!userId || lookup === "[]") return;
+    const controller = new AbortController();
+    const update = () => {
+      void fetchBests(supabase, dates.mon, JSON.parse(lookup), controller.signal).then((values) => {
+        if (!controller.signal.aborted) setBests({ monday: dates.mon, userId, lookup, values });
+      });
+    };
+    update();
+    window.addEventListener("online", update);
+    return () => {
+      controller.abort();
+      window.removeEventListener("online", update);
+    };
+  }, [supabase, userId, dates.mon, lookup]);
   const practice = useMemo(() => practiceSources(doc).join(","), [doc]);
   useEffect(() => {
     if (!userId) return;
@@ -586,7 +611,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [enqueue, supabase, reload, notify, handleSaveError, updateReceipt, dict],
   );
 
-  const readFact = useMemo(() => factsFor(entries, dates), [entries, dates]);
+  const prior =
+    bests?.monday === dates.mon && bests.userId === userId && bests.lookup === lookup
+      ? bests.values
+      : undefined;
+  const readFact = useMemo(() => factsFor(entries, dates, prior), [entries, dates, prior]);
   const recordsOf = useCallback(
     (module: string): ModuleRecords => ({
       get: (day, key) => entries.get(entryKey(dates[day], module, key)),

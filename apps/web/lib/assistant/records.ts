@@ -42,8 +42,7 @@ export async function writeRecords(
     });
     for (const rejection of resolved.rejected) {
       rejected.push({ ...rejection, index });
-      // The model cannot see the previous maximum. Never echo a claim that
-      // an equal or lower observation replaced it.
+      // The model cannot see existing extrema. Never claim one was overwritten.
       const id = record.op.split(".")[0]!;
       if (rejection.reason === "noop" && isCustom(id) && typeof record.value === "number") {
         const data = StateSchema.safeParse(doc.modules[id]?.data);
@@ -55,7 +54,7 @@ export async function writeRecords(
           );
           keptPeak ||= data.data.items.some(
             (i) =>
-              i.capture === "max" &&
+              (i.capture === "max" || i.capture === "min") &&
               (property === undefined
                 ? i.id === owner
                 : typeof property === "string" &&

@@ -287,3 +287,119 @@ test("start empty, attach a measurement and correct a maximum without changing t
   await expect(card.getByRole("button", note)).toBeVisible();
   await expect(action).toContainText("102 BPM");
 });
+
+test("compares a minimum with real earlier weeks, then hides comparison while keeping the entry", async ({
+  app: page,
+}) => {
+  test.setTimeout(75_000);
+  // Exercise the reduced motion path while the wall clock jumps between weeks.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await startWith(page, ["Agenda"]);
+  const add = await builder(page, "Piscina");
+  const save = async (dialog: ReturnType<typeof personal>) => {
+    await dialog.getByRole("button", { name: "Guardar" }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await add.getByLabel("Título", { exact: true }).fill("50 m");
+  await save(add);
+  await button(page, "Añadir a Piscina").click();
+  await add.getByLabel("Propiedad de").selectOption({ label: "50 m" });
+  await add.getByLabel("Título", { exact: true }).fill("Tiempo");
+  await add.getByLabel("Unidad").fill("s");
+  await add.getByLabel("Valor a guardar").selectOption("min");
+  await add.locator("summary").click();
+  await expect(add.getByRole("combobox", { name: "Mejora" })).toHaveValue("lower");
+  await add.getByLabel("Comparar con").selectOption("best");
+  await add.getByLabel("Diferencia").selectOption("percent");
+  await add.getByLabel("Mostrar como").selectOption("trend");
+  await add.getByLabel("Mostrar el historial").uncheck();
+  await save(add);
+  const action = button(page, "Registrar · 50 m · Tiempo");
+  const log = page.getByRole("dialog", { name: "50 m · Tiempo" });
+  const enter = async (value: string) => {
+    await action.click();
+    await log.getByRole("spinbutton").fill(value);
+    const stored = page.waitForResponse(
+      (r) => r.url().includes("/rest/v1/entries") && r.request().method() === "POST",
+    );
+    await save(log);
+    expect((await stored).ok()).toBe(true);
+    await expect(action).toContainText(value + " s");
+  };
+  // Two real entries beyond the chart window. The best isn't the most recent.
+  for (const [days, value] of [
+    [84, "40"],
+    [56, "45"],
+    [0, "36"],
+  ] as const) {
+    await page.clock.setFixedTime(new Date(Date.now() - days * 86400000));
+    await page.reload();
+    await expect(action).toContainText("— s");
+    await enter(value);
+  }
+  await expect(action).toHaveAccessibleDescription(/Récord anterior 40 s · -10% · Mejora/);
+  await action.click();
+  await expect(log.getByRole("region", { name: "Evolución" })).toHaveCount(0);
+  const value = log.getByRole("spinbutton");
+  await value.fill("39");
+  expect(await value.evaluate((e: HTMLInputElement) => e.validity.rangeOverflow)).toBe(true);
+  await log.getByLabel("Corregir el mínimo guardado").check();
+  await save(log);
+  await expect(action).toHaveAccessibleDescription(/-2,5%/);
+  await button(page, "Abrir Piscina entero").click();
+  const full = page.getByRole("dialog", { name: "Piscina, entero" });
+  await full.getByRole("button", { name: "Editar «50 m · Tiempo»" }).press("Enter");
+  const edit = page.getByRole("dialog", { name: "Editar propiedad" });
+  await edit.locator("summary").click();
+  await edit.getByLabel("Comparar con").selectOption("none");
+  await edit.getByLabel("Mostrar el historial").check();
+  await edit.getByLabel("Mostrar como").selectOption("indicator");
+  await edit.getByLabel(/Objetivo/).fill("40");
+  await save(edit);
+  await page.reload();
+  await expect(action).toHaveAccessibleDescription("39 s · Meta alcanzada ≤ 40 s");
+  await action.click();
+  await expect(log.getByRole("region", { name: "Evolución" })).toContainText("Mínimo 39 s");
+});
+
+test("adds amounts to a goal bar and explicitly corrects its total", async ({ app: page }) => {
+  test.setTimeout(60_000);
+  await startWith(page, ["Agenda"]);
+  const add = await builder(page, "Lectura");
+  const save = async (dialog: ReturnType<typeof personal>) => {
+    await dialog.getByRole("button", { name: "Guardar" }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await add.getByLabel("Título", { exact: true }).fill("Novela");
+  await save(add);
+  await button(page, "Añadir a Lectura").click();
+  await add.getByLabel("Propiedad de").selectOption({ label: "Novela" });
+  await add.getByLabel("Título", { exact: true }).fill("Páginas");
+  await add.getByLabel("Valor a guardar").selectOption("sum");
+  await add.locator("summary").click();
+  await add.getByLabel("Mostrar como").selectOption("bar");
+  await add.getByLabel(/Objetivo/).fill("40");
+  await save(add);
+  const action = button(page, "Registrar · Novela · Páginas");
+  const log = page.getByRole("dialog", { name: "Novela · Páginas" });
+  for (const [amount, total] of [
+    ["15", "15"],
+    ["25", "40"],
+  ] as const) {
+    await action.click();
+    const input = log.getByLabel("Cantidad que añadir");
+    await expect(input).toHaveValue("");
+    await input.fill(amount);
+    await save(log);
+    await expect(action).toContainText(total);
+  }
+  await expect(action).toHaveAccessibleDescription(/Meta alcanzada/);
+  await action.click();
+  await log.getByLabel("Corregir el total guardado").check();
+  const input = log.getByRole("spinbutton");
+  await expect(input).toHaveValue("40");
+  await input.fill("34");
+  await save(log);
+  await expect(action).toHaveAccessibleDescription(/34 · Meta pendiente/);
+  await expect(button(page, "Novela")).toHaveAttribute("aria-pressed", "false");
+});

@@ -99,6 +99,8 @@ The document is an envelope of modules ([ADR 0010](adr/0010-modules.md)):
 
 **Habits.** Up to 20 habits, each with a title that is unique ignoring case and accents, an optional `target` (how many times or units a day; left out, the habit is a simple tick), an optional `unit` and optional `days` (left out, it applies every day). A habit belongs to the week, not to a day. What was done on a date is a dated fact: the key is the habit's id and the value the amount, a whole number from 1 to 99.
 
+**Personal records.** Numeric properties still store one final value per period. The [measurement settings](personal-modules.md#configuring-a-measurement) live in the definition. Only fields configured to compare with a personal record need [an additional read](../apps/web/lib/plan-api.ts) before the Monday on screen. PowerWeek requests numeric values ordered by magnitude, grouped by source module and direction. It drops resolved keys before requesting any more. Only the best number per field is kept in memory, separate from editable facts. Earlier days of the visible week are folded in locally so corrections, deletions and edits update the comparison. If a record query fails the difference stays hidden until a successful read.
+
 ## Dated facts
 
 The plan says what a week looks like. What happened on a calendar date lives in `entries`, one row per user, date, module and key ([ADR 0011](adr/0011-dated-facts.md)):

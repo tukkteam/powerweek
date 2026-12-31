@@ -1,13 +1,14 @@
 import { MAX_NAME, sameText } from "@tukkteam/modules";
 import { DayKeySchema, TimeSchema } from "@tukkteam/modules/week";
 import { z } from "zod";
+import { Settings, validMeasurement, positive, MAX_VALUE } from "./measurement";
 import { ICONS, TONES } from "../palette";
 
 // A small language of values, never property paths, templates, expressions or callbacks.
 // Stored definitions and assistant output have the same limits, including after an edit.
 export const MAX_CUSTOM = 8;
 export const MAX_ITEMS = 64;
-export const MAX_VALUE = 1_000_000;
+export { MAX_VALUE };
 export const PREFIX = "made-";
 export const isCustom = (id: string) => /^made-[a-z0-9]{1,24}$/.test(id);
 const word = (max: number) =>
@@ -18,7 +19,6 @@ const word = (max: number) =>
     .max(max)
     .regex(/^[^\p{Cc}\p{Cf}]+$/u);
 const both = (max: number) => z.strictObject({ es: word(max), en: word(max) });
-const positive = z.number().min(0.001).max(MAX_VALUE).multipleOf(0.001);
 const unit = word(16);
 const unique = (values: string[]) =>
   values.length <= MAX_ITEMS &&
@@ -56,7 +56,7 @@ export type Link = z.infer<typeof Link>;
 const fields = {
   // Properties are records of their own, scoped to one named item.
   propertyOf: word(96).optional(),
-  capture: z.literal("max").optional(),
+  ...Settings.shape,
   from: Link.optional(),
   priority: z.number().int().min(1).max(5).optional(),
   title: word(96),
@@ -76,7 +76,7 @@ const fields = {
   suggested: z.boolean().optional(),
 };
 const validItem = (item: z.infer<typeof RawItem>) =>
-  (!item.capture || (item.propertyOf && item.kind === "counter")) &&
+  validMeasurement(item) &&
   (!item.propertyOf ||
     (!item.from &&
       !item.when &&

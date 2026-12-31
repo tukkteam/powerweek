@@ -12,6 +12,7 @@ import {
   StateSchema,
   type State,
 } from "./definition";
+import { Settings, needsGoal, validMeasurement } from "./measurement";
 import { words, type Messages } from "./messages";
 import {
   answerFor,
@@ -88,6 +89,29 @@ export function customModule(id: string, initial: State, feed: Feed = emptyFeed)
             data.items[at] = row;
           } else data.items.push(row);
           ctx.change({ kind: old ? "update" : "add", scope: "week", label: fieldName(item) });
+        },
+      }),
+      configure: operation({
+        input: z.strictObject({
+          id: Id,
+          settings: Settings.refine((s) => Object.keys(s).length > 0),
+        }),
+        examples: [
+          {
+            fields: { id: "field-id", settings: { compare: "none" } },
+            hint: "change only these settings on a numeric property, retaining its logs",
+          },
+        ],
+        apply(data, { id, settings }, ctx) {
+          const field = data.items.find((i) => i.id === id);
+          if (!field) return "not_found";
+          if (!field.propertyOf || field.kind !== "counter") return "invalid";
+          const updated = { ...field, ...settings };
+          if (settings.display && !needsGoal(settings.display) && settings.goal === undefined)
+            delete updated.goal;
+          if (!validMeasurement(updated)) return "invalid";
+          data.items[data.items.indexOf(field)] = updated;
+          ctx.change({ kind: "update", scope: "week", label: fieldName(updated) });
         },
       }),
       remove: operation({

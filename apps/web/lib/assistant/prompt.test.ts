@@ -24,6 +24,20 @@ describe("assistant prompt", () => {
     expect(system?.content).toContain('"item":"FIELD_ID","day":"mon","value":112');
   });
 
+  it("includes each applicable capability guide just once, without embedding a request in the system rules", () => {
+    const prompt = (input: string) =>
+      buildMessages({ ...at, lang: "es", doc: blank }, input)[0]!.content;
+    const agenda = prompt("Cambia la hora del martes");
+    expect(agenda).toContain("modules.create");
+    expect(agenda).not.toContain("difference=absolute|percent");
+    expect(agenda).not.toContain('"mode":"each"');
+    const custom = prompt("Crea un módulo con propiedades y compáralas. TOKEN_AJENO");
+    expect(custom).not.toContain("TOKEN_AJENO");
+    expect(custom.match(/difference=absolute\|percent/g)?.length).toBe(1);
+    expect(custom).toContain('"mode":"each"');
+    expect(prompt("¿Cómo comparo mi progreso?")).toContain("difference=absolute|percent");
+  });
+
   it("asks for replies in the interface language and names modules as the user sees them", () => {
     const [es] = buildMessages({ ...at, lang: "es", doc: blank }, "x");
     const [en] = buildMessages({ ...at, lang: "en", doc: blank }, "x");

@@ -1,4 +1,5 @@
 import type { Locale } from "@/lib/i18n/config";
+import type { Comparison, Settings } from "./measurement";
 import type { State } from "./definition";
 import type { Feed } from "./program";
 
@@ -92,16 +93,50 @@ export const copy = {
     standalone: "Elemento independiente",
     measure: "Medida",
     capture: "Valor a guardar",
-    last: "Último valor",
-    peak: "Máximo",
-    best: "Máximo",
+    optionsFor: {
+      capture: { last: "Último valor", max: "Máximo", min: "Mínimo", sum: "Acumulado" },
+      compare: {
+        previous: "Último registro",
+        none: "Sin comparación",
+        average: "Media reciente",
+        best: "Récord histórico",
+      },
+      difference: { absolute: "Cambio neto", percent: "En porcentaje" },
+      direction: { neutral: "Neutral", higher: "Más es mejor", lower: "Menos es mejor" },
+      display: {
+        number: "Número",
+        bar: "Barra de progreso",
+        trend: "Gráfica",
+        indicator: "Indicador de meta",
+      },
+    },
+    appearance: "Comparación y aspecto",
+    compare: "Comparar con",
+    difference: "Diferencia",
+    direction: "Mejora",
+    display: "Mostrar como",
+    showHistory: "Mostrar el historial al registrar",
+    windowDays: "Se usan los registros de los 28 días anteriores.",
+    windowWeeks: "Se usan los registros de las 4 semanas anteriores.",
+    recordHint: "Se usa tu mejor registro anterior desde el inicio.",
+    previousBest: "Récord anterior",
+    reached: "Meta alcanzada",
+    pendingGoal: "Meta pendiente",
+    better: "Mejora",
+    worse: "Retroceso",
+    keepMin:
+      "Se conserva el mínimo de este periodo. Para aumentarlo, indica que quieres corregirlo.",
+    keepSum: "Cada cantidad se suma al total de este periodo.",
+    addAmount: "Cantidad que añadir",
+    correctMin: "Corregir el mínimo guardado",
+    correctSum: "Corregir el total guardado",
     keepOwner:
       "Este elemento tiene propiedades. Antes de borrarlo, reasigna o elimina sus propiedades.",
     keepMax:
       "Se conserva el máximo de este periodo. Para reducirlo, indica que quieres corregirlo.",
     correction: "Corregir el máximo guardado",
     retained:
-      "Se mantiene el máximo que ya habías registrado. Si era un error, puedes pedir que lo corrija.",
+      "Se conserva tu mejor registro del periodo. Si era un error, puedes pedir que lo corrija.",
     lastWeeks: "Últimas 4 semanas",
     lastDays: "Últimos 28 días",
     noHistory: "Aún no hay registros",
@@ -110,7 +145,6 @@ export const copy = {
     addProperty: "Añadir propiedad",
     editProperty: "Editar propiedad",
     history: "Evolución",
-    changeBy: (n: number) => "Cambio desde el registro anterior " + (n > 0 ? "+" : "") + n,
     weeklyAgo: (n: number) =>
       n === 0 ? "Esta semana" : n === 1 ? "Hace 1 semana" : "Hace " + n + " semanas",
     mapping: "Vincular por título (opcional)",
@@ -212,15 +246,49 @@ export const copy = {
     standalone: "Standalone item",
     measure: "Measurement",
     capture: "Value to keep",
-    last: "Latest value",
-    peak: "Maximum",
-    best: "Best",
+    optionsFor: {
+      capture: { last: "Latest value", max: "Maximum", min: "Minimum", sum: "Running total" },
+      compare: {
+        previous: "Previous entry",
+        none: "No comparison",
+        average: "Recent average",
+        best: "Personal best",
+      },
+      difference: { absolute: "Net change", percent: "Percentage" },
+      direction: { neutral: "Neutral", higher: "Higher is better", lower: "Lower is better" },
+      display: {
+        number: "Number",
+        bar: "Progress bar",
+        trend: "Chart",
+        indicator: "Goal indicator",
+      },
+    },
+    appearance: "Comparison and display",
+    compare: "Compare with",
+    difference: "Difference",
+    direction: "Improvement",
+    display: "Display as",
+    showHistory: "Show history when logging",
+    windowDays: "Uses entries from the previous 28 days.",
+    windowWeeks: "Uses entries from the previous 4 weeks.",
+    recordHint: "Uses your best entry across all earlier periods.",
+    previousBest: "Previous best",
+    reached: "Goal reached",
+    pendingGoal: "Goal pending",
+    better: "Improvement",
+    worse: "Decline",
+    keepMin:
+      "The lowest value for this period is kept. To increase it, select the correction option.",
+    keepSum: "Each amount is added to the total for this period.",
+    addAmount: "Amount to add",
+    correctMin: "Correct the saved minimum",
+    correctSum: "Correct the saved total",
     keepOwner: "Move or remove this item's properties before deleting it.",
     keepMax:
       "The highest value for this period is kept. To lower it, select the correction option.",
     correction: "Correct the saved maximum",
     retained:
-      "Your previous maximum still stands. You can ask me to correct it if it was a mistake.",
+      "Your best entry for the period still stands. You can ask me to correct it if it was a mistake.",
     lastWeeks: "Last 4 weeks",
     lastDays: "Last 28 days",
     noHistory: "No entries yet",
@@ -229,7 +297,6 @@ export const copy = {
     addProperty: "Add property",
     editProperty: "Edit property",
     history: "Progress",
-    changeBy: (n: number) => "Change from the previous entry " + (n > 0 ? "+" : "") + n,
     weeklyAgo: (n: number) => (n === 0 ? "This week" : n === 1 ? "1 week ago" : n + " weeks ago"),
     mapping: "Match by title (optional)",
     mappingHint:
@@ -246,10 +313,42 @@ export const copy = {
   },
 };
 
+export function formatChange(lang: Locale, field: Settings, result: Comparison) {
+  const percent = field.difference === "percent";
+  const places = percent && Math.abs(result.change) >= 0.1 ? 1 : 3;
+  const formatted = result.change.toLocaleString(lang, {
+    maximumFractionDigits: places,
+    signDisplay: "exceptZero",
+  });
+  return formatted + (percent ? "%" : "");
+}
+
+export function describeChange(
+  lang: Locale,
+  field: Settings & { unit?: string },
+  result?: Comparison,
+) {
+  if (!result) return "";
+  const t = copy[lang];
+  return [
+    (field.compare === "best"
+      ? t.previousBest
+      : t.optionsFor.compare[field.compare ?? "previous"]) +
+      " " +
+      result.reference +
+      (field.unit ? " " + field.unit : ""),
+    formatChange(lang, field, result),
+    result.improved === undefined ? "" : result.improved ? t.better : t.worse,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 export function words(lang: Locale, id: string, data: State, feed: Feed) {
   const name = data.name[lang];
   return {
     ...copy[lang],
+    lang,
     id,
     name,
     feed: () => feed,
