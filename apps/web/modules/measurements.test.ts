@@ -9,7 +9,7 @@ import { entryKey, factsFor, type Entries } from "@/lib/plan-api";
 import { bindFeeds, recordSources } from "./connections";
 import { StateSchema, ItemInput } from "./custom/definition";
 import { comparison, controls, progress, type Settings } from "./custom/measurement";
-import { next, readingChange, type Feed } from "./custom/program";
+import { measure, next, readingChange, type Feed } from "./custom/program";
 import { kernel } from "./index";
 import { applyPlan } from "./registry";
 
@@ -149,6 +149,60 @@ describe("composable measurements", () => {
     expect(next(sum, 5, { value: null })).toBeNull();
     expect(next({ ...field, capture: "last" }, 5, { value: 0 })).toBe(0);
   });
+
+  it.each(["bar", "indicator"] as const)(
+    "distinguishes logged from reached across a live %s link",
+    async (display) => {
+      const source = build({ capture: "min", display, goal: 35, compare: "none" });
+      const target = "made-y1";
+      const linked = applyPlan(
+        source,
+        [
+          {
+            op: "modules.create",
+            definition: {
+              name: { es: "Técnica", en: "Technique" },
+              icon: "waves",
+              tone: "blue",
+              period: "day",
+              items: ["logged", "done", "pending"].map((state) => ({
+                title: state,
+                kind: "check",
+                from: { module: id, item: field.id, state },
+              })),
+            },
+          },
+        ],
+        { newId: sequentialIds("y") },
+      ).doc;
+      const entries: Entries = new Map();
+      const rows = (doc = linked, module = target) => {
+        const read = factsFor(entries, weekDates(date));
+        return measure(
+          StateSchema.parse(doc.modules[module]!.data),
+          "tue",
+          bindFeeds(doc, read).get(module)!,
+          (day, key) => read(module, day, key),
+        );
+      };
+      const visible = (doc = linked) => rows(doc).rows.map((r) => r.title);
+      expect(visible()).toEqual(["pending"]);
+      await writeRecords(linked, [log(36)], date, "en", entries, save);
+      expect(visible()).toEqual(["logged", "pending"]);
+      await writeRecords(linked, [log(35)], date, "en", entries, save);
+      expect(visible()).toEqual(["logged", "done"]);
+      expect(rows(linked, id).done).toBe(0);
+      const stricter = applyPlan(linked, [configure({ goal: 34, history: false })]).doc;
+      expect(visible(stricter)).toEqual(["logged", "pending"]);
+      expect(visible(applyPlan(stricter, [configure({ direction: "higher" })]).doc)).toEqual([
+        "logged",
+        "done",
+      ]);
+      expect([...entries.values()]).toEqual([35]);
+      await writeRecords(stricter, [log(null)], date, "en", entries, save);
+      expect(visible(stricter)).toEqual(["pending"]);
+    },
+  );
 
   it("treats direction and sign separately, skips zero denominators and never fabricates a reference", () => {
     expect(comparison({}, 12, [0, 8])).toEqual({ reference: 8, change: 4, improved: undefined });

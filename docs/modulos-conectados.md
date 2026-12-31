@@ -18,7 +18,7 @@ Puedes usar nombres breves como «Escalas» y dejar «Grupos de 2, 3 y 4» en **
 
 La tarjeta cuenta tres ejercicios. Cada ejercicio tiene su propia casilla. Registrar una medida deja la casilla tal como estaba. Si quieres marcar el ejercicio y guardar una marca, puedes pedir ambas cosas en la misma frase.
 
-- «Ayer llegué a 100 BPM en escalas. Hoy he llegado a 112 en escalas y a 94 en improvisación». La diferencia de la tarjeta se calcula respecto a la última medición disponible de ese ejercicio.
+- «Ayer llegué a 100 BPM en escalas. Hoy he llegado a 112 en escalas y a 94 en improvisación». Por defecto, la tarjeta compara con el último registro de ese ejercicio en los 28 días o las cuatro semanas anteriores.
 - «¿Cómo han evolucionado mis BPM en escalas?». También puedes tocar la medida para ver el historial. Se muestran hasta 28 días o cuatro semanas según el reinicio del módulo. Los huecos son periodos sin registro.
 - «Hoy he vuelto a practicar escalas a 106 BPM». Si guardas el máximo, siguen figurando los 112 de hoy. Para rectificar, di «Corrige el máximo de hoy en escalas. Eran 108 BPM» o marca **Corregir el máximo guardado** al editar el valor.
 - «En Práctica de guitarra, añade al cover una propiedad de texto para anotar qué parte he trabajado». La nueva propiedad comparte el calendario del ejercicio.
@@ -28,6 +28,28 @@ La tarjeta cuenta tres ejercicios. Cada ejercicio tiene su propia casilla. Regis
 **Para hacerlo a mano**, [guarda el módulo vacío](images/properties-create.png). Pulsa **Añadir el primer elemento** y crea una casilla por ejercicio. Pulsa **+**, selecciona **Propiedad de → Escalas**, escribe un título y elige **Medida**, la unidad **BPM** y **Valor a guardar → Máximo**. También puedes abrir la tarjeta por su título y elegir **Todos los elementos → Añadir propiedad**. Para otros usos puedes guardar el último valor, una elección, una nota o una casilla. El campo pertenece a un único elemento con nombre inequívoco.
 
 Cada propiedad ocupa uno de los 64 espacios de la definición. Un módulo conectado que tome todos los ejercicios recibe una fila por ejercicio. Si quieres que se active una tarea al alcanzar 120 BPM en escalas, selecciona esa medida en **Elemento de origen** y escribe 120 en **Valor mínimo**.
+
+## Elegir qué guardar y cómo comparar
+
+Puedes cambiar cada medida por separado. Toca el título del módulo para abrirlo entero y pulsa el lápiz junto a la medida. En **Valor a guardar** elige el último valor, el máximo, el mínimo o el acumulado. En **Comparación y aspecto** puedes ajustar el resto. También puedes hacerlo por voz.
+
+- «En Escalas quita la comparación. En Improvisar compara en porcentaje con mi récord histórico y pon una gráfica».
+- «Vuelve a comparar Escalas con el último registro. Pon una barra hasta 140 BPM y oculta el historial al registrar».
+
+![La misma tarjeta con una barra para Escalas y una gráfica para Improvisar](images/measurement-guitar.png)
+
+En este ejemplo, Escalas pasa de 100 a 112 BPM y muestra **+12**. Improvisar pasa de un récord anterior de 90 a 94 BPM y muestra **+4,4 %**. Ocultar el historial conserva las mediciones. Puedes volver a mostrarlo o preguntar por la evolución.
+
+El último registro y la media reciente usan los 28 días o las cuatro semanas anteriores. El récord anterior abarca todos los periodos previos. Los huecos se omiten y los ceros cuentan. Si la referencia es cero, se omite el porcentaje.
+
+### Las mismas opciones en otros módulos
+
+![Una tarjeta de natación con tres tipos de medida](images/measurement-card.png)
+
+- **Natación.** «Guarda mi tiempo mínimo en 50 m libres. Menos es mejor. Pon un indicador de meta en 35 segundos». En otro módulo puedes pedir «Muestra la tarea de aumentar la distancia cuando alcance la meta de 50 m libres». Al conectar con la medida, **Completados** espera a que el tiempo sea de 35 segundos o menos. **Con registro** acepta cualquier tiempo. La casilla del ejercicio sigue siendo independiente.
+- **Lectura.** «En Novela acumula las páginas de la semana y pon una barra hasta 120». Si llevas 30 páginas y añades 15, el total será 45. Para rectificar, di «Corrige el total de Novela a 40 páginas» o marca **Corregir el total guardado**.
+
+PowerWeek guarda un resultado por día o semana. Si cambias la forma de calcularlo, se parte del valor guardado. Los intentos individuales de ese periodo no se pueden reconstruir.
 
 ## De repertorio a grabación
 

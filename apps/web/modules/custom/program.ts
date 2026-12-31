@@ -1,7 +1,7 @@
 import { sameText, type Json } from "@tukkteam/modules";
 import { DAY_KEYS, type DayKey } from "@tukkteam/modules/week";
 import { z } from "zod";
-import { comparison, extreme, lowerBest, round } from "./measurement";
+import { comparison, extreme, lowerBest, progress, round } from "./measurement";
 import { linkedRows, type Connections } from "./links";
 import { belongsTo, MAX_ITEMS, MAX_VALUE, type Item, type State } from "./definition";
 
@@ -206,9 +206,11 @@ export function next(
   return value ?? undefined;
 }
 export function complete(item: Item, value: Value) {
-  return typeof value === "number" && item.target !== undefined
-    ? value >= item.target
-    : value !== null;
+  if (typeof value !== "number") return value !== null;
+  if (item.target !== undefined) return value >= item.target;
+  // A pinned link can distinguish a measurement being logged from its goal
+  // being reached. The owning activity still has its own independent check.
+  return progress(item, value)?.reached ?? true;
 }
 export type Measured = Row & { value: Value; done: boolean; properties: Measured[] };
 
