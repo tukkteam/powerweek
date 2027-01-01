@@ -66,6 +66,20 @@ describe("fitRows", () => {
     });
   });
 
+  it("keeps a single reading order for rows with their own columns, even when some overflow", () => {
+    const box = { width: 1232, height: 300 };
+    expect(fitRows(5, box, densities, { singleColumn: true })).toMatchObject({
+      density: "regular",
+      split: [5],
+      more: 0,
+    });
+    expect(fitRows(9, box, densities, { singleColumn: true })).toMatchObject({
+      density: "dense",
+      split: [6],
+      more: 3,
+    });
+  });
+
   it("skips a density too wide for the card, so a narrow card is dense, not cramped", () => {
     expect(fitRows(3, { width: 184, height: 600 }, densities)).toMatchObject({
       density: "dense",

@@ -2,10 +2,17 @@ import { sameText, type Doc } from "@tukkteam/modules";
 import { DayKeySchema, dayKeyOf, weekDates } from "@tukkteam/modules/week";
 import { z } from "zod";
 import type { Locale } from "@/lib/i18n/config";
-import { factsFor, type Entries } from "@/lib/plan-api";
+import { factsFor, type Bests, type Entries } from "@/lib/plan-api";
 import { isCustom, StateSchema } from "@/modules/custom/definition";
-import { copy } from "@/modules/custom/messages";
-import { measure, series, propertyValue } from "@/modules/custom/program";
+import { extreme, lowerBest } from "@/modules/custom/measurement";
+import { copy, describeChange } from "@/modules/custom/messages";
+import {
+  measure,
+  series,
+  propertyValue,
+  readingChange,
+  read as readValue,
+} from "@/modules/custom/program";
 import { bindFeeds } from "@/modules/connections";
 import { kernelFor } from "@/modules/registry";
 
@@ -25,6 +32,7 @@ export function report(
   lang: Locale,
   today: string,
   entries: Entries,
+  bests?: Bests,
 ) {
   const registry = kernelFor(doc);
   const id = query.module;
@@ -34,7 +42,7 @@ export function report(
   const dates = weekDates(today);
   const day = query.day ?? dayKeyOf(today);
   const t = copy[lang];
-  const read = factsFor(entries, dates);
+  const read = factsFor(entries, dates, bests);
   const feed = bindFeeds(doc, read).get(id)!;
   const result = measure(data, day, feed, (d, key) => read(id, d, key));
   const name = registry.look(id, doc, lang).name;
@@ -52,8 +60,17 @@ export function report(
       )) {
         const values = series(field, data.period, day, feed).filter((v) => v !== null);
         const unit = field.unit ? " " + field.unit : "";
+        const value = readValue(field, read(id, data.period === "week" ? "mon" : day, field.id));
+        const change = readingChange({ ...field, value }, data.period, day, feed);
+        const label = t.optionsFor.capture[lowerBest(field) ? "min" : "max"];
         const trend = values.length
-          ? values.slice(-7).join(" → ") + unit + " · " + t.best + " " + Math.max(...values) + unit
+          ? [
+              values.slice(-7).join(" → ") + unit,
+              label + " " + extreme(field, values) + unit,
+              describeChange(lang, field, change),
+            ]
+              .filter(Boolean)
+              .join(" · ")
           : t.noHistory;
         const line = owner.title + " · " + field.title + " · " + trend;
         if (history.join(" · ").length + line.length > 360) {

@@ -111,6 +111,8 @@ export interface FitOptions<Name extends string = string> {
    * by default the density's. Rows fill each column top to bottom, in order.
    */
   heightOf?: (index: number, density: Density<Name>, width: number) => number;
+  /** Each item already spans the list (for example an activity and its measurements). */
+  singleColumn?: boolean;
   /** Between two columns, in pixels. */
   gap?: number;
   /**
@@ -133,7 +135,7 @@ export function fitRows<Name extends string>(
   count: number,
   space: { width: number; height: number },
   densities: readonly Density<Name>[],
-  { heightOf, gap = 12, stretch = true }: FitOptions<Name> = {},
+  { heightOf, singleColumn, gap = 12, stretch = true }: FitOptions<Name> = {},
 ): Fit<Name> {
   const densest = densities.at(-1)!;
   if (count === 0)
@@ -148,7 +150,9 @@ export function fitRows<Name extends string>(
     };
   /** The most columns of this density the width holds, and the fewest it reads well in. */
   const columnsFor = (density: Density<Name>) =>
-    Math.max(1, Math.min(count, Math.floor((space.width + gap) / (density.column + gap))));
+    singleColumn
+      ? 1
+      : Math.max(1, Math.min(count, Math.floor((space.width + gap) / (density.column + gap))));
   const fewestFor = (density: Density<Name>) =>
     Math.max(1, Math.ceil((space.width + gap) / (Math.max(density.column * SPREAD, WIDEST) + gap)));
 

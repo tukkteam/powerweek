@@ -9,18 +9,21 @@ import {
   type Item,
 } from "./custom/definition";
 import { LOOKBACK, type Port, type Signal } from "./custom/links";
+import { lowerBest } from "./custom/measurement";
 import { measure, type Feed } from "./custom/program";
 import { eatenKey, mealSlots, MEAL_SLOTS, pickKey } from "./fuel/module";
 import { amountOf, habitsOn, isDone } from "./habits/module";
 import { agenda, fuel, habits, notes, kernel, train } from "./index";
 import { WORKOUT_DONE } from "./train/module";
 
-export type ReadFact = (
+export type ReadFact = ((
   moduleId: string,
   day: DayKey,
   key: string,
   daysAgo?: number,
-) => Json | undefined;
+) => Json | undefined) & {
+  beforeWeek?: (module: string, key: string, lower: boolean) => number | null | undefined;
+};
 export function definitions(doc: Doc) {
   const valid = new Map<string, State>();
   for (const [id, entry] of Object.entries(doc.modules)) {
@@ -38,6 +41,19 @@ export function practiceSources(doc: Doc) {
       state.items.some((i) => i.from?.order || (i.propertyOf && i.kind === "counter")),
     )
     .map(([id]) => id);
+}
+
+export function recordSources(doc: Doc, only?: string) {
+  return [...definitions(doc)].flatMap(([module, data]) =>
+    only && only !== module
+      ? []
+      : [true, false].flatMap((lower) => {
+          const keys = data.items
+            .filter((i) => i.compare === "best" && lowerBest(i) === lower)
+            .map((i) => i.id);
+          return keys.length ? [{ module, keys, lower }] : [];
+        }),
+  );
 }
 
 function reaches(
@@ -258,6 +274,7 @@ export function bindFeeds(doc: Doc, read: ReadFact = () => undefined, defs = def
     };
     const result: Feed = {
       ...base,
+      beforeWeek: (key, lower) => read.beforeWeek?.(id, key, lower),
       past: (day, key, ago) => read(id, day, key, ago),
       links: { ports: allowed(id), inputs, broken, age },
     };

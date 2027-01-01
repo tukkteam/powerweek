@@ -15,10 +15,18 @@ import { writeRecords } from "@/lib/assistant/records";
 import { report } from "@/lib/assistant/report";
 import { buildMessages } from "@/lib/assistant/prompt";
 import { locales } from "@/lib/i18n";
-import { fetchEntries, fetchPlan, PlanError, savePlan, writeEntry, type Db } from "@/lib/plan-api";
+import {
+  fetchBests,
+  fetchEntries,
+  fetchPlan,
+  PlanError,
+  savePlan,
+  writeEntry,
+  type Db,
+} from "@/lib/plan-api";
 import { recordDate } from "@/lib/record-date";
 import { getServerSupabase } from "@/lib/supabase/server";
-import { practiceSources } from "@/modules/connections";
+import { practiceSources, recordSources } from "@/modules/connections";
 import { applyPlan } from "@/modules/registry";
 import { readReply, refusal } from "@/lib/assistant/compose";
 
@@ -172,7 +180,12 @@ export async function POST(request: NextRequest) {
 
   if (parsed.report) {
     const week = weekDates(today);
-    const entries = await fetchEntries(db, week.mon, week.sun, practiceSources(current.doc));
+    const [entries, bests] = await Promise.all([
+      fetchEntries(db, week.mon, week.sun, practiceSources(current.doc)),
+      parsed.report.view === "history"
+        ? fetchBests(db, week.mon, recordSources(current.doc, parsed.report.module))
+        : undefined,
+    ]);
     if (!entries) {
       await logRequest(db, user.id, "model_error", modelName, startedAt);
       return fail("server_error", 500);
@@ -186,7 +199,7 @@ export async function POST(request: NextRequest) {
       dropped: 0,
       undoable: false,
       heading: parsed.report.view === "pending" ? copy[lang].remainingItems : copy[lang].report,
-      reply: report(current.doc, parsed.report, lang, today, entries),
+      reply: report(current.doc, parsed.report, lang, today, entries, bests),
     });
   }
 
@@ -218,7 +231,7 @@ export async function POST(request: NextRequest) {
       dropped,
       reply: noted.keptPeak ? copy[lang].retained : reply,
       heading: kept
-        ? copy[lang].peak
+        ? copy[lang].measure
         : parsed.invalidCreation || operations[0]?.op === "modules.create"
           ? copy[lang].invalid
           : undefined,

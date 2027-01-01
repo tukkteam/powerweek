@@ -234,6 +234,48 @@ describe("a card can start empty and evolve one field at a time", () => {
     ]).doc;
     expect(read(changed, saved).rows[0]!.properties[0]?.value).toBeNull();
   });
+  it("logs matching short labels across activities and dates by their individual field ids", async () => {
+    const doc = guitar();
+    const saved: Entries = new Map();
+    const observations = [
+      { item: "a3", day: "mon", value: 100 },
+      { item: "a5", day: "mon", value: 90 },
+      { item: "a3", day: "tue", value: 112 },
+      { item: "a5", day: "tue", value: 94 },
+    ];
+    const { records } = assistant(
+      doc,
+      observations.map((r) => ({ op: a + ".log", ...r })),
+    );
+    const result = await writeRecords(doc, records, date, "es", saved, save);
+    expect(result.rejected).toEqual([]);
+    const pair = (day: DayKey) =>
+      read(doc, saved, a, day)
+        .rows.slice(0, 2)
+        .map((r) => r.properties[0]?.value);
+    expect(pair("mon")).toEqual([100, 90]);
+    expect(pair("tue")).toEqual([112, 94]);
+  });
+
+  it("retains explicit names and recognises the abbreviated maximum on a numeric field", () => {
+    const title = "Escalas mayores y menores en grupos de dos, tres y cuatro";
+    const definition = {
+      ...base,
+      items: [
+        { ...check, title },
+        { kind: "counter", title: "BPM máx.", propertyOf: title, unit: "BPM" },
+        { kind: "counter", title: "Último", propertyOf: title, unit: "BPM" },
+      ],
+    };
+    const result = assistant(kernel.empty(), [{ op: "modules.create", definition }]);
+    expect(result.dropped).toBe(0);
+    const doc = applyPlan(kernel.empty(), result.operations, { newId: sequentialIds("a") }).doc;
+    const [owner, high, last] = state(doc).items;
+    expect(owner?.title).toBe(title);
+    expect(high).toMatchObject({ title: "BPM máx.", propertyOf: title, capture: "max" });
+    expect(last?.capture).toBeUndefined();
+  });
+
   it("accepts a duplicated id only when both references agree, with no partial edits", () => {
     const doc = guitar();
     const update = assistant(doc, [put("a3", { ...tempo, title: "Velocidad", id: "a3" })]);

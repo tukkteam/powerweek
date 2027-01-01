@@ -11,7 +11,7 @@ import {
   NotebookPen,
   LockKeyhole,
 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { FitList } from "@/components/app/fit-list";
 import { CellHeader, ModuleCard } from "@/components/app/module-card";
 import { useFullView } from "@/components/app/module-sheet";
@@ -23,14 +23,16 @@ import { useJustDone } from "@/lib/use-just-done";
 import type { CardProps, ModuleViews, ViewProps } from "../host";
 import { belongsTo, canOwn, fieldName, MAX_ITEMS, type Item, type State } from "./definition";
 import { ItemEditor, LogEditor, MetricEditor } from "./editors";
-import type { Messages } from "./messages";
+import { describeChange, formatChange, type Messages } from "./messages";
+import { directionOf, progress } from "./measurement";
+import { MeasurementMark } from "./measurement-mark";
 import {
   complete,
   measure,
   next,
   recordDay,
   propertyValue,
-  series,
+  readingChange,
   type Measured,
   type Value,
 } from "./program";
@@ -45,6 +47,15 @@ const densities = [
   { name: "regular", row: 56, column: 184 },
   { name: "dense", row: 44, column: 128 },
 ] as const;
+// Before folding extra fields into +N, try two field lines with less spacing.
+const fieldDensities = [
+  densities[0],
+  { name: "double", row: 56, column: 128 },
+  densities[1],
+  densities[2],
+] as const;
+type DensityName = (typeof fieldDensities)[number]["name"];
+const fieldLines = { rich: 3, double: 2, regular: 1, dense: 1 };
 const iconButton =
   "flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-tone/10 hover:text-tone";
 const summary = ({ data, day, t, records }: Props) => measure(data, day, t.feed(), records.get);
@@ -71,61 +82,94 @@ function PropertyValue({
   edit,
   save,
   full,
-  history,
+  day,
+  period,
 }: {
   field: Measured;
   t: Messages;
   edit: (editor: Editor) => void;
   save: (v: Value) => void;
   full: boolean;
-  history: number[];
+  day: Props["day"];
+  period: State["period"];
 }) {
   const { dict } = useLocale();
+  const descriptionId = useId();
   const isCheck = field.kind === "check";
   const label = fieldName(field);
-  const title = field.title;
-  const previous = history.at(-1);
-  const delta =
-    typeof field.value === "number" && previous !== undefined
-      ? Math.round((field.value - previous) * 1000) / 1000
-      : 0;
+  const reading = propertyValue(field);
+  const delta = readingChange(field, period, day, t.feed());
+  const goal = progress(field, typeof field.value === "number" ? field.value : null);
+  const goalText = field.goal
+    ? [
+        goal ? (goal.reached ? t.reached : t.pendingGoal) : t.target,
+        directionOf(field) === "lower" ? "≤" : "≥",
+        field.goal,
+        field.unit,
+      ]
+        .filter(Boolean)
+        .join(" ")
+    : "";
+  const description = [reading, describeChange(t.lang, field, delta), goalText]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <div className="@container flex min-w-0 items-center gap-1">
+    <div className="flex min-w-0 items-center gap-1">
       <button
         type="button"
-        className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl bg-tone/[0.07] px-3 text-left hover:bg-tone/15 @max-[13rem]:flex-col @max-[13rem]:justify-center @max-[13rem]:gap-0 @max-[13rem]:px-1.5"
+        title={field.title + " · " + description}
+        className={
+          "@container relative flex min-h-11 min-w-0 flex-1 items-center rounded-xl px-2.5 text-left ring-1 ring-tone/10 ring-inset hover:bg-tone/15 " +
+          (field.value === null ? "bg-box-soft" : "bg-box")
+        }
         aria-label={t.record + " · " + label}
-        aria-description={[propertyValue(field), delta ? t.changeBy(delta) : ""]
-          .filter(Boolean)
-          .join(" · ")}
+        aria-describedby={descriptionId}
         aria-pressed={isCheck ? field.done : undefined}
         onClick={() =>
           isCheck ? save(field.done ? null : true) : edit({ type: "log", row: field })
         }
       >
-        <span className="max-w-full truncate text-sm font-medium @max-[13rem]:text-xs">
-          {title}
-        </span>
-        {delta !== 0 && (
-          <span
-            title={t.changeBy(delta)}
-            className="type-caption shrink-0 text-ink-muted tabular-nums @max-[18rem]:hidden"
-          >
-            {delta > 0 ? "+" : ""}
-            {delta}
+        <span className="flex w-full min-w-0 items-center gap-2 @max-[10rem]:flex-col @max-[10rem]:gap-0">
+          <span className="contents @max-[10rem]:flex @max-[10rem]:w-full @max-[10rem]:items-center @max-[10rem]:justify-center @max-[10rem]:gap-1">
+            <span
+              className={
+                "min-w-0 max-w-full text-sm font-medium @max-[10rem]:text-xs " +
+                (full ? "py-1 [overflow-wrap:anywhere]" : "truncate")
+              }
+            >
+              {field.title}
+            </span>
+            {field.display && field.display !== "number" && (
+              <MeasurementMark field={field} period={period} day={day} feed={t.feed()} />
+            )}
           </span>
-        )}
-        <span className="ml-auto max-w-[55%] truncate font-bold text-tone tabular-nums @max-[13rem]:ml-0 @max-[13rem]:max-w-full @max-[13rem]:text-sm">
-          {propertyValue(field)}
+          <span className="contents @max-[10rem]:flex @max-[10rem]:w-full @max-[10rem]:items-center @max-[10rem]:justify-center @max-[10rem]:gap-1">
+            {delta && delta.change !== 0 && (
+              <span
+                className={
+                  "type-caption order-1 hidden max-w-[27%] shrink-0 truncate tabular-nums @[7rem]:block @[10rem]:hidden @[15rem]:block @max-[10rem]:max-w-[46%] " +
+                  (delta.improved ? "rounded-md bg-tone/10 px-1 text-tone" : "text-ink-muted")
+                }
+              >
+                {formatChange(t.lang, field, delta)}
+              </span>
+            )}
+            <span className="order-3 ml-auto max-w-[50%] shrink-0 truncate font-bold text-tone tabular-nums @max-[10rem]:order-none @max-[10rem]:ml-0 @max-[10rem]:max-w-full @max-[10rem]:shrink @max-[10rem]:text-sm">
+              {reading}
+            </span>
+          </span>
+          {!isCheck && field.display !== "indicator" && field.display !== "trend" && (
+            <ChevronRight
+              className="order-4 shrink-0 text-ink-muted @max-[12rem]:hidden"
+              size={14}
+              aria-hidden
+            />
+          )}
         </span>
-        {!isCheck && (
-          <ChevronRight
-            className="shrink-0 text-ink-muted @max-[13rem]:hidden"
-            size={14}
-            aria-hidden
-          />
-        )}
       </button>
+      <span hidden id={descriptionId}>
+        {description}
+      </span>
       {full && (
         <button
           type="button"
@@ -145,6 +189,7 @@ function ItemRow({
   t,
   rich,
   small,
+  paired,
   edit,
   save,
 }: {
@@ -152,10 +197,12 @@ function ItemRow({
   t: Messages;
   rich: boolean;
   small: boolean;
+  paired: boolean;
   edit: (editor: Editor) => void;
   save: (value: Value) => void;
 }) {
   const { dict } = useLocale();
+  const captionId = useId();
   const justDone = useJustDone(r.done);
   const full = !useRoom().bounded;
   const check = r.kind === "check";
@@ -181,8 +228,23 @@ function ItemRow({
     small &&
     value &&
     [value, r.from?.order && r.priority && "★ " + r.priority].filter(Boolean).join(" · ");
+  const caption =
+    inline ||
+    ((paired || rich || r.suggested || r.group || r.time || r.from || r.priority) && info);
+  const captionStyle =
+    full && paired
+      ? "block [overflow-wrap:anywhere]"
+      : paired && rich && !r.target
+        ? "line-clamp-2 leading-4 text-balance [overflow-wrap:anywhere]"
+        : "block truncate";
+  const titleStyle = full
+    ? "block [overflow-wrap:anywhere]"
+    : !paired
+      ? "block truncate"
+      : "leading-5 [overflow-wrap:anywhere] " +
+        (rich || !caption ? "line-clamp-2" : "line-clamp-1");
   return (
-    <div className="flex h-full min-h-11 items-center gap-1">
+    <div className="flex h-full min-h-11 min-w-0 items-center gap-1">
       {check && (
         <button
           type="button"
@@ -194,7 +256,11 @@ function ItemRow({
           <span
             className={
               "flex size-6 items-center justify-center rounded-full border-2 " +
-              (r.done ? "border-tone bg-tone text-bg" : "border-line-strong")
+              (r.done
+                ? "border-tone bg-tone text-bg"
+                : paired
+                  ? "border-mark"
+                  : "border-line-strong")
             }
           >
             {r.done && <Check size={16} strokeWidth={3} className={justDone ? "pw-pop" : ""} />}
@@ -204,7 +270,9 @@ function ItemRow({
       <button
         type="button"
         onClick={check || derived ? settings : log}
+        title={paired && !full ? [r.title, info].filter(Boolean).join(" · ") : undefined}
         aria-label={check || derived ? dict.app.editItem(r.title) : t.record + " · " + r.title}
+        aria-describedby={paired && caption ? captionId : undefined}
         className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl text-left hover:bg-tone/[0.06]"
       >
         {rich &&
@@ -218,20 +286,17 @@ function ItemRow({
         <span className="min-w-0 flex-1">
           <span
             className={
-              (full
-                ? "block [overflow-wrap:anywhere] "
-                : r.properties.length
-                  ? "line-clamp-2 leading-5 [overflow-wrap:anywhere] "
-                  : "block truncate ") +
-              "font-semibold " +
+              titleStyle +
+              " font-semibold " +
               (r.done && check ? "text-ink-muted line-through" : "text-ink")
             }
           >
             {r.title}
           </span>
-          {(full || !r.properties.length || rich) &&
-          (inline || (rich && info) || r.suggested || r.group || r.time || r.from || r.priority) ? (
-            <span className="type-caption block truncate text-ink-muted">{inline || info}</span>
+          {caption ? (
+            <span id={captionId} className={"type-caption text-ink-muted " + captionStyle}>
+              {caption}
+            </span>
           ) : null}
           {counter && r.target && rich ? (
             <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-tone/15">
@@ -425,51 +490,82 @@ function Card(props: CardProps<State, Messages>) {
   ]
     .filter(Boolean)
     .join(" · ");
-  const render = (r: Measured, density: string) => {
+  // Use one list for all the activities. Space on the right belongs to their fields,
+  // even when a neighbouring activity has none. Measure the card, not the viewport.
+  const maxFields = Math.max(0, ...rows.map((r) => r.properties.length));
+  const paired = maxFields > 0;
+  // Allow ~200px per cell plus the card margins. When height runs out, a
+  // compact control can show its reading under its label in a narrower cell.
+  const columns = room.width >= 900 && maxFields > 1 ? 2 : 1;
+  const layout = (r: Measured, density: DensityName) => {
+    const beside = room.width >= 464 || (density === "dense" && room.width >= 350);
+    const capacity = expanded ? maxFields : columns * fieldLines[density];
+    const shown = Math.min(r.properties.length, capacity);
+    const extra = r.properties.length - shown;
+    const lines = Math.ceil(shown / columns);
+    return { beside, shown, extra, lines, reserveMore: maxFields > capacity && !extra };
+  };
+  const render = (r: Measured, density: DensityName) => {
     const row = (
       <ItemRow
         row={r}
         t={t}
         edit={set}
         save={(v) => save(r, v)}
+        paired={paired}
         rich={density === "rich"}
-        small={density === "dense" || (expanded && room.width < 340)}
+        small={density === "dense" || (paired && room.narrow) || (expanded && room.width < 340)}
       />
     );
-    if (!r.properties.length) return row;
+    if (!paired) return row;
+    const { beside, shown, extra, reserveMore } = layout(r, density);
     return (
-      <div className="flex h-full flex-col justify-center">
-        <div>{row}</div>
-        <div className={"flex min-w-0 gap-1 " + (expanded ? "flex-col" : "items-center")}>
-          {(expanded ? r.properties : r.properties.slice(0, 1)).map((field) => (
-            <div className={expanded ? "" : "min-w-0 flex-1"} key={field.key}>
-              <PropertyValue
-                field={field}
-                t={t}
-                edit={set}
-                save={(v) => save(field, v)}
-                full={expanded}
-                history={
-                  field.kind === "counter"
-                    ? series(field, data.period, day, t.feed())
-                        .slice(0, -1)
-                        .filter((n) => n !== null)
-                    : []
-                }
-              />
-            </div>
-          ))}
-          {!expanded && r.properties.length > 1 && (
-            <button
-              type="button"
-              className={iconButton}
-              onClick={full.open}
-              aria-label={t.properties + " · " + r.title}
+      <div
+        className={
+          beside
+            ? "grid h-full grid-cols-2 items-center gap-4"
+            : "flex h-full flex-col justify-center gap-1"
+        }
+      >
+        <div className="min-w-0">{row}</div>
+        {shown > 0 && (
+          <div
+            className={
+              "flex min-w-0 items-center gap-1 " +
+              (reserveMore ? "pr-12 " : "") +
+              (!beside && r.kind === "check" && room.width >= 300 ? "pl-9" : "")
+            }
+          >
+            <div
+              className={
+                "grid min-w-0 flex-1 gap-1 " + (columns === 2 ? "grid-cols-2" : "grid-cols-1")
+              }
             >
-              +{r.properties.length - 1}
-            </button>
-          )}
-        </div>
+              {r.properties.slice(0, shown).map((field) => (
+                <PropertyValue
+                  key={field.key}
+                  field={field}
+                  t={t}
+                  edit={set}
+                  save={(v) => save(field, v)}
+                  full={expanded}
+                  period={data.period}
+                  day={day}
+                />
+              ))}
+            </div>
+            {extra > 0 && (
+              <button
+                type="button"
+                className={iconButton}
+                onClick={full.open}
+                aria-label={t.properties + " · " + r.title}
+              >
+                +{extra}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     );
   };
@@ -636,7 +732,11 @@ function Card(props: CardProps<State, Messages>) {
                         onClick={() => set({ type: "edit", item: field })}
                       >
                         <span className="min-w-0 [overflow-wrap:anywhere]">
-                          {[field.title, field.capture ? t.peak : undefined, field.unit]
+                          {[
+                            field.title,
+                            field.capture ? t.optionsFor.capture[field.capture] : undefined,
+                            field.unit,
+                          ]
                             .filter(Boolean)
                             .join(" · ")}
                         </span>
@@ -661,10 +761,17 @@ function Card(props: CardProps<State, Messages>) {
         ) : rows.length ? (
           <FitList
             items={rows}
-            densities={densities}
+            densities={maxFields > columns ? fieldDensities : densities}
+            singleColumn={paired}
+            className={paired ? "[&_ol]:divide-y [&_ol]:divide-line" : ""}
             heightOf={
-              rows.some((r) => r.properties.length)
-                ? (r, d) => d.row + (r.properties.length ? 48 : 0)
+              paired
+                ? (r, d) => {
+                    // A field line takes a 44px control and a 4px gap. Beside the
+                    // activity the first line shares its height.
+                    const { lines, beside } = layout(r, d.name);
+                    return Math.max(52, d.row) + 48 * Math.max(0, lines - (beside ? 1 : 0));
+                  }
                 : undefined
             }
             label={t.name}

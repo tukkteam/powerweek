@@ -21,6 +21,7 @@ export function FitList<Item, Name extends string>({
   row,
   keyOf,
   heightOf,
+  singleColumn,
   gap = 12,
   className = "",
   label,
@@ -32,6 +33,8 @@ export function FitList<Item, Name extends string>({
   keyOf: (item: Item) => string;
   /** A row's own height at a density, in a column this wide; by default the density's. */
   heightOf?: (item: Item, density: Density<Name>, width: number) => number;
+  /** Keep rows aligned when they already have their own internal columns. */
+  singleColumn?: boolean;
   gap?: number;
   className?: string;
   /** Accessible name of the list. */
@@ -48,6 +51,7 @@ export function FitList<Item, Name extends string>({
       ? (index, density, width) => heightOf(items[index]!, density, width)
       : undefined,
     gap,
+    singleColumn,
     stretch: !after,
   });
   const density = densities.find((one) => one.name === fit.density)!;
