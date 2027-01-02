@@ -2,7 +2,7 @@
 
 import type { Change, Doc } from "@tukkteam/modules";
 import { panelName } from "./panel-days";
-import { Undo2, X } from "lucide-react";
+import { MessageCircle, Undo2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useApp } from "@/components/app/app-provider";
 import { useLocale } from "@/components/i18n/locale-provider";
@@ -16,16 +16,26 @@ const VISIBLE = 5;
 
 /** Proof of every edit: what changed, in which day, and one tap to undo it. */
 export function ChangeReceipt() {
-  const { doc, receipt, dismissReceipt, undo, dates, changeScope } = useApp();
+  const {
+    conversation,
+    listening,
+    thinking,
+    doc,
+    receipt,
+    dismissReceipt,
+    undo,
+    dates,
+    changeScope,
+  } = useApp();
   const { lang, dict } = useLocale();
   const [hold, setHold] = useState(false);
 
   useEffect(() => {
-    if (!receipt || hold) return;
+    if (!receipt || hold || conversation.open || (receipt.turn && conversation.unsaved)) return;
     const ms = receipt.source === "assistant" || receipt.panel ? 9000 : 5000;
     const id = window.setTimeout(dismissReceipt, ms);
     return () => window.clearTimeout(id);
-  }, [receipt, hold, dismissReceipt]);
+  }, [receipt, hold, dismissReceipt, conversation.open, conversation.unsaved]);
 
   if (!receipt) return null;
   const count = receipt.changes.length;
@@ -106,7 +116,9 @@ export function ChangeReceipt() {
       </p>
       {/* When nothing could be done, the assistant's sentence would claim otherwise. */}
       {receipt.reply && receipt.source === "assistant" && !unmet ? (
-        <p className="type-caption mt-1 text-ink-muted">{receipt.reply}</p>
+        <p className="type-caption mt-1 max-h-[20dvh] overflow-y-auto wrap-anywhere whitespace-pre-wrap text-ink-muted">
+          {receipt.reply}
+        </p>
       ) : null}
 
       {count ? (
@@ -144,7 +156,32 @@ export function ChangeReceipt() {
         <p className="type-caption mt-1 text-danger">{dict.receipt.skipped(receipt.skipped)}</p>
       ) : null}
 
-      <div className="mt-3 flex justify-end gap-2">
+      <div className="mt-3 flex flex-wrap justify-end gap-2">
+        {receipt.turn && conversation.unsaved && (
+          <div role="alert">
+            {dict.chat.unsaved}{" "}
+            <Button variant="ghost" onClick={() => void conversation.retry()}>
+              {dict.chat.retry}
+            </Button>
+          </div>
+        )}
+        {receipt.turn ? (
+          <button
+            type="button"
+            disabled={thinking || listening}
+            aria-haspopup="dialog"
+            className="type-caption mr-auto flex min-h-11 items-center gap-2 rounded-full font-bold text-volt-ink"
+            onClick={() =>
+              conversation.show(
+                true,
+                conversation.turns?.find((t) => t.id === receipt.turn)?.thread,
+              )
+            }
+          >
+            <MessageCircle size={18} aria-hidden="true" />
+            {dict.chat.follow}
+          </button>
+        ) : null}
         <Button variant="ghost" onClick={dismissReceipt}>
           {dict.common.ok}
         </Button>
@@ -177,7 +214,7 @@ function panelChange(changes: readonly Change[], dict: Dictionary, lang: Locale,
 
 /** Errors and confirmations that are not a plan change. */
 export function NoticeToast() {
-  const { notice, dismissNotice } = useApp();
+  const { notice, dismissNotice, conversation } = useApp();
   const { dict } = useLocale();
 
   useEffect(() => {
@@ -186,7 +223,7 @@ export function NoticeToast() {
     return () => window.clearTimeout(id);
   }, [notice, dismissNotice]);
 
-  if (!notice) return null;
+  if (!notice || conversation.open) return null;
   return (
     <div
       key={notice.id}

@@ -38,6 +38,8 @@ import {
   writeEntry,
   type Entries,
 } from "@/lib/plan-api";
+import { useConversation } from "./use-conversation";
+import { toTurn } from "@/lib/assistant/turn";
 import { unmet } from "@/lib/receipt";
 import { createRecordSync, type RecordSync } from "@/lib/record-sync";
 import { getBrowserSupabase } from "@/lib/supabase/client";
@@ -77,6 +79,7 @@ const scopedOperation = (panel: PanelEdit) => {
 };
 
 export interface Receipt {
+  turn?: string;
   heading?: string;
   panel?: PanelEdit;
   id: number;
@@ -120,7 +123,8 @@ interface AppValue {
    */
   changeScope: (only: boolean) => Promise<void>;
   edit: (operations: Operation[], panelDay?: DayKey) => Promise<boolean>;
-  ask: (input: string) => Promise<boolean>;
+  conversation: ReturnType<typeof useConversation>;
+  ask: (input: string, thread?: string, reference?: string) => Promise<boolean>;
   thinking: boolean;
   listening: boolean;
   setListening: (listening: boolean) => void;
@@ -264,15 +268,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [supabase, router, lang, commit]);
 
+  const userId = user?.id;
+  const conversation = useConversation(userId, supabase);
+  const { invalidate } = conversation;
   // Keep the session user fresh and leave the app when signed out elsewhere.
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_OUT") router.replace(`/${lang}`);
-      else if (session?.user && (event === "USER_UPDATED" || event === "TOKEN_REFRESHED"))
+      if (event === "SIGNED_OUT" || (userId && session?.user && session.user.id !== userId)) {
+        invalidate();
+        updateReceipt(null);
+        setUser(null);
+        setPhase("loading");
+        if (event === "SIGNED_OUT") router.replace(`/${lang}`);
+        else window.location.reload();
+      } else if (session?.user && (event === "USER_UPDATED" || event === "TOKEN_REFRESHED"))
         setUser(toAppUser(session.user));
     });
     return () => data.subscription.unsubscribe();
-  }, [supabase, router, lang]);
+  }, [supabase, router, lang, userId, invalidate, updateReceipt]);
 
   // "Today" follows the clock and the profile's time zone.
   useEffect(() => {
@@ -292,7 +305,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Dated facts (ticks, picks, counts) of every module for the visible week: shown at once when
   // tapped, written behind, and never out of step with what is stored (see `record-sync.ts`).
-  const userId = user?.id;
   const generalError = dict.errors.generic;
   // A record comparison must never block the week's editable logs.
   const lookup = useMemo(() => JSON.stringify(recordSources(doc)), [doc]);
@@ -347,6 +359,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       skipped: ReturnType<typeof unmet> = { count: 0, problem: null },
       panel?: PanelEdit,
       heading?: string,
+      turn?: string,
     ) => {
       counter.current += 1;
       updateReceipt({
@@ -356,6 +369,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         version: nextVersion,
         reply,
         heading,
+        turn,
         skipped: skipped.count,
         problem: skipped.problem,
         panel,
@@ -501,10 +515,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const ask = useCallback(
-    (input: string) =>
+    (input: string, thread?: string, reference?: string) =>
       enqueue(async () => {
         const text = input.trim();
-        if (!text) return false;
+        const current = conversation.current();
+        if (!text || !userId || !current) return false;
+
+        setNotice(null);
+        // Keep the rendered thread head. Only our own queued undo can advance its visible state.
+        const visible = conversation.turns?.filter((t) => t.thread === thread) ?? [];
+        const key = JSON.stringify([text, thread, reference, lang, today.isoDate]);
+        const request = conversation.request(key, {
+          last: visible.at(-1)?.id,
+          undos: visible.filter((t) => t.context.undone || conversation.locallyUndone(t.id)).length,
+        });
+        const { requestId } = request;
+        async function reconcile() {
+          if (!conversation.current()) return false;
+          await Promise.allSettled([conversation.refresh(), reload(), records.current?.load()]);
+          if (!conversation.current()) return false;
+          const found = conversation.current()?.find((t) => t.id === requestId);
+          if (found) conversation.finish(key);
+          notify(found ? dict.chat.recovered : dict.chat.uncertain);
+          return !!found;
+        }
         setThinking(true);
         try {
           const response = await fetch("/api/assistant", {
@@ -512,18 +546,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               input: text,
+              owner: userId,
+              thread,
+              reference,
+              ...request,
               lang,
               today: today.isoDate,
               docVersion: DOC_VERSION,
             }),
           });
-          const body = await response.json().catch(() => ({}));
+          const body = await response.json();
+          if (!conversation.current()) return false;
           if (!response.ok) {
             const code = body.error as AssistantErrorCode | undefined;
-            if (code === "unauthorized") {
+            if (code === "already_saved" || code === "server_error" || !code) return reconcile();
+            conversation.finish(key);
+            if (code === "thread_changed") {
+              await conversation.refresh();
+              notify(dict.chat.changed);
+            } else if (code === "unauthorized") {
               router.replace(`/${lang}/login`);
             } else if (code === "conflict") {
-              await handleConflict();
+              await Promise.allSettled([
+                records.current?.load(),
+                conversation.refresh(),
+                handleConflict(),
+              ]);
             } else if (code === "outdated") {
               notify(dict.errors.outdated);
             } else {
@@ -547,25 +595,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
           }
           if (changes.length > 0) commit(next, body.version as number);
           if (body.recorded) void records.current?.load();
-          showReceipt(
-            "assistant",
-            changes,
-            changes.length && body.undoable !== false ? (body.version as number) : null,
-            String(body.explanation ?? body.reply ?? ""),
-            body.explanation
-              ? { count: 0, problem: null }
-              : unmet({
-                  changes: changes.length,
-                  rejected: (body.rejected ?? []) as Rejection[],
-                  dropped: Number(body.dropped ?? 0),
-                }),
-            undefined,
-            body.heading,
+          const version =
+            changes.length && body.undoable !== false ? (body.version as number) : null;
+          const skipped = body.explanation
+            ? { count: 0, problem: null }
+            : unmet({
+                changes: changes.length,
+                rejected: (body.rejected ?? []) as Rejection[],
+                dropped: Number(body.dropped ?? 0),
+              });
+          const reply = String(body.explanation ?? body.reply ?? "");
+          const id = requestId;
+          conversation.finish(key);
+          conversation.accept(
+            body.turn ??
+              toTurn(body, {
+                input: text,
+                lang,
+                today: today.isoDate,
+                thread,
+                requestId,
+                reference,
+              }),
           );
+          if (!conversation.current()) return false;
+          showReceipt("assistant", changes, version, reply, skipped, undefined, body.heading, id);
           return true;
         } catch {
-          notify(dict.errors.network);
-          return false;
+          return await reconcile();
         } finally {
           setThinking(false);
         }
@@ -574,6 +631,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       enqueue,
       lang,
       today.isoDate,
+      conversation,
+      userId,
       router,
       handleConflict,
       notify,
@@ -584,32 +643,45 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  const undo = useCallback(
-    () =>
-      enqueue(async () => {
-        const target = receiptRef.current?.version;
-        if (!target) return;
-        try {
-          const panel = receiptRef.current?.panel;
-          // Changing the scope saved another revision. One Undo must still undo the gesture.
-          if (panel?.revised) {
-            await savePlan(supabase, {
-              doc: panel.before,
-              expectedVersion: target,
-              source: "manual",
-              operations: [],
-              changes: [],
-            });
-          } else await undoPlan(supabase, target);
-          await reload();
-          updateReceipt(null);
-          notify(dict.receipt.undone, "info");
-        } catch (error) {
-          await handleSaveError(error);
+  const undo = useCallback(() => {
+    const original = receiptRef.current;
+    return enqueue(async () => {
+      const target = original?.version;
+      if (!target) return;
+      try {
+        const panel = original.panel;
+        // Changing the scope saved another revision. One Undo must still undo the gesture.
+        if (panel?.revised) {
+          await savePlan(supabase, {
+            doc: panel.before,
+            expectedVersion: target,
+            source: "manual",
+            operations: [],
+            changes: [],
+          });
+        } else await undoPlan(supabase, target, original.turn);
+        const turn = conversation.current()?.find((t) => t.id === original.turn);
+        if (turn) conversation.accept({ ...turn, context: { ...turn.context, undone: true } });
+        await reload();
+        if (receiptRef.current === original) updateReceipt(null);
+        notify(dict.receipt.undone, "info");
+      } catch (error) {
+        if (original.turn) {
+          await Promise.allSettled([conversation.refresh(), reload()]);
+          const confirmed = conversation
+            .current()
+            ?.find((t) => t.id === original.turn && t.context.undone);
+          if (confirmed) {
+            conversation.accept(confirmed);
+            if (receiptRef.current === original) updateReceipt(null);
+            notify(dict.receipt.undone, "info");
+            return;
+          }
         }
-      }),
-    [enqueue, supabase, reload, notify, handleSaveError, updateReceipt, dict],
-  );
+        await handleSaveError(error);
+      }
+    });
+  }, [enqueue, supabase, reload, notify, handleSaveError, updateReceipt, dict, conversation]);
 
   const prior =
     bests?.monday === dates.mon && bests.userId === userId && bests.lookup === lookup
@@ -675,10 +747,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       notify(dict.errors.generic);
       return false;
     }
+    conversation.invalidate();
     await supabase.auth.signOut({ scope: "local" });
     router.replace(`/${lang}`);
     return true;
-  }, [supabase, router, lang, notify, dict.errors.generic]);
+  }, [supabase, router, lang, notify, dict.errors.generic, conversation]);
 
   const value = useMemo<AppValue>(
     () => ({
@@ -696,6 +769,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       edit,
       changeScope,
       ask,
+      conversation,
       thinking,
       listening,
       setListening,
@@ -725,6 +799,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       edit,
       changeScope,
       ask,
+      conversation,
       thinking,
       listening,
       receipt,

@@ -1,11 +1,6 @@
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: "14.18";
-  };
   public: {
     Tables: {
       assistant_requests: {
@@ -32,6 +27,34 @@ export type Database = {
           latency_ms?: number | null;
           model?: string | null;
           status?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      assistant_turns: {
+        Row: {
+          created_at: string;
+          id: string;
+          payload: NonNullable<Json>;
+          thread_id: string;
+          undone: boolean;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id: string;
+          payload: NonNullable<Json>;
+          thread_id: string;
+          undone?: boolean;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          payload?: NonNullable<Json>;
+          thread_id?: string;
+          undone?: boolean;
           user_id?: string;
         };
         Relationships: [];
@@ -203,6 +226,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      commit_assistant_turn: {
+        Args: { p_entries: Json; p_id: string; p_payload: Json; p_plan?: Json; p_thread: string };
+        Returns: string;
+      };
       delete_my_account: { Args: Record<PropertyKey, never>; Returns: undefined };
       empty_plan_doc: { Args: Record<PropertyKey, never>; Returns: Json };
       my_plan: {
@@ -226,6 +253,7 @@ export type Database = {
         };
         Returns: number;
       };
+      undo_assistant_turn: { Args: { p_id: string; p_version: number }; Returns: number };
       undo_plan: { Args: { p_version: number }; Returns: number };
     };
     Enums: {

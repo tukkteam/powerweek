@@ -1,5 +1,6 @@
 import { sameText, type Doc } from "@tukkteam/modules";
-import { DayKeySchema, dayKeyOf, weekDates } from "@tukkteam/modules/week";
+import type { Context } from "./conversation";
+import { addDays, DayKeySchema, dayKeyOf, weekDates } from "@tukkteam/modules/week";
 import { z } from "zod";
 import type { Locale } from "@/lib/i18n/config";
 import { factsFor, type Bests, type Entries } from "@/lib/plan-api";
@@ -16,15 +17,40 @@ import {
 import { bindFeeds } from "@/modules/connections";
 import { kernelFor } from "@/modules/registry";
 
-export const Report = z.strictObject({
-  op: z.literal("modules.report"),
-  module: z.string().refine(isCustom),
-  day: DayKeySchema.optional(),
-  item: z.string().trim().min(1).max(96).optional(),
-  property: z.string().trim().min(1).max(96).optional(),
-  view: z.enum(["pending", "summary", "all", "history"]).default("summary"),
-});
+export const Report = z
+  .strictObject({
+    op: z.literal("modules.report"),
+    module: z.union([
+      z.string().refine(isCustom),
+      z.enum(["agenda", "train", "notes", "fuel", "habits", "profile", "moves", "revisions"]),
+    ]),
+    date: z.iso.date().optional(),
+    week: z.boolean().optional(),
+    version: z.number().int().nonnegative().optional(),
+    day: DayKeySchema.optional(),
+    item: z.string().trim().min(1).max(96).optional(),
+    property: z.string().trim().min(1).max(96).optional(),
+    view: z.enum(["pending", "summary", "all", "history"]).default("summary"),
+  })
+  .refine((q) => !(q.day && (q.week || q.date)));
 
+export function previousWeek(input: string, history?: Context) {
+  if (
+    !/^[¿\s]*(?:y (?:la )?semana (?:anterior|pasada)|(?:and |what about )?(?:the )?(?:previous|last) week)[?.\s]*$/i.test(
+      input,
+    )
+  )
+    return;
+  const last = history?.at(-1);
+  if (!last?.report || history?.some((t) => t.referenced)) return;
+  try {
+    const query = Report.parse(JSON.parse(last.report));
+    if (["profile", "revisions", "moves"].includes(query.module)) return;
+    return { ...query, day: undefined, week: true, date: addDays(query.date ?? last.date, -7) };
+  } catch {
+    return;
+  }
+}
 /** The model chooses a query. Only PowerWeek sees the user's dated answers. */
 export function report(
   doc: Doc,

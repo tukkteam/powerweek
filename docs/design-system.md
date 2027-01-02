@@ -64,6 +64,8 @@ Every text pair passes WCAG AA in both themes; the palette was checked with a co
 
 Long dictation and drafts use the full width above the controls. The number of visible lines follows the visual viewport, leaving room for the header, notices, keyboard and safe area. Collapse a draft to check the plan and expand it to return to the same place. Scrolling over the dock stays inside it, including at the first and last line.
 
+The speech bubble opens the optional conversation panel. **Keep chatting** starts at the receipt that was just shown. The dialog sits at the right on desktop and fills a phone screen. Its history and new-conversation buttons never change the plan. See [the assistant](assistant.md#quick-messages-and-optional-conversations) for retention and privacy.
+
 ### Module tones
 
 Every module keeps one colour everywhere. A module names a **tone** and the host sets it on the element that wraps the module (`toneStyle` in [`modules/look.tsx`](../apps/web/modules/look.tsx)); inside, views never name a colour: they write `text-tone`, `bg-tone`, `bg-tone/15`. That is what lets a new module, or a person, pick a colour without touching a view. The tone a module names is only the one it comes with: each person can choose another of the seven, another icon and another name ([ADR 0019](adr/0019-a-module-wears-the-look-its-person-gives-it.md)), and something behind its card ([Card backgrounds](#card-backgrounds)).
