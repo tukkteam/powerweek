@@ -43,21 +43,42 @@ const ON_HIPS: Arm = { grip: [10, -27, 3], elbow: [1, -0.2, -0.5] };
 
 // ── A bicycle, and what turns on a crank ────────────────────────────────────────────────────
 
-/** Where a foot is on a pedal: `turn` 0 at the top, 90 forward, 180 at the bottom. */
-const pedal = (crank: Vec, turn: number, side: 1 | -1): Vec => {
-  const a = (turn * Math.PI) / 180;
-  return [side * 7, crank[1] + 4 + Math.cos(a) * 8, crank[2] + Math.sin(a) * 8];
-};
-/** Pedalling: the right foot from the top, by the front, to the bottom; the left opposite. */
-const pedalling = (crank: Vec, pose: (k: number) => Pose): [Pose, Pose, Pose] =>
-  [0, 90, 180].map((turn, k) => ({
-    ...pose(k),
-    legR: { plant: pedal(crank, turn, 1) },
-    legL: { plant: pedal(crank, turn + 180, -1) },
-  })) as [Pose, Pose, Pose];
+/** Sample a turn finely enough that a straight blend never shortens an 8-unit crank by 0.1. */
+function pedalling(
+  crank: Vec,
+  pose: (push: number, forward: number) => Pose,
+  stride = 8,
+  lift = 8,
+): [Pose, Pose, ...Pose[]] {
+  const key = (step: number): Pose => {
+    const turn = (step * Math.PI) / 12;
+    const rise = Math.cos(turn);
+    const forward = Math.sin(turn);
+    const foot = (side: number): Leg => ({
+      plant: [side * 7, crank[1] + 5 + side * rise * lift, crank[2] + side * forward * stride],
+    });
+    return { ...pose(1 - rise, forward), legR: foot(1), legL: foot(-1) };
+  };
+  return [key(0), key(1), ...Array.from({ length: 22 }, (_, i) => key(i + 2))];
+}
+
+function pedals(crank: Vec, length: number): Gear[] {
+  return (["ankleR", "ankleL"] as const).flatMap((on): Gear[] => [
+    { kind: "rail", points: [crank, { on, by: [0, -5, 0] }] },
+    {
+      kind: "pad",
+      from: { on, by: [0, -5, -length] },
+      to: { on, by: [0, -5, length] },
+      thick: 2,
+      wide: 7,
+      contact: true,
+    },
+  ]);
+}
 
 const BIKE_CRANK: Vec = [0, 17, 4];
 const BIKE: Gear[] = [
+  ...pedals(BIKE_CRANK, 4),
   ring([0, 16.8, -30], 16),
   ring([0, 16.8, 42], 16),
   // The frame: rear wheel to the crank and up to the saddle; saddle to the bars; the fork.
@@ -70,6 +91,7 @@ const BIKE: Gear[] = [
 
 const FAN_CRANK: Vec = [0, 20, 4];
 const FAN_BIKE: Gear[] = [
+  ...pedals(FAN_CRANK, 4),
   // The fan, its hub, and the frame that carries the saddle.
   ring([0, 22, 34], 19),
   { kind: "plate", at: [0, 22, 34], along: [1, 0, 0], radius: 6, thick: 3, place: "back" },
@@ -122,8 +144,7 @@ const ELLIPTICAL: Gear[] = [
   rail([0, 1.5, -48], [0, 1.5, 50]),
   rail([0, 1.5, 46], [0, 100, 42]),
   // The bars the pedals ride on, from the flywheel to each foot, and the levers to the hands.
-  { kind: "rail", points: [[0, 18, -40], "ankleR"] },
-  { kind: "rail", points: [[0, 18, -40], "ankleL"] },
+  ...pedals([0, 18, -40], 8),
   { kind: "rail", points: [[0, 30, 44], "handR"] },
   { kind: "rail", points: [[0, 30, 44], "handL"] },
 ];
@@ -245,6 +266,7 @@ const family: Family = {
   cycling: {
     view: SIDE,
     gear: BIKE,
+    loop: "cycle",
     keys: pedalling(BIKE_CRANK, () => ({
       at: [0, 56, -8],
       lean: 42,
@@ -255,6 +277,7 @@ const family: Family = {
   "assault-bike": {
     view: SIDE,
     gear: FAN_BIKE,
+    loop: "cycle",
     keys: pedalling(FAN_CRANK, (k) => ({
       at: [0, 59, -10],
       lean: 16,
@@ -305,24 +328,18 @@ const family: Family = {
   elliptical: {
     view: SIDE,
     gear: ELLIPTICAL,
-    keys: [
-      {
+    loop: "cycle",
+    keys: pedalling(
+      [0, 10, 1],
+      (_, swing) => ({
         at: [0, 54, 0],
         lean: 6,
-        legR: { plant: [6, 12, 16] },
-        legL: { plant: [-6, 15, -14] },
-        armR: { reach: [12, 80, 23], elbow: [0.4, -0.8, -0.5] },
-        armL: { reach: [-12, 84, 35], elbow: [0.4, -0.8, -0.5] },
-      },
-      {
-        at: [0, 54, 0],
-        lean: 6,
-        legL: { plant: [-6, 12, 16] },
-        legR: { plant: [6, 15, -14] },
-        armL: { reach: [-12, 80, 23], elbow: [0.4, -0.8, -0.5] },
-        armR: { reach: [12, 84, 35], elbow: [0.4, -0.8, -0.5] },
-      },
-    ],
+        armR: { reach: [12, 82 - swing * 2, 29 - swing * 6], elbow: [0.4, -0.8, -0.5] },
+        armL: { reach: [-12, 82 + swing * 2, 29 + swing * 6], elbow: [0.4, -0.8, -0.5] },
+      }),
+      15,
+      5,
+    ),
   },
   skierg: {
     view: SIDE,

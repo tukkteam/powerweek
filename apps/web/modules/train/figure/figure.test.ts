@@ -386,12 +386,31 @@ describe("the exercises", () => {
     expect(new Set(slugs).size).toBe(slugs.length);
   });
 
-  it("start and end the loop on the first pose, and reach the last halfway", () => {
+  it.each(["cycling", "assault-bike", "elliptical"])(
+    "%s pedals forward through both halves of a turn",
+    (slug) => {
+      const exercise = EXERCISES[slug]!;
+      const at = (phase: number) => skeleton(poseAt(exercise, phase, sway));
+      const centre = mix(at(0).ankleR, at(0).ankleL, 0.5);
+      for (let i = 0; i < 64; i++) {
+        const current = at(i / 64);
+        const a = sub(current.ankleR, centre);
+        const b = sub(at((i + 1) / 64).ankleR, centre);
+        expect(cross(a, b)[0]).toBeGreaterThan(0);
+        expect(far(mix(current.ankleR, current.ankleL, 0.5), centre)).toBeLessThan(0.01);
+        if (slug !== "elliptical") expect(Math.abs(Math.hypot(a[1], a[2]) - 8)).toBeLessThan(0.1);
+      }
+      expect(far(at(1).ankleR, at(0).ankleR)).toBeLessThan(1e-6);
+    },
+  );
+
+  it("start and end on the first pose and reach the last key before returning", () => {
     for (const [, exercise] of all) {
       const first = skeleton(exercise.keys[0]);
       const last = skeleton(exercise.keys.at(-1)!);
       expect(far(skeleton(poseAt(exercise, 0, sway)).handR, first.handR)).toBeLessThan(1e-6);
-      expect(far(skeleton(poseAt(exercise, 0.5, sway)).handR, last.handR)).toBeLessThan(1e-6);
+      const lastPhase = exercise.loop === "cycle" ? 1 - 1 / exercise.keys.length : 0.5;
+      expect(far(skeleton(poseAt(exercise, lastPhase, sway)).handR, last.handR)).toBeLessThan(1e-6);
       expect(far(skeleton(poseAt(exercise, 0.999, sway)).handR, first.handR)).toBeLessThan(0.5);
     }
   });

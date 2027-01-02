@@ -54,7 +54,7 @@ export function Figure({
   /** Accessible name. Without one the drawing is decorative. */
   label?: string;
   className?: string;
-  /** Where in the loop a still figure stands: 0 the first pose, 0.5 the last. */
+  /** Where in the loop a still figure stands: 0 the first pose, 0.5 halfway through. */
   phase?: number;
 }) {
   // Ids go into `url(#…)`, where the punctuation React puts in them is not welcome.
