@@ -70,13 +70,13 @@ Edits are queued on the client so two saves never race each other's version. Rea
 ### An assistant command
 
 ```
-VoiceDock → POST /api/assistant {input, lang, today, docVersion}
+VoiceDock or Conversation → POST /api/assistant {input, lang, today, docVersion, owner, requestId, thread?, last?, undos?, reference?}
   → getUser (JWT) → rate limit (assistant_requests)
   → my_plan() → kernel.read → buildMessages(doc, today, lang) → LLM in JSON mode
   → parseOutput (each operation validated on its own by its module)
-  → kernel.apply → save_plan(..., 'assistant', input, ops, changes)
+  → kernel.apply → kernel.resolveRecords → commit_assistant_turn
+  → one transaction: assistant_turns + optional save_plan and dated entries
       ↳ on version conflict: reload, re-apply the same operations once
-  → record operations → kernel.resolveRecords → entries
   → {doc, version, changes, rejected, dropped, reply}
 ```
 

@@ -116,15 +116,16 @@ Timed agenda items are not ticked: they show progress from the clock. Any module
 
 ## Tables
 
-| Table                | Purpose                                                                                                                               | Client access (RLS)                |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| `profiles`           | Display name, locale (`es`/`en`), time zone                                                                                           | Read and update own row            |
-| `plans`              | The plan document and its `version`                                                                                                   | Read own row; **no direct writes** |
-| `plan_revisions`     | Append-only history: version, doc, source (`seed`, `assistant`, `manual`, `undo`), input, operations, changes. Last 200 kept per user | Read own rows                      |
-| `entries`            | `(user_id, on_date, module, key) → value`: what happened on a calendar date, per module. Values up to 2,000 bytes                     | Read, insert, update, delete own   |
-| `completions`        | Deprecated: ticks from before `entries`. Copied there; kept until every app has been reloaded                                         | Read, insert and delete own rows   |
-| `meal_picks`         | Deprecated: picks from before `entries`. Copied there; kept until every app has been reloaded                                         | Read, insert, update, delete own   |
-| `assistant_requests` | One row per assistant call: status, model, latency. Drives rate limits                                                                | Read and insert own rows           |
+| Table                | Purpose                                                                                                                               | Client access (RLS)                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `profiles`           | Display name, locale (`es`/`en`), time zone                                                                                           | Read and update own row                    |
+| `plans`              | The plan document and its `version`                                                                                                   | Read own row; **no direct writes**         |
+| `plan_revisions`     | Append-only history: version, doc, source (`seed`, `assistant`, `manual`, `undo`), input, operations, changes. Last 200 kept per user | Read own rows                              |
+| `entries`            | `(user_id, on_date, module, key) → value`: what happened on a calendar date, per module. Values up to 2,000 bytes                     | Read, insert, update, delete own           |
+| `completions`        | Deprecated: ticks from before `entries`. Copied there; kept until every app has been reloaded                                         | Read, insert and delete own rows           |
+| `meal_picks`         | Deprecated: picks from before `entries`. Copied there; kept until every app has been reloaded                                         | Read, insert, update, delete own           |
+| `assistant_turns`    | Account conversations: immutable receipt and separate model context, keyed by owner and request ID, grouped by thread                 | Read and insert own rows; mark undone only |
+| `assistant_requests` | One row per assistant call: status, model, latency. Drives rate limits                                                                | Read and insert own rows                   |
 
 New users get a profile, an empty plan and a seed revision from the `on_auth_user_created` trigger (`handle_new_user`), using `locale` and `time_zone` from sign-up metadata.
 
@@ -140,6 +141,8 @@ All are `security definer` with `search_path = ''` and check `auth.uid()`.
 | `delete_my_account()`                                                                 | Deletes the auth user; cascades remove every row                                                                                                                                                                                                                                                                 |
 
 ## Privileges
+
+`assistant_turns` is removed on account deletion. Migration `20270102163925_create_assistant_turns.sql` applies the same owner policies to authenticated guests. The invoker RPCs lock only the caller's plan via the unexposed `assistant_private.lock_my_plan_version()`. `commit_assistant_turn` checks the thread head and undo count, inserts the receipt, calls `save_plan` for edits and compares each prior entry value before writing. A mismatch rolls back all effects. `undo_assistant_turn` marks the receipt and calls `undo_plan` for its assistant revision atomically. The owner has column-level insert and undo privileges required by these RPCs, so a receipt alone is not proof of a plan revision. The application never writes this table directly.
 
 Defence in depth on top of RLS: `anon` has no table privileges; `authenticated` cannot insert, update or delete `plans` or `plan_revisions` directly, cannot delete `assistant_requests` and cannot update `completions`.
 

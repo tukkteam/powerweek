@@ -1,6 +1,15 @@
 "use client";
 
-import { ArrowUp, ChevronDown, ChevronUp, LoaderCircle, Mic, Square, X } from "lucide-react";
+import {
+  ArrowUp,
+  ChevronDown,
+  ChevronUp,
+  LoaderCircle,
+  MessageCircle,
+  Mic,
+  Square,
+  X,
+} from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -36,7 +45,7 @@ const subscribeNothing = () => () => {};
  * mobile and centred at 640px on desktop. Voice and text both go to the assistant.
  */
 export function VoiceDock() {
-  const { ask, thinking, notify, listening, setListening } = useApp();
+  const { conversation, ask, thinking, notify, listening, setListening } = useApp();
   const { lang, dict } = useLocale();
   const device = useVoiceDevice();
   const { autoSend, hold, vibrate } = useVoiceOptions(device);
@@ -553,6 +562,17 @@ export function VoiceDock() {
           className="flex size-13 shrink-0 items-center justify-center rounded-full bg-volt text-on-volt disabled:opacity-50"
         >
           <ArrowUp size={24} strokeWidth={2} aria-hidden="true" />
+        </button>
+      ) : !busy ? (
+        <button
+          type="button"
+          aria-label={dict.chat.open}
+          title={dict.chat.open}
+          aria-haspopup="dialog"
+          className="flex size-13 shrink-0 items-center justify-center rounded-full text-ink-muted hover:text-ink"
+          onClick={() => conversation.show(true)}
+        >
+          <MessageCircle size={22} aria-hidden="true" />
         </button>
       ) : null}
     </form>

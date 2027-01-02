@@ -81,6 +81,7 @@ export function readReply(
   doc: Doc,
   content: string,
   lang: Locale,
+  chat = false,
 ):
   | (AssistantOutput & { invalidCreation?: boolean; report?: ReturnType<typeof Report.parse> })
   | null {
@@ -95,6 +96,9 @@ export function readReply(
     if (ops.some((o) => o && typeof o === "object" && "op" in o && o.op === "modules.report")) {
       const request = Report.safeParse(ops[0]);
       if (ops.length !== 1 || !request.success) return null;
+      const { module, date, version, week } = request.data;
+      if (!chat && (!isCustom(module) || date || version !== undefined || week !== undefined))
+        return null;
       return { operations: [], records: [], reply: "", dropped: 0, report: request.data };
     }
     if (

@@ -1,5 +1,6 @@
 "use client";
 
+import { Conversation } from "./conversation";
 import { Settings } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import Link from "next/link";
@@ -28,7 +29,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 function Chrome({ children }: { children: ReactNode }) {
-  const { phase } = useApp();
+  const { phase, user } = useApp();
   const { lang, dict } = useLocale();
   const pathname = usePathname();
   const base = `/${lang}/app`;
@@ -160,6 +161,7 @@ function Chrome({ children }: { children: ReactNode }) {
           {!isSettings && phase === "ready" ? <VoiceDock /> : null}
         </div>
       </div>
+      {phase === "ready" && user ? <Conversation key={user.id} /> : null}
     </div>
   );
 }

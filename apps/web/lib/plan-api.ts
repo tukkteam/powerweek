@@ -79,8 +79,10 @@ export async function savePlan(
 }
 
 /** Reverts the change that produced `version`, if nothing changed since. Returns the new version. */
-export async function undoPlan(db: Db, version: number): Promise<number> {
-  const { data, error } = await db.rpc("undo_plan", { p_version: version });
+export async function undoPlan(db: Db, version: number, turnId?: string): Promise<number> {
+  const { data, error } = turnId
+    ? await db.rpc("undo_assistant_turn", { p_id: turnId, p_version: version })
+    : await db.rpc("undo_plan", { p_version: version });
   if (error) throw new PlanError(error.message, error.code);
   return data;
 }

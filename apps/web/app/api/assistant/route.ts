@@ -8,25 +8,22 @@ import {
 import { dayKeyOf, weekDates } from "@tukkteam/modules/week";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import type { Json } from "@/lib/supabase/database.types";
 import { completeJson, ModelError } from "@/lib/assistant/model";
 import { copy } from "@/modules/custom/messages";
 import { isCustom } from "@/modules/custom/definition";
 import { writeRecords } from "@/lib/assistant/records";
-import { report } from "@/lib/assistant/report";
+import { previousWeek } from "@/lib/assistant/report";
+import { resolveReport } from "@/lib/assistant/resources";
+import { toTurn } from "@/lib/assistant/turn";
+import { quotedTurn, threadContext, type Context } from "@/lib/assistant/conversation";
+import { historyFor } from "@/lib/assistant/turns";
 import { buildMessages } from "@/lib/assistant/prompt";
 import { locales } from "@/lib/i18n";
-import {
-  fetchBests,
-  fetchEntries,
-  fetchPlan,
-  PlanError,
-  savePlan,
-  writeEntry,
-  type Db,
-} from "@/lib/plan-api";
+import { entryKey, fetchEntries, fetchPlan, PlanError, type Db } from "@/lib/plan-api";
 import { recordDate } from "@/lib/record-date";
 import { getServerSupabase } from "@/lib/supabase/server";
-import { practiceSources, recordSources } from "@/modules/connections";
+import { practiceSources } from "@/modules/connections";
 import { applyPlan } from "@/modules/registry";
 import { readReply, refusal } from "@/lib/assistant/compose";
 
@@ -35,6 +32,12 @@ export const maxDuration = 60;
 const BodySchema = z.object({
   input: z.string().trim().min(1).max(600),
   lang: z.enum(locales),
+  owner: z.uuid().optional(),
+  thread: z.uuid().optional(),
+  reference: z.uuid().optional(),
+  requestId: z.uuid().optional(),
+  last: z.uuid().optional(),
+  undos: z.number().int().nonnegative().default(0),
   today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   /**
    * The document version the caller reads. A tab left open since before an upgrade does not
@@ -49,6 +52,10 @@ const LIMITS = { perMinute: 8, perDayAnonymous: 120, perDay: 400 };
 type Status = "ok" | "no_changes" | "invalid_output" | "model_error" | "conflict";
 
 export type AssistantErrorCode =
+  | "invalid_receipt"
+  | "id_conflict"
+  | "already_saved"
+  | "thread_changed"
   | "bad_request"
   | "unauthorized"
   | "rate_limited"
@@ -90,14 +97,10 @@ async function overLimit(db: Db, isAnonymous: boolean): Promise<boolean> {
   return (minute.count ?? 0) >= LIMITS.perMinute || (day.count ?? 0) >= dayLimit;
 }
 
-/**
- * Store the dated facts the assistant noted ("today I'll have the sushi"). Each module resolves
- * its own record operations; this reads what is stored, turns each weekday into a date and
- * writes the result. Facts are not plan versions, so there is nothing to undo.
- */
-async function storeRecords(
+type Entry = Parameters<Parameters<typeof writeRecords>[5]>[0] & { previous?: Json };
+async function prepareRecords(
   db: Db,
-  userId: string,
+  batch: Entry[],
   doc: Doc,
   records: readonly Operation[],
   today: string,
@@ -121,9 +124,13 @@ async function storeRecords(
       failed: records.length,
     };
   }
-  return writeRecords(doc, records, today, lang, stored, (entry) =>
-    writeEntry(db, { userId, ...entry }),
-  );
+  return writeRecords(doc, records, today, lang, stored, async (entry) => {
+    batch.push({
+      ...entry,
+      previous: stored.get(entryKey(entry.isoDate, entry.module, entry.key)),
+    });
+    return true;
+  });
 }
 
 /**
@@ -143,7 +150,11 @@ export async function POST(request: NextRequest) {
   const {
     data: { user },
   } = await db.auth.getUser();
-  if (!user) return fail("unauthorized", 401);
+  if (
+    !user ||
+    ((body.data.requestId || body.data.thread || body.data.owner) && body.data.owner !== user.id)
+  )
+    return fail("unauthorized", 401);
 
   if (await overLimit(db, Boolean(user.is_anonymous))) return fail("rate_limited", 429);
 
@@ -160,17 +171,116 @@ export async function POST(request: NextRequest) {
 
   let modelName: string | null = null;
   let parsed: ReturnType<typeof readReply>;
-  try {
-    const result = await completeJson(
-      buildMessages({ lang, todayIso: today, todayKey: dayKeyOf(today), doc: current.doc }, input),
-    );
-    modelName = result.model;
-    parsed = readReply(current.doc, result.content, lang);
-  } catch (error) {
-    await logRequest(db, user.id, "model_error", modelName, startedAt);
-    console.error("assistant: model error", error instanceof ModelError ? error.message : error);
-    return fail("assistant_unavailable", 502);
+  let history: Context | undefined;
+  const { thread, reference, requestId = crypto.randomUUID(), last, undos } = body.data;
+  const identity = JSON.stringify([input, lang, today, thread, last, reference, undos]);
+  const store = historyFor(db, user.id);
+  if (body.data.requestId) {
+    const { data, error } = await db
+      .from("assistant_turns")
+      .select("thread_id,payload")
+      .eq("user_id", user.id)
+      .eq("id", requestId)
+      .limit(1);
+    if (error) return fail("server_error", 500);
+    const previous = data[0];
+    if (previous) {
+      const payload = previous.payload as { request?: { identity?: string } };
+      return fail(
+        previous.thread_id === (thread ?? requestId) && payload.request?.identity === identity
+          ? "already_saved"
+          : "id_conflict",
+        409,
+      );
+    }
   }
+  let quoted: string | undefined;
+  if (thread) {
+    const turns = await store.load(thread).catch(() => null);
+    if (!turns) return fail("server_error", 500);
+    if (turns.at(-1)?.id !== last || turns.filter((t) => t.context.undone).length !== undos)
+      return fail("thread_changed", 409);
+    quoted = quotedTurn(turns, thread, reference);
+    history = threadContext(turns, thread, input, quoted);
+  }
+  const respond = async (
+    result: Parameters<typeof toTurn>[0],
+    entries: Entry[] = [],
+    plan?: { doc: Doc; expected: number; operations: Operation[]; changes: Change[] },
+  ) => {
+    const turn = toTurn(result, { input, lang, today, thread, reference: quoted, requestId });
+    const { id, thread: threadId, answer, actions, skipped, version, context } = turn;
+    const { data, error } = await db.rpc("commit_assistant_turn", {
+      p_id: id,
+      p_thread: threadId,
+      p_payload: {
+        answer,
+        actions,
+        skipped,
+        version,
+        context,
+        reference: quoted,
+        request: { identity, last, undos, version: current.version },
+      },
+      p_entries: entries as Json,
+      p_plan: plan as Json | undefined,
+    });
+    if (error?.code === "PW002" || data === "already_saved" || data === "id_conflict") {
+      await logRequest(db, user.id, "conflict", modelName, startedAt);
+      return fail(
+        error ? "thread_changed" : data === "already_saved" ? "already_saved" : "id_conflict",
+        409,
+      );
+    }
+    if (error?.code === "PW004") {
+      await logRequest(db, user.id, "model_error", modelName, startedAt);
+      return fail("invalid_receipt", 500);
+    }
+    if (error?.code === "PW003") {
+      await logRequest(db, user.id, "conflict", modelName, startedAt);
+      return fail("conflict", 409);
+    }
+    if (error?.code === "40001" || error?.code === "PW001")
+      throw new PlanError(error.message, error.code);
+    if (error || data !== "saved") {
+      await logRequest(db, user.id, "model_error", modelName, startedAt);
+      return fail("server_error", 500);
+    }
+    await logRequest(
+      db,
+      user.id,
+      result.changes.length ? "ok" : "no_changes",
+      modelName,
+      startedAt,
+    );
+    return NextResponse.json({ ...result, saved: true, turn });
+  };
+  const follow = previousWeek(input, history);
+  if (follow) parsed = { operations: [], records: [], dropped: 0, reply: "", report: follow };
+  else
+    try {
+      const result = await completeJson(
+        buildMessages(
+          {
+            lang,
+            todayIso: today,
+            todayKey: dayKeyOf(today),
+            doc: current.doc,
+            history,
+          },
+          input,
+        ),
+      );
+      modelName = result.model;
+      parsed = readReply(current.doc, result.content, lang, history !== undefined);
+    } catch (error) {
+      await logRequest(db, user.id, "model_error", modelName, startedAt);
+      console.error(
+        "assistant: model error",
+        error instanceof ModelError ? error.status : undefined,
+      );
+      return fail("assistant_unavailable", 502);
+    }
 
   if (!parsed) {
     await logRequest(db, user.id, "invalid_output", modelName, startedAt);
@@ -179,19 +289,14 @@ export async function POST(request: NextRequest) {
   const { operations, records, reply, dropped } = parsed;
 
   if (parsed.report) {
-    const week = weekDates(today);
-    const [entries, bests] = await Promise.all([
-      fetchEntries(db, week.mon, week.sun, practiceSources(current.doc)),
-      parsed.report.view === "history"
-        ? fetchBests(db, week.mon, recordSources(current.doc, parsed.report.module))
-        : undefined,
-    ]);
-    if (!entries) {
+    const privateReply = await resolveReport(db, current.doc, parsed.report, lang, today).catch(
+      () => null,
+    );
+    if (privateReply === null) {
       await logRequest(db, user.id, "model_error", modelName, startedAt);
       return fail("server_error", 500);
     }
-    await logRequest(db, user.id, "no_changes", modelName, startedAt);
-    return NextResponse.json({
+    return respond({
       status: "no_changes",
       ...current,
       changes: [],
@@ -199,7 +304,8 @@ export async function POST(request: NextRequest) {
       dropped: 0,
       undoable: false,
       heading: parsed.report.view === "pending" ? copy[lang].remainingItems : copy[lang].report,
-      reply: report(current.doc, parsed.report, lang, today, entries, bests),
+      reply: privateReply,
+      report: JSON.stringify(parsed.report),
     });
   }
 
@@ -208,7 +314,8 @@ export async function POST(request: NextRequest) {
     const aborted =
       applied.rejected.some((r) => r.reason !== "noop") &&
       operations.some((o) => isCustom(o.op.split(".")[0]!));
-    const noted = await storeRecords(db, user.id, current.doc, aborted ? [] : records, today, lang);
+    const batch: Entry[] = [];
+    const noted = await prepareRecords(db, batch, current.doc, aborted ? [] : records, today, lang);
     const kept =
       noted.keptPeak &&
       !noted.changes.length &&
@@ -221,71 +328,69 @@ export async function POST(request: NextRequest) {
       await logRequest(db, user.id, "model_error", modelName, startedAt);
       return fail("server_error", 500);
     }
-    await logRequest(db, user.id, done ? "ok" : "no_changes", modelName, startedAt);
-    return NextResponse.json({
-      status: done ? "ok" : "no_changes",
-      doc: current.doc,
-      version: current.version,
-      changes: noted.changes,
-      rejected: [...applied.rejected, ...noted.rejected],
-      dropped,
-      reply: noted.keptPeak ? copy[lang].retained : reply,
-      heading: kept
-        ? copy[lang].measure
-        : parsed.invalidCreation || operations[0]?.op === "modules.create"
-          ? copy[lang].invalid
-          : undefined,
-      explanation: kept
-        ? copy[lang].retained
-        : parsed.invalidCreation || operations[0]?.op === "modules.create"
-          ? refusal(lang, applied.rejected[0]?.reason)
-          : undefined,
-      recorded: noted.changes.length,
-      // Facts are not plan versions: there is nothing to undo.
-      undoable: false,
-    });
+    return respond(
+      {
+        status: done ? "ok" : "no_changes",
+        doc: current.doc,
+        version: current.version,
+        changes: noted.changes,
+        rejected: [...applied.rejected, ...noted.rejected],
+        dropped,
+        reply: noted.keptPeak ? copy[lang].retained : reply,
+        heading: kept
+          ? copy[lang].measure
+          : parsed.invalidCreation || operations[0]?.op === "modules.create"
+            ? copy[lang].invalid
+            : undefined,
+        explanation: kept
+          ? copy[lang].retained
+          : parsed.invalidCreation || operations[0]?.op === "modules.create"
+            ? refusal(lang, applied.rejected[0]?.reason)
+            : undefined,
+        hasRecords: records.length > 0,
+        recorded: noted.changes.length,
+        // Facts are not plan versions: there is nothing to undo.
+        undoable: false,
+      },
+      batch,
+    );
   }
 
-  const save = (expectedVersion: number) =>
-    savePlan(db, {
-      doc: applied.doc,
-      expectedVersion,
-      source: "assistant",
-      input,
-      operations,
-      changes: applied.changes,
-    });
-
-  let version: number;
+  const save = async () => {
+    const batch: Entry[] = [];
+    const noted = await prepareRecords(db, batch, applied.doc, records, today, lang);
+    return respond(
+      {
+        status: "ok",
+        doc: applied.doc,
+        version: current.version + 1,
+        changes: [...applied.changes, ...noted.changes],
+        rejected: [...applied.rejected, ...noted.rejected],
+        dropped,
+        reply: noted.keptPeak ? copy[lang].retained : reply,
+        hasRecords: records.length > 0,
+        recorded: noted.changes.length,
+      },
+      batch,
+      { doc: applied.doc, expected: current.version, operations, changes: applied.changes },
+    );
+  };
   try {
-    version = await save(current.version);
+    return await save();
   } catch (error) {
     if (!(error instanceof PlanError && (error.isConflict || error.isOutdated))) {
       await logRequest(db, user.id, "model_error", modelName, startedAt);
       return fail("server_error", 500);
     }
-    // Another device saved in between: re-apply the same operations to the fresh plan once.
+    // A conflicting save rolled back the receipt and records too. Recompute the whole batch once.
     try {
       current = await fetchPlan(db);
       applied = applyPlan(current.doc, operations, { lang });
-      if (applied.changes.length === 0) throw new PlanError("Nothing left to apply");
-      version = await save(current.version);
+      if (!applied.changes.length) throw new PlanError("Nothing left to apply");
+      return await save();
     } catch (again) {
       await logRequest(db, user.id, "conflict", modelName, startedAt);
       return fail(again instanceof PlanError && again.isOutdated ? "outdated" : "conflict", 409);
     }
   }
-
-  const noted = await storeRecords(db, user.id, applied.doc, records, today, lang);
-  await logRequest(db, user.id, "ok", modelName, startedAt);
-  return NextResponse.json({
-    status: "ok",
-    doc: applied.doc,
-    version,
-    changes: [...applied.changes, ...noted.changes],
-    rejected: [...applied.rejected, ...noted.rejected],
-    dropped,
-    reply: noted.keptPeak ? copy[lang].retained : reply,
-    recorded: noted.changes.length,
-  });
 }
